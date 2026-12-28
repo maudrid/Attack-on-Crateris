@@ -33,11 +33,11 @@ import concurrent.futures
 import contextlib
 import ctypes
 import importlib.util
-import itertools
 import json
 import os
 import shutil
 import signal
+import socket
 import subprocess
 import sys
 import tempfile
@@ -47,11 +47,10 @@ import time
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 GODOT = os.environ.get("GODOT", "godot-mono")
 USER_FOLDER = os.path.join("godot", "app_userdata", "Attack on Crateris")   # in XDG_DATA_HOME: Godot's user://
-ADDONS = {"MUSIC": "uqm-0.8.0-3domusic.uqm", "VOICE": "uqm-0.8.0-voice.uqm"}
+PACKAGES = {"CONTENT": "uqm-0.8.0-content.uqm", "MUSIC": "uqm-0.8.0-3domusic.uqm", "VOICE": "uqm-0.8.0-voice.uqm"}
 STOP = threading.Event()   # interrupted: no more games
-RUNNING = set()            # the programs started and not yet ended
+RUNNING = set()            # the games started and not yet ended
 LOCK = threading.Lock()
-PORTS = itertools.count(25600)
 
 LUNA = ["--start-orbit", "82:2:1"]
 FLEET = "spathi:5,arilou,urquan:20"
@@ -177,7 +176,7 @@ SHOTS = {
     "stage6d-melee-guests": shot("--melee", "--melee-script", "until:ready,none:192,select,until:pick,none:192,fire,none:2000", quit=4000,
                                  menu=True, melee=melee(("standard", "Scouts", ["shofixti"]), ("human", "Dreads", ["urquan", "orz", "yehat"])),
                                  guest=["--melee-script", "up,up,up,select,down,down,down,until:playing,none:12,select,until:pick,none:192,fire,"
-                                        "until:battle,thrust:140,special,none:4,special,none:4,special,none:2000"],
+                                        "until:battle,thrust:140,special:6,none:10,special:6,none:10,special:6,none:10,special:6,none:2000"],
                                  guest_melee=melee(("human", "Scouts", ["shofixti"]), ("standard", "Dreads", ["urquan"])),
                                  guest_quit=4000, names=("Hal", "Ann"), moments=[9, 18, 26, 50]),
 }
@@ -187,25 +186,29 @@ class Stopped(Exception):
     pass
 
 
-def spawn(command, **options):
+def spawn(command, game=False, **options):
+    """A program in a session of its own, so a terminal's Ctrl-C reaches this script alone, which ends it."""
     with LOCK:
         if STOP.is_set():
             raise Stopped("interrupted")
-        process = subprocess.Popen(command, **options)
-        RUNNING.add(process)
+        process = subprocess.Popen(command, start_new_session=True, **options)
+        if game:
+            RUNNING.add(process)
     return process
 
 
-def end(process):
-    if process.poll() is None:
-        process.terminate()
-        try:
-            process.wait(timeout=10)
-        except subprocess.TimeoutExpired:
-            process.kill()
-            process.wait()
+def end_game(process):
+    process.kill()   # its .NET runtime sits on a SIGTERM; what it would save is scratch
+    process.wait()
     with LOCK:
         RUNNING.discard(process)
+
+
+def free_port():
+    """A UDP port nobody has, so runs side by side don't meet."""
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+        s.bind(("", 0))
+        return s.getsockname()[1]
 
 
 def pause(seconds):
@@ -213,21 +216,24 @@ def pause(seconds):
         raise Stopped("interrupted")
 
 
-def package(addon):
-    """An add-on's file, from its variable: the file or its folder."""
-    path = os.environ.get("CRATERIS_" + addon, "")
-    return os.path.join(path, ADDONS[addon]) if os.path.isdir(path) else path
+def package(name):
+    """A package's file, from its variable: the file or its folder (absolute: Godot runs from the project's)."""
+    path = os.environ.get("CRATERIS_" + name, "")
+    if os.path.isdir(path):
+        path = os.path.join(path, PACKAGES[name])
+    return os.path.abspath(path) if path else ""
 
 
 def environment(folder, content=True, addons=()):
     """The run's own user folder, with the content by name (or none, for the first-run screen)."""
     env = dict(os.environ, XDG_DATA_HOME=folder)
-    if not content:
-        env.pop("CRATERIS_CONTENT", None)
+    env.pop("CRATERIS_CONTENT", None)
+    if content:
+        env["CRATERIS_CONTENT"] = package("CONTENT")
     for addon in addons:
         there = os.path.join(folder, USER_FOLDER, "content")
         os.makedirs(there, exist_ok=True)
-        shutil.copyfile(package(addon), os.path.join(there, ADDONS[addon]))   # a link isn't its size
+        shutil.copyfile(package(addon), os.path.join(there, PACKAGES[addon]))   # a link isn't its size
     return env
 
 
@@ -247,7 +253,8 @@ def hidden_display():
                 raise RuntimeError("Xvfb didn't start")
             yield ":" + number
         finally:
-            end(xvfb)
+            xvfb.terminate()
+            xvfb.wait()
 
 
 def scroll_down(display, game):
@@ -282,9 +289,10 @@ def start(folder, who, options, frames, port, recipe, display):
         with open(setup, "w") as f:
             json.dump(teams, f)
         command += ["--melee-setup", setup]
-    env = dict(environment(home, recipe.get("content", True), recipe.get("addons", ())), DISPLAY=display)
+    env = dict(environment(home, recipe.get("content", True), recipe.get("addons", ())), DISPLAY=display,
+               DOTNET_EnableDiagnostics="0")   # else a game killed leaves its debugger's pipes in the temporary folder
     with open(os.path.join(folder, who + ".log"), "w") as log:
-        return spawn(command, env=env, stdout=log, stderr=subprocess.STDOUT), picture
+        return spawn(command, game=True, env=env, stdout=log, stderr=subprocess.STDOUT), picture
 
 
 def both_windows(display, moments, folder):
@@ -318,7 +326,7 @@ def take(name, recipe, out, keep):
 def take_on(display, name, recipe, out, keep):
     folder = os.path.join(keep, name)
     os.makedirs(folder)
-    port = next(PORTS)
+    port = free_port()
     options = list(recipe["host"])
     if not recipe.get("menu"):
         options = ["--host", "--id", "host", "--skip-intro", "--save", os.path.join(folder, "save.json"),
@@ -342,14 +350,14 @@ def take_on(display, name, recipe, out, keep):
                 picture = guests
         if recipe.get("moments"):
             picture = both_windows(display, recipe["moments"], folder)
-            code = 0
+            code = "ended early" if any(process.poll() is not None for process in running) else 0
         else:
             code = last.wait(timeout=150)
     except subprocess.TimeoutExpired:
         code = "timed out"
     finally:
         for process in running:
-            end(process)
+            end_game(process)
         for who in ("host", "guest"):   # the user folders are large; the logs and the pictures stay
             shutil.rmtree(os.path.join(folder, who), ignore_errors=True)
     if STOP.is_set() or code != 0 or not os.path.exists(picture):
@@ -383,14 +391,16 @@ def main():
             parser.error(f"{tool} isn't here" + (": set GODOT to the Godot .NET build" if tool == GODOT else ""))
     if "import" in tools and importlib.util.find_spec("PIL") is None:
         parser.error("Pillow isn't here (python3 -m pip install pillow)")
-    if any(SHOTS[n].get("content", True) for n in names) and not os.path.exists(os.environ.get("CRATERIS_CONTENT", "")):
-        parser.error("set CRATERIS_CONTENT to the UQM content package (docs/how-to-try/content-stage.md)")
-    for addon in sorted({a for n in names for a in SHOTS[n].get("addons", ())}):
-        if not os.path.isfile(package(addon)):
-            parser.error(f"set CRATERIS_{addon} to {ADDONS[addon]} (docs/how-to-try/content-stage.md)")
+    needs = {a for n in names for a in SHOTS[n].get("addons", ())}
+    if any(SHOTS[n].get("content", True) for n in names):
+        needs.add("CONTENT")
+    for name in sorted(needs):
+        if not os.path.isfile(package(name)):
+            parser.error(f"set CRATERIS_{name} to {PACKAGES[name]} or its folder (docs/how-to-try/content-stage.md)")
     os.makedirs(args.out, exist_ok=True)
     for number in (signal.SIGTERM, signal.SIGHUP):
-        signal.signal(number, lambda *_: sys.exit(1))   # through the finally below
+        if signal.getsignal(number) != signal.SIG_IGN:   # nohup's stays
+            signal.signal(number, lambda *_: sys.exit(1))   # through the finally below
     keep = tempfile.mkdtemp(prefix="crateris-screenshots-")
     lines, finished = [], False
     pool = concurrent.futures.ThreadPoolExecutor(args.jobs)
@@ -404,12 +414,13 @@ def main():
         return 1
     finally:
         if not finished:
+            for number in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+                signal.signal(number, signal.SIG_IGN)   # one is enough: the cleaning up isn't cut short
             with LOCK:
-                STOP.set()
+                STOP.set()   # the games end, and each picture's thread then ends its display
                 started = list(RUNNING)
             for process in started:
-                if process.poll() is None:
-                    process.terminate()
+                process.kill()
         pool.shutdown(cancel_futures=True)
         if not finished:
             shutil.rmtree(keep, ignore_errors=True)
