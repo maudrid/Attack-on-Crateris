@@ -4,7 +4,7 @@ Stage 4a brings UQM's combat, for several players at once. In the opening, the I
 
 **The clock's rate in these runs:** the runs below were tried at 5 s a game day, the default until 2026-11-29 (now 45 s), unless the command names another rate. To repeat one as it was tried, give the host's new game `--seconds-per-day 5` where its command names no rate; a run that loads a save keeps the rate the save was made with.
 
-![The host's battle screen: the flagship and the Ilwrath, the status panel with both ships](../screenshots/stage4a-battle-host.png)
+![The host's battle screen: the flagship, the status panel with both ships, and the Ilwrath cloaked, seen only as the minimap's red dot](../screenshots/stage4a-battle-host.png)
 
 ## Set up
 

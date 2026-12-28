@@ -77,7 +77,7 @@ What should happen:
 
 `--start-orbit star:planet[:moon]` puts the host in orbit at start, in a new game, or the `--load` file's game (it never loads an autosave, and saves only to a `--save` file or a `--saves` folder). `82` is Sol; planets count from 0 (Earth is 2, its Moon `82:2:1`, the starbase `82:2:0`). A world that can't be orbited (a starbase, say) is refused with a message in the top-left.
 
-![The guest in Earth's inner system, just undocked from the host's flagship, by the Moon](../screenshots/stage2-inner-system.png)
+![The guest in Earth's inner system, just undocked by the Moon, where the host (its name there) is meeting the Ur-Quan drone](../screenshots/stage2-inner-system.png)
 
 ![The guest in Sol's outer view, the host orbiting Neptune shown as a marker](../screenshots/stage2-outer-system.png)
 

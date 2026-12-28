@@ -16,10 +16,11 @@
     python3 tools/screenshots.py --jobs N           N pictures at a time (4)
 
 Build the game first (dotnet build game/Crateris.Game.csproj). GODOT names
-the Godot .NET build (godot-mono if unset), CRATERIS_CONTENT the UQM content
-package and CRATERIS_MUSIC package, CRATERIS_MUSIC and CRATERIS_VOICE the 3DO music and voices (for the
-about screen's and Setup's pictures). It needs Xvfb and libXtst, and Pillow
-and ImageMagick's import for the picture of a host and a guest side by side.
+the Godot .NET build (godot-mono if unset). CRATERIS_CONTENT is the UQM
+content package, and CRATERIS_MUSIC and CRATERIS_VOICE the 3DO music and
+voices, each a file or its folder; the last two are needed only for the about
+screen's and Setup's pictures. It needs Xvfb, libXtst for the about screen's,
+and Pillow and ImageMagick's import for the host and guest side by side.
 
 The windows open on a hidden display (Xvfb) with no sound. Each game has a
 scratch user folder, settings and save, so the player's own aren't touched.
@@ -31,19 +32,25 @@ import argparse
 import concurrent.futures
 import contextlib
 import ctypes
+import importlib.util
 import itertools
 import json
 import os
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 GODOT = os.environ.get("GODOT", "godot-mono")
 USER_FOLDER = os.path.join("godot", "app_userdata", "Attack on Crateris")   # in XDG_DATA_HOME: Godot's user://
 ADDONS = {"MUSIC": "uqm-0.8.0-3domusic.uqm", "VOICE": "uqm-0.8.0-voice.uqm"}
+STOP = threading.Event()   # interrupted: no more games
+RUNNING = set()            # the programs started and not yet ended
+LOCK = threading.Lock()
 PORTS = itertools.count(25600)
 
 LUNA = ["--start-orbit", "82:2:1"]
@@ -176,6 +183,42 @@ SHOTS = {
 }
 
 
+class Stopped(Exception):
+    pass
+
+
+def spawn(command, **options):
+    with LOCK:
+        if STOP.is_set():
+            raise Stopped("interrupted")
+        process = subprocess.Popen(command, **options)
+        RUNNING.add(process)
+    return process
+
+
+def end(process):
+    if process.poll() is None:
+        process.terminate()
+        try:
+            process.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait()
+    with LOCK:
+        RUNNING.discard(process)
+
+
+def pause(seconds):
+    if STOP.wait(max(0, seconds)):
+        raise Stopped("interrupted")
+
+
+def package(addon):
+    """An add-on's file, from its variable: the file or its folder."""
+    path = os.environ.get("CRATERIS_" + addon, "")
+    return os.path.join(path, ADDONS[addon]) if os.path.isdir(path) else path
+
+
 def environment(folder, content=True, addons=()):
     """The run's own user folder, with the content by name (or none, for the first-run screen)."""
     env = dict(os.environ, XDG_DATA_HOME=folder)
@@ -184,7 +227,7 @@ def environment(folder, content=True, addons=()):
     for addon in addons:
         there = os.path.join(folder, USER_FOLDER, "content")
         os.makedirs(there, exist_ok=True)
-        shutil.copyfile(os.environ["CRATERIS_" + addon], os.path.join(there, ADDONS[addon]))   # a link isn't its size
+        shutil.copyfile(package(addon), os.path.join(there, ADDONS[addon]))   # a link isn't its size
     return env
 
 
@@ -192,15 +235,19 @@ def environment(folder, content=True, addons=()):
 def hidden_display():
     """An Xvfb of a picture's own: its name, wide enough for two windows."""
     read, write = os.pipe()
-    xvfb = subprocess.Popen(["Xvfb", "-displayfd", str(write), "-screen", "0", "1920x720x24", "-nolisten", "tcp"],
-                            pass_fds=[write], stderr=subprocess.DEVNULL)
-    os.close(write)
-    try:
-        with os.fdopen(read) as f:
-            yield ":" + f.readline().strip()
-    finally:
-        xvfb.terminate()
-        xvfb.wait()
+    with os.fdopen(read) as f:
+        try:
+            xvfb = spawn(["Xvfb", "-displayfd", str(write), "-screen", "0", "1920x720x24", "-nolisten", "tcp"],
+                         pass_fds=[write], stderr=subprocess.DEVNULL)
+        finally:
+            os.close(write)
+        try:
+            number = f.readline().strip()
+            if not number:
+                raise RuntimeError("Xvfb didn't start")
+            yield ":" + number
+        finally:
+            end(xvfb)
 
 
 def scroll_down(display, game):
@@ -235,9 +282,9 @@ def start(folder, who, options, frames, port, recipe, display):
         with open(setup, "w") as f:
             json.dump(teams, f)
         command += ["--melee-setup", setup]
-    log = open(os.path.join(folder, who + ".log"), "w")
     env = dict(environment(home, recipe.get("content", True), recipe.get("addons", ())), DISPLAY=display)
-    return subprocess.Popen(command, env=env, stdout=log, stderr=subprocess.STDOUT), picture
+    with open(os.path.join(folder, who + ".log"), "w") as log:
+        return spawn(command, env=env, stdout=log, stderr=subprocess.STDOUT), picture
 
 
 def both_windows(display, moments, folder):
@@ -245,7 +292,7 @@ def both_windows(display, moments, folder):
     from PIL import Image
     began, rows = time.monotonic(), []
     for i, moment in enumerate(moments):
-        time.sleep(max(0, began + moment - time.monotonic()))
+        pause(began + moment - time.monotonic())
         file = os.path.join(folder, f"moment-{i}.png")
         subprocess.run(["import", "-display", display, "-window", "root", file], check=True)
         rows.append(Image.open(file).convert("RGB"))
@@ -261,8 +308,11 @@ def both_windows(display, moments, folder):
 
 
 def take(name, recipe, out, keep):
-    with hidden_display() as display:
-        return take_on(display, name, recipe, out, keep)
+    try:
+        with hidden_display() as display:
+            return take_on(display, name, recipe, out, keep)
+    except (OSError, RuntimeError, Stopped, subprocess.CalledProcessError) as e:
+        return f"FAILED {name}: {e}"
 
 
 def take_on(display, name, recipe, out, keep):
@@ -274,14 +324,15 @@ def take_on(display, name, recipe, out, keep):
         options = ["--host", "--id", "host", "--skip-intro", "--save", os.path.join(folder, "save.json"),
                    "--seconds-per-day", str(recipe.get("day", 45)), *options]
     began = time.monotonic()
-    host, picture = start(folder, "host", options, recipe["quit"], port, recipe, display)
-    running = [host]
+    running = []
     try:
+        host, picture = start(folder, "host", options, recipe["quit"], port, recipe, display)
+        running.append(host)
         last = host
         if recipe.get("scroll"):
             scroll_down(display, host)
         if recipe["guest"] is not None:
-            time.sleep(4)   # the host's game is up
+            pause(4)   # the host's game is up
             last, guests = start(folder, "guest", ["--join", f"127.0.0.1:{port}", "--skip-intro", *recipe["guest"]],
                                  recipe["guest_quit"], port, recipe, display)
             running.append(last)
@@ -298,15 +349,10 @@ def take_on(display, name, recipe, out, keep):
         code = "timed out"
     finally:
         for process in running:
-            if process.poll() is None:
-                process.terminate()
-                try:
-                    process.wait(timeout=10)
-                except subprocess.TimeoutExpired:
-                    process.kill()
-        for who in ("host", "guest"):   # the add-ons' copies are large
-            shutil.rmtree(os.path.join(folder, who, USER_FOLDER, "content"), ignore_errors=True)
-    if code != 0 or not os.path.exists(picture):
+            end(process)
+        for who in ("host", "guest"):   # the user folders are large; the logs and the pictures stay
+            shutil.rmtree(os.path.join(folder, who), ignore_errors=True)
+    if STOP.is_set() or code != 0 or not os.path.exists(picture):
         return f"FAILED {name}: exit {code}, see {folder}"
     shutil.copyfile(picture, os.path.join(out, name + ".png"))
     return f"{name}: {time.monotonic() - began:.0f} s"
@@ -319,27 +365,60 @@ def main():
     parser.add_argument("--out", default=os.path.join(ROOT, "docs", "screenshots"), help="the folder they go to")
     parser.add_argument("--jobs", type=int, default=4, help="pictures at a time (4)")
     args = parser.parse_args()
-    names = [n for n in SHOTS if not args.only or n.startswith(tuple(args.only.split(",")))]
+    names = list(SHOTS)
+    if args.only is not None:
+        starts = [w.strip() for w in args.only.split(",") if w.strip()]
+        unknown = [w for w in starts if not any(n.startswith(w) for n in SHOTS)]
+        if unknown or not starts:
+            parser.error(f"no picture's name starts with {', '.join(unknown) or 'nothing'}: --list has them")
+        names = [n for n in SHOTS if n.startswith(tuple(starts))]
     if args.list:
         print("\n".join(names))
         return 0
-    if not names:
-        parser.error(f"no picture's name starts with {args.only}")
-    for variable in ("CRATERIS_CONTENT", "CRATERIS_MUSIC", "CRATERIS_VOICE"):
-        if not os.path.exists(os.environ.get(variable, "")):
-            parser.error(f"set {variable} to the package (docs/how-to-try/content-stage.md)")
+    if args.jobs < 1:
+        parser.error("--jobs takes 1 or more")
+    tools = ["Xvfb", GODOT] + (["import"] if any(SHOTS[n].get("moments") for n in names) else [])
+    for tool in tools:
+        if shutil.which(tool) is None:
+            parser.error(f"{tool} isn't here" + (": set GODOT to the Godot .NET build" if tool == GODOT else ""))
+    if "import" in tools and importlib.util.find_spec("PIL") is None:
+        parser.error("Pillow isn't here (python3 -m pip install pillow)")
+    if any(SHOTS[n].get("content", True) for n in names) and not os.path.exists(os.environ.get("CRATERIS_CONTENT", "")):
+        parser.error("set CRATERIS_CONTENT to the UQM content package (docs/how-to-try/content-stage.md)")
+    for addon in sorted({a for n in names for a in SHOTS[n].get("addons", ())}):
+        if not os.path.isfile(package(addon)):
+            parser.error(f"set CRATERIS_{addon} to {ADDONS[addon]} (docs/how-to-try/content-stage.md)")
     os.makedirs(args.out, exist_ok=True)
+    for number in (signal.SIGTERM, signal.SIGHUP):
+        signal.signal(number, lambda *_: sys.exit(1))   # through the finally below
     keep = tempfile.mkdtemp(prefix="crateris-screenshots-")
-    lines = []
-    with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
+    lines, finished = [], False
+    pool = concurrent.futures.ThreadPoolExecutor(args.jobs)
+    try:
         for done in concurrent.futures.as_completed([pool.submit(take, n, SHOTS[n], args.out, keep) for n in names]):
             lines.append(done.result())
             print(lines[-1], flush=True)
+        finished = True
+    except KeyboardInterrupt:
+        print("Interrupted.")
+        return 1
+    finally:
+        if not finished:
+            with LOCK:
+                STOP.set()
+                started = list(RUNNING)
+            for process in started:
+                if process.poll() is None:
+                    process.terminate()
+        pool.shutdown(cancel_futures=True)
+        if not finished:
+            shutil.rmtree(keep, ignore_errors=True)
     failed = sum(line.startswith("FAILED") for line in lines)
     if failed:
         print(f"{failed} failed; the logs are in {keep}")
         return 1
-    print(f"{len(lines)} taken; the logs are in {keep}")
+    shutil.rmtree(keep, ignore_errors=True)
+    print(f"{len(lines)} taken, in {args.out}")
     return 0
 
 

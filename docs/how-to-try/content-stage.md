@@ -30,7 +30,7 @@ What should happen: `dotnet test` reports 191 passed and none skipped. Without t
 
 1. **First start.** Move the game's copy of the package away if you have one (`content/uqm-0.8.0-content.uqm` in `~/.local/share/godot/app_userdata/Attack on Crateris/` on Linux), and start the game (`godot --path game`). The content screen shows the notice. **Download** fetches 11.5 MB, checks it and starts the game; **Use a file I already have...** takes a copy you have. Start again: it goes straight in. *[since stage 6a item 5 "the game" is the title and the main menu, New Game then Host starting a new game; `godot --path game -- --host` starts one at once]*
 2. **Sol.** A new game starts inside the Sol system, as UQM's *[since 2026-12-23; before, in hyperspace at Sol]*, drawn from UQM's sprites *[since stage 6a item 5, from the main menu's New Game, Host, or with `--host`]*. *[since endgame item 9 a new game opens with the intro on your screen, the game waiting until it ends (Esc ends it); add `--skip-intro` to start as written (`godot --path game -- --skip-intro`; since stage 6a item 5 `godot --path game -- --host --skip-intro`)]* Fly down off the edge of the view into hyperspace, away a little, turn and fly back: as the ship's nose reaches the star's centre, it turns, shrinks into Sol, and the Sol system appears. The status says "entering Sol" while it plays.
-3. **The system.** Sol's outer view has its background stars, the sun and the planets in their colours, lit from the sun's side. Its title is "Sol". Fly into Earth, the third planet: the inner view shows "Earth, Sol (2 moons)", Earth under its red shield, Luna and the starbase.
+3. **The system.** Sol's outer view has its background stars, the sun and the planets in their colours, lit from the sun's side. Its title is "Sol". Fly into Earth, the third planet: the inner view shows "Earth, Sol (2 moons)", Earth under its red shield, Luna and the starbase. *[since stage 6b the boxes above the view say "Sol" and "Earth", and the number of moons shows only with the debug text on (F3)]*
 4. **Luna.** Fly into Luna. "Entering planetary orbit" shows while Luna comes in, then it turns slowly among the stars above its grey cratered map, lit as in UQM. Choose Scan: the title is "Luna" and the report reads "Orbit: 1.00 a.u.", "Atmo: Vacuum", "Temp: -18° c" and the rest in UQM's font. Choose Autoscan: each scan tints the map as it passes. Navigate leaves orbit.
 5. **Earth.** Orbit Earth: its own map, reddened, with the shield's halo round the turning planet.
 6. **The about screen.** Press **F1** for the content notice; F1 or Esc closes it.
@@ -106,10 +106,10 @@ Stars, planets and moons have their UQM names, made by the same code UQM uses:
 1. Start as a host in orbit around Luna: `godot --path game -- --host --start-orbit 82:2:1`. Choose Scan: the orbit screen's title is "Luna" (as UQM's, it shows while the scan menu is up). With the debug text on (F3) the status says "orbiting Luna, Sol".
 2. Choose Navigate to leave orbit: the inner system view's title is "Earth, Sol (2 moons)" and the status says "the Sol system, near Earth".
 3. Fly out of the inner system: the outer view's title is "Sol" with its coordinates.
-4. Try an ordinary star: `--start-orbit 0:2:1` is "Opalescent World", "Planet III-B, Zeta Serpentis"; leaving orbit shows "Planet III, Zeta Serpentis (4 moons)".
+4. Try an ordinary star: `--start-orbit 0:2:1` is "Opalescent World", "Planet III-B, Zeta Serpentis"; leaving orbit shows "Planet III, Zeta Serpentis (4 moons)". *[since stage 6b the boxes above the view say the star and the planet, "Zeta Serpentis" and "Planet III", and the number of moons shows only with the debug text on (F3); the same in step 2]*
 5. With a guest joined, each player's line in the status shows where they are by name too.
 
-![Leaving orbit at Zeta Serpentis: Planet III and its four moons](../screenshots/content-names-inner.png)
+![Leaving orbit at Zeta Serpentis: Planet III, three of its four moons (the flagship is over the fourth), and a group of alien ships by it](../screenshots/content-names-inner.png)
 
 The title is drawn in UQM's own font (below).
 
