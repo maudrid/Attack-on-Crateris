@@ -1,8 +1,8 @@
 # How to try it: stage 1, flying in hyperspace together
 
-Stage 1 is players flying around hyperspace together, joining and leaving at will. There's no UQM content yet (the first-run download comes later), so the view is a placeholder: stars are dots, ships are triangles with names.
+Stage 1 is players flying around hyperspace together, joining and leaving at will. There's no UQM content yet (the first-run download comes later), so the view is a placeholder: stars are dots, ships are triangles with names. *[since the content stage they're UQM's sprites, as in the picture, which is of the game on 2026-12-29]*
 
-![A guest's view: the host's flagship (gold) and the guest's escort (cyan) just after undocking](../screenshots/stage1-guest.png)
+![A guest's view: the guest's escort flying off from the host's flagship, just after undocking](../screenshots/stage1-guest.png)
 
 ## Set up (once)
 

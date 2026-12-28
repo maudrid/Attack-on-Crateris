@@ -4,7 +4,7 @@ The content stage gives the game UQM 0.8.0's own content and uses it where stage
 
 ![The first-run screen](../screenshots/content-first-run.png)
 
-![Orbiting Luna: the orbit screen's title and the status say where you are by name](../screenshots/content-names-orbit.png)
+![Orbiting Luna: the orbit screen's title and the boxes above it say where you are by name](../screenshots/content-names-orbit.png)
 
 ## Set up
 
@@ -212,9 +212,9 @@ Players' names are still written beside their ships (the engine's own), and play
 
 ![Hyperspace near Sol: the flagship, and a white giant to the south-east](../screenshots/content-sprites-hyperspace.png)
 
-![Sol at the closest zoom: the sun and the inner planets, with the flagship at Earth](../screenshots/content-sprites-outer.png)
+![Sol at the closest zoom: the sun and the inner planets, with the flagship flying out from Mars](../screenshots/content-sprites-outer.png)
 
-![Leaving Earth's orbit: Earth under its shield, Luna and the starbase](../screenshots/content-sprites-inner.png)
+![Leaving the starbase: Earth under its shield, the starbase, and the flagship over Luna, the Ur-Quan drone coming for it](../screenshots/content-sprites-inner.png)
 
 ### Try it in the game
 

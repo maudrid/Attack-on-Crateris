@@ -4,9 +4,9 @@ Stage 2 adds star systems. Fly from hyperspace into any of the 502 stars, around
 
 **The clock's rate in these runs:** the runs below were tried at 5 s a game day, the default until 2026-11-29 (now 45 s), unless the command names another rate. To repeat one as it was tried, give the host's new game `--seconds-per-day 5` where its command names no rate; a run that loads a save keeps the rate the save was made with.
 
-There's still no UQM content (the first-run download is the next stage), so the drawing is a placeholder: worlds are plain circles in a colour for their kind, the planet report's labels are our own wording, and scan dots are coloured circles. Positions, sizes, orbit colours, the menus and the timing of the scan are UQM's.
+There's still no UQM content (the first-run download is the next stage), so the drawing is a placeholder: worlds are plain circles in a colour for their kind, the planet report's labels are our own wording, and scan dots are coloured circles. Positions, sizes, orbit colours, the menus and the timing of the scan are UQM's. *[since the content stage it's drawn from UQM's content, as in the pictures here, which are of the game on 2026-12-29]*
 
-![Orbiting Earth's Moon after an auto scan: the planet report, and the Moon's minerals (small dots), its one energy node (red) and the 10 Brainbox Bulldozers (green)](../screenshots/stage2-orbit-scan.png)
+![Orbiting Earth's Moon after an auto scan: the planet report, and the Moon's minerals, its one energy node and the 10 Brainbox Bulldozers (green) on the map](../screenshots/stage2-orbit-scan.png)
 
 ## Set up
 
@@ -77,7 +77,7 @@ What should happen:
 
 `--start-orbit star:planet[:moon]` puts the host in orbit at start, in a new game, or the `--load` file's game (it never loads an autosave, and saves only to a `--save` file or a `--saves` folder). `82` is Sol; planets count from 0 (Earth is 2, its Moon `82:2:1`, the starbase `82:2:0`). A world that can't be orbited (a starbase, say) is refused with a message in the top-left.
 
-![The guest in Earth's inner system, just undocked; the host's ship has left orbit](../screenshots/stage2-inner-system.png)
+![The guest in Earth's inner system, just undocked from the host's flagship, by the Moon](../screenshots/stage2-inner-system.png)
 
 ![The guest in Sol's outer view, the host orbiting Neptune shown as a marker](../screenshots/stage2-outer-system.png)
 

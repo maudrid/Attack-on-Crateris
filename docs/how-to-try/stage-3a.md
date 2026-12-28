@@ -56,7 +56,7 @@ Keys, as in stage 2 and 2b: arrows fly (left and right turn, up thrusts); in men
 
 UQM's own scripts decide every line and reply: what he says depends on what you bring and how often you've been. A save made during one of these visits is of the game before it, as UQM can't save in a talk.
 
-![A guest watching the host's talk: the reply the host chose, and the status saying who replies](../screenshots/stage-3a-comm-watching.png)
+![A guest watching the host's talk: the reply the host chose, and the line at the foot saying who replies](../screenshots/stage-3a-comm-watching.png)
 
 ## The allied starbase, with a friend
 

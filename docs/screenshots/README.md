@@ -1,0 +1,14 @@
+# The screenshots
+
+Pictures of Attack on Crateris for the documents in `docs/how-to-try/`, all of the game as it was on 2026-12-29, whichever stage the document is about.
+
+They show content from The Ur-Quan Masters (graphics, fonts and dialogue), copyright © 1992, 1993, 2002 Toys for Bob, Inc. or its respective creators. The game was created by Paul Reiche III and Fred Ford. The content, and so these pictures, are licensed under the Creative Commons Attribution-NonCommercial-ShareAlike 2.5 license (https://creativecommons.org/licenses/by-nc-sa/2.5/), not the GPL the engine is under. Attack on Crateris is not made or endorsed by them or by The Ur-Quan Masters project.
+
+To take them again after the game's look changes:
+
+```
+dotnet build game/Crateris.Game.csproj
+CRATERIS_CONTENT=... CRATERIS_VOICE=... CRATERIS_MUSIC=... python3 tools/screenshots.py
+```
+
+`--only NAME` takes those whose names start so, `--list` names them, and `--out DIR` puts them elsewhere. Look at each before committing it: a script that no longer reaches its place still takes a picture. The battles, the melees and the pictures with a guest differ a little from run to run.

@@ -4,7 +4,7 @@ Stage 3b-1 brings alien ships into space. Groups of ships appear in hyperspace r
 
 **The clock's rate in these runs:** the runs below were tried at 5 s a game day, the default until 2026-11-29 (now 45 s), unless the command names another rate. To repeat one as it was tried, give the host's new game `--seconds-per-day 5` where its command names no rate; a run that loads a save keeps the rate the save was made with.
 
-![The encounter screen: "ENCOUNTER IN DEEP SPACE", the battle's planet in the middle and three Spathi ships round it; the choices then in the status lines](../screenshots/stage3b1-encounter.png)
+![The encounter screen: "ENCOUNTER IN DEEP SPACE", the battle's planet in the middle and three Spathi ships round it, the choices in the menu at the right](../screenshots/stage3b1-encounter.png)
 
 ## Set up
 
@@ -35,7 +35,7 @@ Flying, as before: the arrows turn and thrust. At the encounter screen, up and d
 
 Start a new game (`godot --path game -- --host --save /tmp/drone.json`), leave the starbase and fly about Earth's inner system: the Ur-Quan drone orbits Earth and comes for the ship. Touching it, there's no encounter screen (its talk isn't hostile): the communication screen plays its whole message. Once it has played, the meeting waits three seconds more (UQM's last replay; Left hears it again, Esc shows the summary), then the drone flies off out of Sol and the ship flies again. At the starbase the commander's talk offers "what was that red thing?", as UQM's does (stage 3a's talk). *[since endgame item 9 a new game opens with the intro on the host's screen, the game waiting until it ends (Esc ends it); add `--skip-intro` to the host to start as written]*
 
-![The drone's message on the communication screen, the closing lines its meeting waits on](../screenshots/stage3b1-drone.png)
+![The drone's message on the communication screen](../screenshots/stage3b1-drone.png)
 
 A quicker way there, tried headless: `--start-orbit 82:2 --script "none:30,up:1,none:3,select:1,none:1500"` puts the host in orbit about Earth and chooses Navigate: the drone meets the ship within a few frames of leaving orbit, and the log shows "Leaving orbit", "host talks to the Ur-Quan" with the message, "The talk with the Ur-Quan ends: peace", "host hears the Ur-Quan's closing lines", "host: the closing lines heard" and "host's meeting with the Ur-Quan is over".
 
