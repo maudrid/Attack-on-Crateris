@@ -32,6 +32,7 @@ import argparse
 import concurrent.futures
 import contextlib
 import ctypes
+import hashlib
 import importlib.util
 import json
 import os
@@ -48,6 +49,11 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 GODOT = os.environ.get("GODOT", "godot-mono")
 USER_FOLDER = os.path.join("godot", "app_userdata", "Attack on Crateris")   # in XDG_DATA_HOME: Godot's user://
 PACKAGES = {"CONTENT": "uqm-0.8.0-content.uqm", "MUSIC": "uqm-0.8.0-3domusic.uqm", "VOICE": "uqm-0.8.0-voice.uqm"}
+SHA256 = {   # as ContentPackage.cs and OfficialPackages.cs pin them
+    "CONTENT": "77d75ac25e6fb755a33c4ba3b38a7b7bc41fcbc02896891b0cc9ac9214b72eef",
+    "MUSIC": "44cd3cec7e9569b4117adb4d77f1522890972566267391ae09631485d231d8b9",
+    "VOICE": "9edbf51d77d8b533399c5f3afb549314a8210d7aab71ca2c51b4f24832337a45",
+}
 STOP = threading.Event()   # interrupted: no more games
 RUNNING = set()            # the games started and not yet ended
 LOCK = threading.Lock()
@@ -224,6 +230,12 @@ def package(name):
     return os.path.abspath(path) if path else ""
 
 
+def official(name):
+    """Whether a package is the official one: with another the game shows its download screen, and that's the picture."""
+    with open(package(name), "rb") as f:
+        return hashlib.file_digest(f, "sha256").hexdigest() == SHA256[name]
+
+
 def environment(folder, content=True, addons=()):
     """The run's own user folder, with the content by name (or none, for the first-run screen)."""
     env = dict(os.environ, XDG_DATA_HOME=folder)
@@ -353,6 +365,8 @@ def take_on(display, name, recipe, out, keep):
             code = "ended early" if any(process.poll() is not None for process in running) else 0
         else:
             code = last.wait(timeout=150)
+            if any(process.poll() is not None for process in running if process is not last):
+                code = "the other game ended early"
     except subprocess.TimeoutExpired:
         code = "timed out"
     finally:
@@ -397,6 +411,8 @@ def main():
     for name in sorted(needs):
         if not os.path.isfile(package(name)):
             parser.error(f"set CRATERIS_{name} to {PACKAGES[name]} or its folder (docs/how-to-try/content-stage.md)")
+        if not official(name):
+            parser.error(f"CRATERIS_{name} isn't the official {PACKAGES[name]}")
     os.makedirs(args.out, exist_ok=True)
     for number in (signal.SIGTERM, signal.SIGHUP):
         if signal.getsignal(number) != signal.SIG_IGN:   # nohup's stays
