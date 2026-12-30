@@ -466,7 +466,8 @@ public class SystemGroupTests
     // At a zoom of its own (an outer view's zoom changes only as the ship
     // leaves the screen or comes into its zoom-in box, so ships at one
     // place can be at different zooms).
-    internal static IpFlight FlightAt(SolarSystem system, int x, int y, int? inner = null, int? zoom = null, bool firstFrame = true)
+    internal static IpFlight FlightAt(SolarSystem system, int x, int y, int? inner = null, int? zoom = null, bool firstFrame = true,
+        Crateris.Core.World.ShipKind kind = Crateris.Core.World.ShipKind.Flagship)
     {
         var arrive = new IpFlight(system, SystemTransition.Arrive(system.Star), 2, 2, TestContent.Shapes!, Crateris.Core.World.ShipKind.Flagship).Save();
         if (zoom is int z)
@@ -478,7 +479,7 @@ public class SystemGroupTests
             SunLocationX = inner is int p ? SystemGroups.PlanetOuterLocation(system, p, arrive.ZoomRadius).X : 0,
             SunLocationY = inner is int q ? SystemGroups.PlanetOuterLocation(system, q, arrive.ZoomRadius).Y : 0,
         };
-        var flight = IpFlight.Restore(system, state, 2, 2, TestContent.Shapes!, Crateris.Core.World.ShipKind.Flagship);
+        var flight = IpFlight.Restore(system, state, 2, 2, TestContent.Shapes!, kind);
         if (firstFrame)
             flight.Step(ShipInput.None);   // its first frame: the view's zoom found for where it is
         return flight;
@@ -501,6 +502,23 @@ public class SystemGroupTests
         var d = new SystemDraw(star) { Random = new HyperspaceRandom(9) { Places = new() } };
         sg.Systems[star] = d;
         return (sg, d, Systems.Value[star]);
+    }
+
+    [ContentFact]
+    public void AnEscortMeetsAGroupFromNearerThanTheFlagship()
+    {
+        // How far to the side of a group, by ten units of the system, each still meets it.
+        int Reach(Crateris.Core.World.ShipKind kind) => Enumerable.Range(0, 100).Last(d =>
+        {
+            var (sg, sd, system) = Bare(UrQuanStar);
+            var met = Group(sg, sd, "URQUAN_SHIP", 1, 6000, 0, task: IpGroup.OnStation);
+            var a = new SystemFlyer("a", FlightAt(system, 6000 - d * 10, 0, kind: kind));
+            a.Flight.Step(ShipInput.None);
+            sg.Frame(sd, system, new[] { a }, TestContent.Shapes!);
+            return a.Met == met;
+        });
+        int flagship = Reach(Crateris.Core.World.ShipKind.Flagship), escort = Reach(Crateris.Core.World.ShipKind.Escort);
+        Assert.True(escort < flagship, $"{escort}, the flagship's {flagship}");
     }
 
     [ContentFact]

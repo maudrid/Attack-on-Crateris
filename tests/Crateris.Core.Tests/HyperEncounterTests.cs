@@ -1113,6 +1113,32 @@ public class HyperEncounterTests
         Assert.Contains(e, world.Encounters!.List);
     }
 
+    [ContentFact]
+    public void AGuestsShipMeetsAGroupFromNearerThanTheHosts()
+    {
+        // How far ahead of a ship at rest, in pixels, a group is met: the flagship's nose is 23 ahead, an escort's 17.
+        int Reach(string id) => Enumerable.Range(0, 40).Last(d =>
+        {
+            var systems = Systems.Value;
+            var world = GameWorld.NewGame(new GameSettings(), NewGameData.Load(DataDir, systems.Map), "h", "Host", systems, TestContent.Shapes);
+            Assert.Equal(JoinResult.Joined, world.Join("g", "Guest"));
+            world.UndockShown("g");
+            world.MeetingTalks = MeetingTests.SilentTalks(world);
+            world.EncounterRaces = world.Story!.Rules.Races.ToHashSet();
+            world.PutInHyperspace(id);
+            var f = world.Find(id)!.Ship.Flight;
+            f.PlaceAtUniverse(5800, 6100);
+            f.Stop();
+            f.Facing = 0;
+            var e = Group(world, "URQUAN_SHIP", 5800, 6100, id);
+            int x = f.LogX, y = f.LogY - (d << Uqm.Units.OneShift);
+            e.Element = new EncounterElement { Nonsolid = false, InVortex = false, ThrustWait = 100, Frame = 31, CurX = x, CurY = y, NextX = x, NextY = y };
+            world.Step();
+            return world.MeetingOf(id) is not null;
+        });
+        Assert.Equal((23, 17), (Reach("h"), Reach("g")));
+    }
+
     // A day and a roll: the clock's day (its events, the fleets grown) and
     // then the encounters' roll, as UQM's encounter event runs them; the
     // port's rolls are on their own beat (docs/differences.md row 67).

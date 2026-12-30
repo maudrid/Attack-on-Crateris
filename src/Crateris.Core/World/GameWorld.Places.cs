@@ -104,7 +104,7 @@ public sealed partial class GameWorld
     /// in hyperspace, a few pixels in a system). Nearer than this the ship
     /// can touch the one before it comes within the other's reach.
     /// </summary>
-    private int PlaceReach(PlayerShip ship) => Settings.BattleMarkerReach
+    internal int PlaceReach(PlayerShip ship) => Settings.BattleMarkerReach
         + (Shapes is not { } shapes ? 0 : SizeOf(shapes, ship.Ip is null, ship.Kind));
 
     private readonly Dictionary<(bool Hyper, ShipKind Kind), int> _sizes = new();

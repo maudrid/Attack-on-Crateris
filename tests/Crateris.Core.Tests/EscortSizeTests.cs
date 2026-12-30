@@ -29,16 +29,16 @@ public class EscortSizeTests
     private const string Hull = "ship.flagship.graphics.flagship.large";
 
     [Fact]
-    public void AFrameShrinksAboutItsHotSpot()
+    public void AFrameShrinksAsItsDrawn()
     {
-        Assert.Equal(new FrameRect(21, 35, 11, 17), EscortSize.Of(new FrameRect(28, 47, 14, 23)));
+        Assert.Equal(new FrameRect(21, 35, 10, 17), EscortSize.Of(new FrameRect(28, 47, 14, 23)));
         Assert.Equal(new FrameRect(1, 1, 0, 0), EscortSize.Of(new FrameRect(1, 1, 0, 0)));
         Assert.Equal(new FrameRect(3, 3, 0, 3), EscortSize.Of(new FrameRect(4, 4, 0, 4)));
-        // Four pixels each way about the middle become three, each the one its middle falls on: the second to the fourth out.
+        // Eight pixels become six, two of them passed over: the raster's steps.
         byte[] row = { 1, 0, 1, 0, 0, 1, 1, 0 };
         var small = EscortSize.Of(new IntersectFrame(8, 1, 4, 0, row));
         Assert.Equal((6, 1, 3, 0), (small.Width, small.Height, small.HotSpotX, small.HotSpotY));
-        Assert.Equal(new byte[] { 1, 1, 0, 0, 1, 0 }, small.Mask);
+        Assert.Equal(new byte[] { 1, 0, 0, 0, 1, 0 }, small.Mask);
         // A shape not known stays so.
         Assert.Null(EscortSize.Of(new IntersectFrame(8, 8, 4, 4, null)).Mask);
     }
@@ -77,7 +77,7 @@ public class EscortSizeTests
         var battle = BattleReplay.Sheets.Value;
         foreach (var (whole, small, facings) in new[]
                  {
-                     (shapes.IpFlagship, shapes.IpEscort, 0), (shapes.HyperFlagship, shapes.HyperEscort, UqmMath.Facings),
+                     (shapes.IpFlagship, shapes.IpEscort, UqmMath.Facings), (shapes.HyperFlagship, shapes.HyperEscort, UqmMath.Facings),
                      (battle[Hull].Shapes!, battle[EscortSize.Sheet(Hull)].Shapes!, UqmMath.Facings),
                  })
         {
@@ -85,7 +85,9 @@ public class EscortSizeTests
             for (int f = 0; f < facings; ++f)
             {
                 double share = small[f].Mask!.Sum(m => m) / (double)whole[f].Mask!.Sum(m => m);
-                Assert.InRange(share, 0.52, 0.61);   // 9/16, give or take the edges
+                Assert.InRange(share, 0.45, 0.65);   // 9/16, give or take the edges (a system's ships are 7 to 13 pixels long)
+                // Its middle is solid: put right on a star or a world, it's on it.
+                Assert.Equal(1, small[f].Mask![small[f].HotSpotY * small[f].Width + small[f].HotSpotX]);
             }
             Assert.All(small, s => Assert.Contains((byte)1, s.Mask!));
         }
@@ -97,6 +99,34 @@ public class EscortSizeTests
         var views = battle.Views(EscortSize.Sheets(BattleReplay.Ships[ShipDescriptions.Flagship].Graphics.Ship))!;
         Assert.Equal(EscortSize.Sheet(Hull), views[0].Sheet!.Id);
         Assert.Equal(EscortSize.Of(battle["ship.flagship.graphics.flagship.medium"].Rects![3]), views[1].Sheet!.Rects![3]);
+    }
+
+    [ContentFact]
+    public void InABattleWhatsDrawnIsWhatsHit()
+    {
+        // The closest zoom: the hull's picture painted, every facing's pixels are its shape's.
+        var sheet = TestContent.With(p =>
+        {
+            var maps = new ColorMaps();
+            maps.Set(BinaryTable.Load(p, "colortable.main")[0]);
+            var frames = SpriteSheet.Load(new AnimationSheets(p), Hull);
+            return Enumerable.Range(0, frames.Count).Select(f => frames.Render(f, maps)).ToArray();
+        });
+        var hull = BattleReplay.Sheets.Value[EscortSize.Sheet(Hull)].Shapes!;
+        for (int f = 0; f < UqmMath.Facings; ++f)
+        {
+            var raster = new ScreenRaster((_, i) => sheet[i], _ => throw new InvalidOperationException());
+            raster.Paint(new UqmDraw(UqmDrawKind.FilledStamp, 100, 100, Color: new Rgb(255, 0, 255), Sheet: Hull, Frame: f,
+                Clip: new URect(0, 0, ScreenRaster.Width, ScreenRaster.Height),
+                Scale: ScreenRaster.GraphicScaleIdentity * EscortSize.Numerator / EscortSize.Denominator));
+            for (int y = 60; y < 140; ++y)
+                for (int x = 60; x < 140; ++x)
+                {
+                    int sx = x - 100 + hull[f].HotSpotX, sy = y - 100 + hull[f].HotSpotY;
+                    bool solid = sx >= 0 && sy >= 0 && sx < hull[f].Width && sy < hull[f].Height && hull[f].Mask![sy * hull[f].Width + sx] != 0;
+                    Assert.True(solid == (raster.Rgba[(y * ScreenRaster.Width + x) * 4] == 255), $"facing {f} at {x - 100}, {y - 100}");
+                }
+        }
     }
 
     [ContentFact]

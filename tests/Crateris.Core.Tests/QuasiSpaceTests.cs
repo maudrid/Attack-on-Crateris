@@ -765,6 +765,58 @@ public class QuasiSpaceGameTests
         Assert.Null(loaded.Find("g1")!.Ship.Entry);
     }
 
+    // How far below something, in universe units, a ship at rest there facing up still touches it: a player's in a world,
+    // appearing (its last frame spinning in) or not.
+    private static int Reach(string id, short x, short y, bool appearing, Func<GameWorld, PlayerShip, bool> touches) =>
+        Enumerable.Range(0, 80).Last(d =>
+        {
+            var world = NewGame();
+            world.Story!.Set("ARILOU_SPACE", Story.StoryState.ArilouOpening);
+            world.Story.Set("ARILOU_SPACE_COUNTER", 9);
+            Put(world, id, x, (short)(y - d));
+            var ship = world.Find(id)!.Ship;
+            ship.Flight.Facing = 0;
+            ship.AppearFrames = appearing ? 3 : 0;
+            Frames(world, 3);   // the portal's elements made meanwhile
+            return touches(world, ship);
+        });
+
+    [ContentTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AnEscortReachesAStarAndAPortalFromNearerThanTheFlagship(bool appearing)
+    {
+        // Its nose 17 pixels ahead, the flagship's 23 (EscortSize): the picture's own size aside, 6 pixels between them.
+        var star = Systems.Value.Map.Stars.First(s => s.X > 1000 && s.X < 9000 && s.Y > 1000 && s.Y < 9000);
+        int Star(string id) => Reach(id, star.X, star.Y, appearing, (_, s) => s.Flight.StarJustLeft == star.Number);
+        int Portal(string id) => Reach(id, StarMap.ArilouPortalX, StarMap.ArilouPortalY, appearing,
+            (_, s) => s.ArilouSpaceSide == 1 || s.Entry is { Crossing: true });
+        int pixels = Core.Uqm.Units.UniverseToLogY(0) - Core.Uqm.Units.UniverseToLogY(100);   // 100 universe units, in quarters of a pixel
+        foreach (var reach in new Func<string, int>[] { Star, Portal })
+            Assert.InRange((reach("h") - reach("g1")) * Math.Abs(pixels) / 400.0, 4, 8);   // a universe unit is a pixel or two
+        // And how near things are to be in one place for it: the most of its shape's reach, 27 pixels and 20.
+        var world = NewGame();
+        Assert.Equal((world.Settings.BattleMarkerReach + 27, world.Settings.BattleMarkerReach + 20),
+            (world.PlaceReach(world.Host.Ship), world.PlaceReach(world.Find("g1")!.Ship)));
+    }
+
+    [ContentFact]
+    public void ANewEscortUndockingOnAPortalIsPutOnIt()
+    {
+        // The host mid-crossing with the portal under its middle: a new escort there is on it, not taken through.
+        var world = NewGame(guests: 0);
+        world.Story!.Set("ARILOU_SPACE", Story.StoryState.ArilouOpening);
+        world.Story.Set("ARILOU_SPACE_COUNTER", 9);
+        Put(world, "h", StarMap.ArilouPortalX, StarMap.ArilouPortalY - 30);
+        FlyUntil(world, "h", s => s.Entry is { Crossing: true });
+        world.Host.Ship.Flight.PlaceAtUniverse(StarMap.ArilouPortalX, StarMap.ArilouPortalY);
+        Assert.Equal(JoinResult.Joined, world.Join("g9", "Late"));
+        var ship = world.Find("g9")!.Ship;
+        Frames(world, 5);
+        Assert.Equal(1, ship.ArilouSpaceSide);
+        Assert.Null(ship.Entry);
+    }
+
     [ContentFact]
     public void ANewEscortUndockingByTheHostMidCrossingIsntTakenThroughThePortal()
     {

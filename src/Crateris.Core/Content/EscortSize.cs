@@ -16,7 +16,7 @@ namespace Crateris.Core.Content;
 /// An escort's size: three quarters of the flagship, whose pictures it
 /// flies with, in battle, hyperspace and star systems alike (the owner,
 /// 2026-12-30; UQM has no such ship). Its shape for contact shrinks with
-/// it, about the hot spot, and so do the places its guns fire from. The
+/// it, and so do the places its guns fire from. The
 /// screens draw the flagship's pictures smaller rather than pictures made
 /// smaller, so nothing of them is lost where the screen has the room.
 /// </summary>
@@ -49,25 +49,25 @@ public static class EscortSize
     /// <summary>A distance of the flagship's (its guns' places) at an escort's size.</summary>
     public static int Of(int length) => length * Numerator / Denominator;
 
-    /// <summary>A frame's size and hot spot at an escort's size.</summary>
-    public static FrameRect Of(FrameRect r)
-    {
-        var (w, hx) = Side(r.Width, r.HotSpotX);
-        var (h, hy) = Side(r.Height, r.HotSpotY);
-        return new FrameRect(w, h, hx, hy);
-    }
+    /// <summary>
+    /// A frame's size and hot spot at an escort's size, as a battle draws
+    /// it at its closest zoom (TFB_DrawCanvas_Rescale_Nearest's: rounded
+    /// down, a pixel at least).
+    /// </summary>
+    public static FrameRect Of(FrameRect r) => new(Side(r.Width), Side(r.Height), Of(r.HotSpotX), Of(r.HotSpotY));
 
-    /// <summary>A frame's shape at an escort's size: each pixel solid if the flagship's is where its middle falls.</summary>
+    /// <summary>A frame's shape at an escort's size: the pixels a battle draws of it at its closest zoom, so what's seen is what's hit.</summary>
     public static IntersectFrame Of(IntersectFrame f)
     {
         var r = Of(new FrameRect(f.Width, f.Height, f.HotSpotX, f.HotSpotY));
         byte[]? mask = null;
         if (f.Mask is { } whole)
         {
+            int[] columns = From(f.Width, r.Width), rows = From(f.Height, r.Height);
             mask = new byte[r.Width * r.Height];
             for (int y = 0; y < r.Height; ++y)
                 for (int x = 0; x < r.Width; ++x)
-                    mask[y * r.Width + x] = whole[From(y, r.HotSpotY, f.HotSpotY, f.Height) * f.Width + From(x, r.HotSpotX, f.HotSpotX, f.Width)];
+                    mask[y * r.Width + x] = whole[rows[y] * f.Width + columns[x]];
         }
         return new IntersectFrame(r.Width, r.Height, r.HotSpotX, r.HotSpotY, mask);
     }
@@ -75,18 +75,20 @@ public static class EscortSize
     /// <summary>Every frame of a sheet at an escort's size.</summary>
     public static IReadOnlyList<IntersectFrame> Of(IReadOnlyList<IntersectFrame> frames) => frames.Select(Of).ToArray();
 
-    // A side's length and hot spot: the pixels whose middles the side covers once shrunk about the hot spot, one at least.
-    private static (int Length, int HotSpot) Side(int length, int hot)
+    private static int Side(int length) => Math.Max(Of(length), Math.Min(length, 1));
+
+    // The flagship's pixel each of an escort's is taken from, along a side: TFB_DrawCanvas_Rescale_Nearest's steps,
+    // from a quarter-and-a-bit in (the drawing's: ScreenRaster.Paint).
+    private static int[] From(int whole, int small)
     {
-        // To the nearest pixel; one whose middle is on the edge counts on the first side only.
-        int before = FloorDiv(2 * hot * Numerator + Denominator, 2 * Denominator);
-        int after = -FloorDiv(-2 * (length - hot) * Numerator + Denominator, 2 * Denominator);
-        return (Math.Max(before + after, Math.Min(length, 1)), before);
+        var from = new int[small];
+        int step = small > 1 ? ((whole - 1) << 16) / (small - 1) : 0;
+        for (int i = 0, at = 0, part = 0x6000; i < small; ++i)
+        {
+            at += part >> 16;
+            part = (part & 0xffff) + step;
+            from[i] = at;
+        }
+        return from;
     }
-
-    // The flagship's pixel an escort's pixel's middle falls on.
-    private static int From(int at, int hot, int wholeHot, int wholeLength) =>
-        Math.Clamp(FloorDiv((2 * (at - hot) + 1) * Denominator, 2 * Numerator) + wholeHot, 0, wholeLength - 1);
-
-    private static int FloorDiv(int a, int b) => (a - ((a % b) + b) % b) / b;
 }
