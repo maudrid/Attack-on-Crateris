@@ -621,7 +621,7 @@ public partial class Main : Node2D
         }
         else if (_options.Join)
         {
-            _joinTarget = new JoinTarget(_options.Address, _options.JoinPort ?? HostPort, _name);
+            _joinTarget = new JoinTarget(_options.Address, _options.JoinPort ?? HostPort, _name, _options.JoinCode);
             StartClient();
         }
         else
@@ -840,7 +840,7 @@ public partial class Main : Node2D
     }
 
     /// <summary>The port opened for the guests of what's hosted, a story game or a melee, as many at once as given; said if it can't be, the host then alone.</summary>
-    private Error OpenServer(int port, int connections)
+    private Error Listen(int port, int connections)
     {
         var peer = new ENetMultiplayerPeer();
         var err = peer.CreateServer(port, connections);
@@ -982,6 +982,8 @@ public partial class Main : Node2D
                 return;
         SetStatus($"Hosting on port {port}. {HostScreen.UpnpText(port, (UpnpState)state, external)}");
         _menu?.Hosting?.UpnpAnswered((UpnpState)state, external);
+        if ((UpnpState)state == UpnpState.Opened)
+            _lobby?.RouterOpened(port, external);
     }
 
     // The port's forwarding taken back from the router (once; it blocks while the router answers).
@@ -1060,18 +1062,19 @@ public partial class Main : Node2D
         // The host's packets may go unacknowledged as long as the host lets this guest's (GuestTimeoutMs), so a stall of the
         // host's game short of that keeps the connection from this side too.
         (Multiplayer.MultiplayerPeer as ENetMultiplayerPeer)?.GetPeer(1)?.SetTimeout(32, GuestTimeoutMs, GuestTimeoutMs);
+        _wayUntil = Time.GetTicksMsec() + GuestTimeoutMs;   // (a code's way, that leads somewhere: the welcome given its time)
         SendHello(0);
     }
 
     private void OnConnectionFailed()
     {
-        if (_host == null && _player != null)
+        if (_host == null && _player != null && !TryNextWay())
             Fail($"Could not reach {_joinTarget}.");
     }
 
     private void OnServerDisconnected()
     {
-        if (!GuestGame)
+        if (!GuestGame || TryNextWay())
             return;
         if (_player?.GameOver == true)
         {
@@ -1452,8 +1455,13 @@ public partial class Main : Node2D
 
     private void StartClient()
     {
-        var peer = new ENetMultiplayerPeer();
         var target = _joinTarget!;
+        if (target.Code is { } code)
+        {
+            AskTheWay(code);
+            return;
+        }
+        var peer = new ENetMultiplayerPeer();
         var err = peer.CreateClient(target.Address, target.Port);
         if (err != Error.Ok)
         {
@@ -1469,7 +1477,7 @@ public partial class Main : Node2D
     // (protocol 51, stage 6a item 4).
     private void SendHello(int game) =>
         ((SceneMultiplayer)Multiplayer).SendBytes(
-            Protocol.EncodeHandshake(new Protocol.Hello(_playerId, _name, !_options.SkipIntro, game), _handshakeVersion),
+            Protocol.EncodeHandshake(new Protocol.Hello(_playerId, _name, !_options.SkipIntro, game, _way?.Token ?? ""), _handshakeVersion),
             1, MultiplayerPeer.TransferModeEnum.Reliable);
 
     /// <summary>
@@ -1548,10 +1556,14 @@ public partial class Main : Node2D
             case Protocol.WelcomeAction.Ignore:
                 Log($"Welcome again: {welcome.Message}");
                 return;
+            case Protocol.WelcomeAction.Leave when welcome.Result == JoinResult.OtherGame && TryNextWay():
+                return;
             case Protocol.WelcomeAction.Leave:
+                _way = null;
                 Fail(welcome.Message, refused: true);
                 return;
         }
+        _way = null;   // (there: a code's other ways aren't tried)
         if (welcome.Mode == GameMode.Melee)
         {   // Super Melee (stage 6d item 8), not a story
             (_welcome, _inputDelay, _connected, _status) = (welcome, welcome.InputDelayFrames, true, $"Playing in the game at {_joinTarget}.");
@@ -1658,6 +1670,8 @@ public partial class Main : Node2D
         if (!_running)
             return;
         _frames++;
+        FollowLobby();
+        FollowWay();
         if (_menu is not null)
             FollowMainMenu();   // the title, the main menu and its Load screen, the idle credits (stage 6a item 5)
         if (_melee is not null)
@@ -2617,6 +2631,7 @@ public partial class Main : Node2D
         {
             SaveGame();
             KeepMeleeSetup();
+            LeaveLobby();
             ClosePortWithUpnp();
         }
         else if (what == NotificationApplicationFocusOut)
@@ -2640,6 +2655,7 @@ public partial class Main : Node2D
     private void Quit(int code)
     {
         _running = false;
+        LeaveLobby();
         ClosePortWithUpnp();
         GetTree().Quit(code);
     }
@@ -2655,6 +2671,7 @@ public partial class Main : Node2D
         ["mode"] = _host != null ? "host" : _melee != null ? "melee" : _player != null ? "client" : "none",
         ["player_id"] = _player?.PlayerId ?? _playerId,
         ["welcome"] = _welcome?.Result.ToString(),
+        ["lobby"] = LobbyReport(),
         ["notice"] = _player?.Notice ?? "",
         ["talk"] = _player?.Talk,
         ["story_pause"] = _player?.Snapshot?.StoryPause,

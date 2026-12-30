@@ -259,6 +259,26 @@ public sealed class HostConnections
             Bans.Refusal(there, until), game, Until: Bans.Sent(until));
     }
 
+    /// <summary>Whether a lobby service's token was given to this player for this game (<see cref="LobbyHost.Introduced"/>); none was without one.</summary>
+    public Func<string, string, bool> Introduced { get; set; } = (_, _) => false;
+
+    /// <summary>The refusal of a hello whose token isn't one this game's lobby gave that player (the way led to another game than the code's), or null: joined by address, there's none.</summary>
+    public Protocol.Welcome? RefuseToken(long peer, string playerId, string? token, int inputDelayFrames, int game)
+    {
+        if (string.IsNullOrEmpty(token) || Introduced(token, playerId))
+            return null;
+        _log($"Peer {peer}: refused, its token isn't one of this game's");
+        return new Protocol.Welcome(World.JoinResult.OtherGame, "", inputDelayFrames, Protocol.Describe(World.JoinResult.OtherGame), game);
+    }
+
+    /// <summary>Why one who knocks through a lobby service isn't told where this game is: banned, or at a banned address; null if they may be.</summary>
+    public LobbyRefusal? Judge(LobbyKnock knock)
+    {
+        if (Bans.All.FirstOrDefault(b => knock.Is(b.Id)) is { } named)
+            return new LobbyRefusal(LobbyRefusal.Banned, named.Until);
+        return Bans.Holding(BanAddress.Of(knock.Seen)) is { } there ? new LobbyRefusal(LobbyRefusal.AddressBanned, there.AddressUntil) : null;
+    }
+
     /// <summary>The refusal of a hello whose id or name no player may have (neither echoed nor logged, audit finding F62), or null for one a player may.</summary>
     public Protocol.Welcome? RefusePlayer(long peer, string playerId, string name, int inputDelayFrames, int game)
     {

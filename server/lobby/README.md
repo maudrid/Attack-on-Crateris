@@ -1,6 +1,6 @@
 # The lobby service
 
-It introduces players of Attack on Crateris to each other: the host's game gets a short code, and whoever types it is brought to that game. The games then talk directly; nothing of a game goes through here. The plan is `docs/plans/online-lobby.md`; the game doesn't use the service yet (items 3 and 4 there).
+It introduces players of Attack on Crateris to each other: the host's game gets a short code, and whoever types it is brought to that game. The games then talk directly; nothing of a game goes through here. The plan is `docs/plans/online-lobby.md`; the game's side of it is `src/Crateris.Core/Net/LobbyHost.cs` and `LobbyJoin.cs`.
 
 It's a Cloudflare Worker (`src/index.ts`) with one Durable Object (`src/lobby.ts`), under the project's licence. Anyone may run their own.
 
@@ -82,3 +82,5 @@ npm test
 ```
 
 They take half a minute and run on this computer, without Cloudflare: inside its runtime (`test/lobby.test.ts`), then the service as it's run here with a host and guests over real sockets (`test/live.mjs`). `tools/run_tests.py` doesn't run them.
+
+`tools/test_codes.py` tries it with the game itself: headless hosts and guests on simulated home networks, this service between them. To try it by hand on this computer, with the service running as above: `--host --lobby http://localhost:8787` for the host, whose log says the code, and `--join CODE@http://localhost:8787` for the guest.

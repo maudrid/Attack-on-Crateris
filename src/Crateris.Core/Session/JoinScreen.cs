@@ -48,11 +48,11 @@ public enum JoinPress
     Leave,
 }
 
-/// <summary>Where a join goes: the host's address and port, and the player's name.</summary>
-public sealed record JoinTarget(string Address, int Port, string Name)
+/// <summary>Where a join goes: the host's address and port, or the code of their game (the address then found by it), and the player's name.</summary>
+public sealed record JoinTarget(string Address, int Port, string Name, JoinCode? Code = null)
 {
-    /// <summary>The address and port as the messages say them (an IPv6 address in brackets).</summary>
-    public override string ToString() => $"{Protocol.AddressText(Address)}:{Port}";
+    /// <summary>The code, or the address and port as the messages say them (an IPv6 address in brackets).</summary>
+    public override string ToString() => Code?.ToString() ?? $"{Protocol.AddressText(Address)}:{Port}";
 }
 
 /// <summary>

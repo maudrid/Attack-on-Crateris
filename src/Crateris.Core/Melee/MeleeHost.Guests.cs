@@ -289,6 +289,7 @@ public sealed partial class MeleeHost
                 return _connections.RefuseVersion(peer, version, 0, 0) with { Mode = GameMode.Melee };
             if (_connections.TryReadHello(packet) is { PlayerId: not null, Name: not null } hello)
                 return (_connections.RefusePlayer(peer, hello.PlayerId, hello.Name, 0, 0)
+                        ?? _connections.RefuseToken(peer, hello.PlayerId, hello.Token, 0, 0)
                         ?? _connections.RefuseBanned(peer, hello.PlayerId, byAddress: true, 0, 0)) is { } refused
                     ? refused with { Mode = GameMode.Melee } : Join(peer, hello.PlayerId, hello.Name);
         }

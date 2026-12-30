@@ -340,8 +340,11 @@ public static class Protocol
     /// (PutOut: whether banned, and until when), a banned one's hello refused
     /// with until when (<see cref="JoinResult.Banned"/>, <see cref="JoinResult.AddressBanned"/>,
     /// <see cref="Welcome.Until"/>); a chat line with no writer is the game's own.
+    /// 67: a join by a lobby service's code (docs/plans/online-lobby.md): the
+    /// hello carries its token (<see cref="Hello.Token"/>), refused where it
+    /// isn't one of the host's (<see cref="JoinResult.OtherGame"/>).
     /// </summary>
-    public const int Version = 66;
+    public const int Version = 67;
     public const int DefaultPort = 24642;
 
     /// <summary>
@@ -430,9 +433,12 @@ public static class Protocol
     /// session (stage 6a item 4), the load's number the client was told
     /// (GameLoaded), so the host takes the hello as the rejoin it asked for
     /// and drops one answering an earlier load; 0 at a connection's first
-    /// hello, where the host doesn't read it.
+    /// hello, where the host doesn't read it. <paramref name="Token"/>: at a
+    /// connection's first hello, the token a lobby service gave this join, by
+    /// which the host knows whom it let in (<see cref="LobbyHost"/>); empty
+    /// for a join by address.
     /// </summary>
-    public sealed record Hello(string PlayerId, string Name, bool Intro, int Game = 0);
+    public sealed record Hello(string PlayerId, string Name, bool Intro, int Game = 0, string Token = "");
 
     /// <summary>
     /// What a guest is told as the host loads a saved game in the session
@@ -544,6 +550,7 @@ public static class Protocol
         JoinResult.Intro => IntroWelcome,
         JoinResult.Rejoined => "Welcome back. Your ship is where you left it.",
         JoinResult.AlreadyPresent => "That player is already connected.",
+        JoinResult.OtherGame => "That isn't the game the code is for.",
         JoinResult.Full => Full(maxPlayers),
         JoinResult.GameOver => loss switch
         {

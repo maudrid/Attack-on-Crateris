@@ -530,6 +530,7 @@ public partial class Main
         if (Multiplayer.MultiplayerPeer is ENetMultiplayerPeer enet)
             enet.Close();
         Multiplayer.MultiplayerPeer = new OfflineMultiplayerPeer();
+        LeaveLobby();
         ClosePortWithUpnp();
         _welcome = null;
         _connected = false;

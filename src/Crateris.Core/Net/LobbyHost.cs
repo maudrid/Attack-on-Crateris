@@ -1,0 +1,444 @@
+// Attack on Crateris
+// Copyright (C) 2026 Attack on Crateris contributors.
+//
+// This program is free software; you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation; either version 2 of the License, or
+// (at your option) any later version.
+
+using System.Collections.Concurrent;
+using System.Net;
+using System.Net.Sockets;
+using System.Text.Json;
+using System.Threading.Channels;
+
+namespace Crateris.Core.Net;
+
+/// <summary>Where a hosted game's code stands.</summary>
+public enum LobbyState
+{
+    /// <summary>Asking the service what it is, and a STUN server for this computer's public address: ENet mustn't take the port yet.</summary>
+    Starting,
+    /// <summary>The port is ENet's; the code is being asked for.</summary>
+    Asking,
+    /// <summary>There's a code, and friends can join by it.</summary>
+    Open,
+    /// <summary>The connection to the service broke: it's being made again, the code to be taken back.</summary>
+    Lost,
+    /// <summary>No code for this game, <see cref="LobbyHost.Problem"/> says why.</summary>
+    None,
+}
+
+/// <summary>A packet to send from the port ENet has (ENetConnection.SocketSend).</summary>
+public readonly record struct LobbyPacket(string Address, int Port, byte[] Bytes);
+
+/// <summary>
+/// A hosted game's side of a lobby service (docs/plans/online-lobby.md,
+/// "How it works"): it finds the game's public address from the game's own
+/// port, gets a code for it, is asked about each who comes by the code, and
+/// says which packets open the router's way for them. The connection is
+/// looked after in the background; all that's the game's to say or do
+/// happens in <see cref="Poll"/>, on the game's thread.
+/// </summary>
+public sealed class LobbyHost : IDisposable
+{
+    /// <summary>How often a packet keeps the router's opening for the game's port, in seconds.</summary>
+    public const double KeepSeconds = 20;
+
+    /// <summary>How often, and how long, packets go to one who's on their way in, in seconds.</summary>
+    public const double PunchSeconds = 0.2, PunchFor = 30;
+
+    /// <summary>How long one let in has to say hello, in seconds: the tries of a slow join, and some.</summary>
+    public const double TokenFor = 120;
+
+    // A packet that opens the way and that ENet throws away unread (shorter than its header).
+    private static readonly byte[] Nothing = { 0 };
+
+    private sealed class Guest
+    {
+        public required LobbyKnock Knock { get; init; }
+        public double Until { get; init; }
+        public IReadOnlyList<IPEndPoint> Ways { get; set; } = Array.Empty<IPEndPoint>();
+        public double PunchUntil { get; set; }
+        public double NextPunch { get; set; }
+    }
+
+    private readonly LobbyAddress _service;
+    private readonly int _port;
+    private readonly IReadOnlyList<string> _own;
+    private readonly CancellationTokenSource _stop = new();
+    private readonly TaskCompletionSource _listening = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly ConcurrentQueue<JsonElement> _heard = new();
+    private readonly ConcurrentQueue<string> _log = new();
+    private readonly Dictionary<string, Guest> _guests = new();   // by token
+    private readonly object _lock = new();
+    // Under the lock: what the background task and the game's thread both have.
+    private LobbyState _state = LobbyState.Starting;
+    private string? _code, _secret, _problem;
+    private bool _moved;
+    private int? _router, _saidRouter;   // the one opened, and the one the service was told of
+    private string _external = "";
+    private IPEndPoint? _public, _stun;
+    private Channel<string>? _out;
+    private CancellationTokenSource? _again;
+    private double _nextKeep;
+
+    /// <summary>Starts for a game to be hosted on this port, which must be free: throws <see cref="SocketException"/> if it's taken.</summary>
+    /// <param name="own">This computer's addresses.</param>
+    public LobbyHost(LobbyAddress service, int port, IReadOnlyList<string> own)
+    {
+        (_service, _port, _own) = (service, port, own);
+        var socket = Stun.Open(port);
+        Done = Task.Run(() => Run(socket));
+    }
+
+    /// <summary>The time in seconds (tests set their own).</summary>
+    public Func<double> Clock { get; set; } = () => Environment.TickCount64 / 1000.0;
+
+    /// <summary>Why one who knocks isn't let in, or null to let them (<see cref="Session.HostConnections.Judge"/>).</summary>
+    public Func<LobbyKnock, LobbyRefusal?> Judge { get; set; } = _ => null;
+
+    /// <summary>Said of what happens, for the game's log.</summary>
+    public event Action<string>? Logged;
+
+    /// <summary>How often the service is told the game is there; and how long without an answer the connection counts as dead (tests set theirs).</summary>
+    internal TimeSpan PingEvery { get; set; } = TimeSpan.FromSeconds(30);
+    internal TimeSpan Silent { get; set; } = TimeSpan.FromSeconds(75);
+
+    /// <summary>How long before each new try at a broken connection, the last one for all the rest (tests set theirs).</summary>
+    internal double[] Pauses { get; set; } = { 1, 2, 5, 10, 30 };
+
+    /// <summary>The background task, over once it's disposed of or there's no code to be had.</summary>
+    internal Task Done { get; }
+
+    public LobbyAddress Service => _service;
+
+    public LobbyState State { get { lock (_lock) return _state; } }
+
+    /// <summary>The game's code, while it has one (kept through a broken connection).</summary>
+    public string? Code { get { lock (_lock) return _code; } }
+
+    /// <summary>Why there's no code, once there's none to be had.</summary>
+    public string? Problem { get { lock (_lock) return _problem; } }
+
+    /// <summary>Whether the connection has broken since the game was hosted: the router's opening may have gone with it, so the code may no longer work.</summary>
+    public bool MayNotWork { get { lock (_lock) return _moved; } }
+
+    /// <summary>Whether ENet may take the port now (its public address is known, or won't be).</summary>
+    public bool PortFree { get { lock (_lock) return _state != LobbyState.Starting; } }
+
+    /// <summary>ENet has the port: the code is asked for.</summary>
+    public void Listening() => _listening.TrySetResult();
+
+    /// <summary>
+    /// The router has opened this port to the internet, its own address being
+    /// this one (UPnP): said to the service too, if that's the address the
+    /// game is seen at (else another router is before it, and it's no way in).
+    /// </summary>
+    public void RouterOpened(int port, string external)
+    {
+        lock (_lock)
+        {
+            (_router, _external) = (port, external);
+            if (_code is not null && Router != _saidRouter)
+                _again?.Cancel();   // connected anew, with the code taken back and the place as it now is
+        }
+    }
+
+    // The port the router opened, if it's a way in the public address isn't already (under the lock).
+    private int? Router => _router is { } port && _public is { } at && _external == at.Address.ToString() && port != at.Port ? port : null;
+
+    /// <summary>Asks for another code; the old one leads nowhere then, and those on their way in by it are let go.</summary>
+    public void NewCode() => Say(new { type = "newcode" });
+
+    /// <summary>
+    /// Whether this token was given to this player as they were let in; they've
+    /// arrived then, and no more packets are sent for them (<see cref="Protocol.Hello.Token"/>).
+    /// </summary>
+    public bool Introduced(string token, string playerId)
+    {
+        if (!_guests.TryGetValue(token, out var guest) || Clock() >= guest.Until || !guest.Knock.Is(playerId))
+            return false;
+        guest.PunchUntil = 0;
+        return true;
+    }
+
+    /// <summary>Each frame: answers those who knock, says what's happened, and gives the packets to send now from the game's port.</summary>
+    public IReadOnlyList<LobbyPacket> Poll()
+    {
+        while (_log.TryDequeue(out var line))
+            Logged?.Invoke(line);
+        double now = Clock();
+        while (_heard.TryDequeue(out var said))
+            Hear(said, now);
+        foreach (var (token, guest) in _guests.ToList())
+            if (now >= guest.Until)
+                _guests.Remove(token);
+        var packets = new List<LobbyPacket>();
+        LobbyState state;
+        IPEndPoint? stun;
+        lock (_lock)
+            (state, stun) = (_state, _stun);
+        if (state is LobbyState.Starting or LobbyState.None || !_listening.Task.IsCompleted)
+            return packets;
+        if (stun is not null && now >= _nextKeep)
+        {
+            _nextKeep = now + KeepSeconds;
+            packets.Add(new LobbyPacket(stun.Address.ToString(), stun.Port, Stun.Request()));   // (ENet throws the answer away)
+        }
+        foreach (var guest in _guests.Values)
+        {
+            if (now >= guest.PunchUntil || now < guest.NextPunch)
+                continue;
+            guest.NextPunch = now + PunchSeconds;
+            packets.AddRange(guest.Ways.Select(way => new LobbyPacket(way.Address.ToString(), way.Port, Nothing)));
+        }
+        return packets;
+    }
+
+    private void Hear(JsonElement said, double now)
+    {
+        string? token = LobbySaid.Text(said, "token");
+        switch (LobbySaid.Text(said, "type"))
+        {
+            case "knock" when token is not null && LobbySaid.Text(said, "player") is { } player:
+                var knock = new LobbyKnock(token, player, LobbySaid.Text(said, "seen"));
+                if (Judge(knock) is { } refused)
+                {
+                    Logged?.Invoke($"The lobby: someone refused before they were told where this game is ({refused.Reason})");
+                    if (refused.Until is { } until)
+                        Say(new { type = "answer", token, ok = false, reason = refused.Reason, until = until.ToUnixTimeSeconds() });
+                    else
+                        Say(new { type = "answer", token, ok = false, reason = refused.Reason });
+                    break;
+                }
+                _guests[token] = new Guest { Knock = knock, Until = now + TokenFor };
+                Say(new { type = "answer", token, ok = true });
+                break;
+            case "guest" when token is not null && _guests.TryGetValue(token, out var guest) && said.TryGetProperty("place", out var at)
+                              && LobbyPlace.Read(at) is { } place:
+                Logged?.Invoke("The lobby: someone is on their way in by the code");
+                guest.Ways = place.Local.Prepend(place.Address).ToList();
+                (guest.PunchUntil, guest.NextPunch) = (now + PunchFor, now);
+                break;
+        }
+    }
+
+    private void Say(object said)
+    {
+        lock (_lock)
+            _out?.Writer.TryWrite(LobbySaid.Say(said));
+    }
+
+    // ------------------------------------------------------------ in the background
+
+    private async Task Run(Socket socket)
+    {
+        var stop = _stop.Token;
+        try
+        {
+            using (socket)
+                await Prepare(socket, stop).ConfigureAwait(false);
+            lock (_lock)
+                _state = LobbyState.Asking;   // (the socket closed: the port is ENet's)
+            await _listening.Task.WaitAsync(stop).ConfigureAwait(false);
+            await Connect(stop).ConfigureAwait(false);
+        }
+        catch (LobbyException e)
+        {
+            Without(e.Message);
+        }
+        catch (OperationCanceledException) when (stop.IsCancellationRequested)
+        {
+            // (The game is over.)
+        }
+        catch (Exception e)
+        {
+            Without($"The lobby service can't be used ({e.Message}).");   // (whatever it is, the game goes on without a code)
+        }
+    }
+
+    private void Without(string why)
+    {
+        lock (_lock)
+            (_state, _code, _problem) = (LobbyState.None, null, why);
+        _log.Enqueue($"The lobby: no code for this game. {why}");
+    }
+
+    // The service's greeting, and from the game's own port its public address.
+    private async Task Prepare(Socket socket, CancellationToken stop)
+    {
+        var greeting = await LobbyLine.Greet(_service, stop).ConfigureAwait(false);
+        var server = await Stun.Find(greeting.Stun, stop).ConfigureAwait(false);
+        var mine = server is null ? null : await Stun.Ask(socket, server, stop).ConfigureAwait(false);
+        if (mine is null || !NetPlaces.IsPublic(mine.Address))
+            throw new LobbyException(LobbyTrouble.NoAddress, "This computer's internet address couldn't be found.");
+        lock (_lock)
+            (_public, _stun) = (mine, server);
+    }
+
+    // The connection to the service, made again as it breaks.
+    private async Task Connect(CancellationToken stop)
+    {
+        int broken = 0;
+        while (true)
+        {
+            using var again = CancellationTokenSource.CreateLinkedTokenSource(stop);
+            lock (_lock)
+                _again = again;
+            bool opened = false;
+            try
+            {
+                using var line = await LobbyLine.Open(_service, "host", again.Token).ConfigureAwait(false);
+                opened = await Talk(line, again).ConfigureAwait(false);
+            }
+            catch (LobbyException e) when (e.Trouble is LobbyTrouble.NoAnswer or LobbyTrouble.TooMany)
+            {
+                if (broken == 0)
+                    _log.Enqueue($"The lobby: {e.Message}");
+            }
+            catch (OperationCanceledException) when (again.IsCancellationRequested && !stop.IsCancellationRequested)
+            {
+                continue;   // (the place has changed: at once)
+            }
+            finally
+            {
+                lock (_lock)
+                    (_again, _out) = (null, null);
+            }
+            stop.ThrowIfCancellationRequested();
+            if (again.IsCancellationRequested)
+                continue;
+            if (opened)
+                broken = 0;
+            lock (_lock)
+            {
+                if (_code is not null)
+                    (_state, _moved) = (LobbyState.Lost, true);
+            }
+            if (opened)
+                _log.Enqueue("The lobby: the connection broke; making it again");
+            await Task.Delay(TimeSpan.FromSeconds(Pauses[Math.Min(broken++, Pauses.Length - 1)]), stop).ConfigureAwait(false);
+        }
+    }
+
+    // One connection, till it breaks: whether it had given a code.
+    private async Task<bool> Talk(LobbyLine line, CancellationTokenSource again)
+    {
+        var sending = Channel.CreateUnbounded<string>();
+        string? code, secret;
+        LobbyPlace place;
+        lock (_lock)
+        {
+            _out = sending;
+            (code, secret) = (_code, _secret);
+            place = LobbyPlace.Of(_public!, _port, _own, _saidRouter = Router);
+        }
+        sending.Writer.TryWrite(LobbySaid.Say(code is null ? new { type = "host", place = place.Said() } : new { type = "host", place = place.Said(), code, secret }));
+        using var over = CancellationTokenSource.CreateLinkedTokenSource(again.Token);
+        var writing = Write(line, sending.Reader, over);
+        bool opened = false;
+        try
+        {
+            while (true)
+            {
+                using var quiet = CancellationTokenSource.CreateLinkedTokenSource(over.Token);
+                quiet.CancelAfter(Silent);
+                string? text;
+                try
+                {
+                    text = await line.Read(quiet.Token).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException)
+                {
+                    return opened;   // (over, to be made anew, silent, or its sending failed)
+                }
+                if (text is null)
+                {
+                    if (line.Closed == 4001)
+                        throw new LobbyException(LobbyTrouble.Refused, "Another copy of the game has taken this game's code.");
+                    return opened;
+                }
+                if (text == "pong" || LobbySaid.Read(text) is not { } said)
+                    continue;
+                switch (LobbySaid.Text(said, "type"))
+                {
+                    case "hosting" when LobbySaid.Text(said, "code") is { } mine && JoinCode.TryParse(mine) is not null && LobbySaid.Text(said, "secret") is { } key:
+                        opened = true;
+                        bool other;
+                        lock (_lock)
+                        {
+                            other = _code != mine;
+                            (_code, _secret, _state) = (mine, key, LobbyState.Open);
+                            if (Router != _saidRouter)
+                                again.Cancel();   // (opened meanwhile)
+                        }
+                        _log.Enqueue(other ? $"The lobby: this game's code is {JoinCode.Show(mine)}@{_service}" : "The lobby: connected again, the code as it was");
+                        break;
+                    case "kept":
+                        _log.Enqueue("The lobby: no new code just now, too many were asked for; the old one stays");
+                        break;
+                    case "refused":
+                        switch (LobbySaid.Text(said, "reason"))
+                        {
+                            case "elsewhere":
+                                throw new LobbyException(LobbyTrouble.Refused, code is null
+                                    ? "This computer reaches the lobby service from another internet address than your friends would find it at (a VPN?)."
+                                    : "Your internet address has changed. Host the game again for a new code.");
+                            case "bad":
+                                throw new LobbyException(LobbyTrouble.Refused, "The lobby service didn't understand this game.");
+                        }
+                        break;   // (late or slow: closed, and tried again)
+                    default:
+                        _heard.Enqueue(said);
+                        break;
+                }
+            }
+        }
+        finally
+        {
+            sending.Writer.TryComplete();
+            over.Cancel();
+            await writing.ConfigureAwait(false);
+        }
+    }
+
+    // Sends what's to be said, and a ping while there's nothing.
+    private async Task Write(LobbyLine line, ChannelReader<string> sending, CancellationTokenSource over)
+    {
+        try
+        {
+            var ping = DateTime.UtcNow + PingEvery;
+            while (true)
+            {
+                using var wait = CancellationTokenSource.CreateLinkedTokenSource(over.Token);
+                var left = ping - DateTime.UtcNow;
+                wait.CancelAfter(left > TimeSpan.Zero ? left : TimeSpan.Zero);
+                string text = "ping";
+                try
+                {
+                    if (!await sending.WaitToReadAsync(wait.Token).ConfigureAwait(false))
+                        return;
+                    if (!sending.TryRead(out text!))
+                        continue;
+                }
+                catch (OperationCanceledException) when (!over.IsCancellationRequested)
+                {
+                    ping = DateTime.UtcNow + PingEvery;
+                }
+                await line.Send(text, over.Token).ConfigureAwait(false);
+            }
+        }
+        catch (Exception)
+        {
+            over.Cancel();   // (broken: the reading stops too)
+        }
+    }
+
+    /// <summary>The game is over: the service is told, and its code leads nowhere.</summary>
+    public void Dispose()
+    {
+        _stop.Cancel();
+        // (Not waited for: at most a second passes in the background as the connection closes.)
+    }
+}

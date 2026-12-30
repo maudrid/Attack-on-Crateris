@@ -220,6 +220,12 @@ public sealed class Options
     /// <summary>The port <c>--join ADDRESS:PORT</c> names: the join's only, never a game the main menu hosts later.</summary>
     public int? JoinPort { get; private set; }
 
+    /// <summary><c>--join CODE@LOBBY</c>'s: a game's code and the lobby service it's of.</summary>
+    public JoinCode? JoinCode { get; private set; }
+
+    /// <summary>--lobby ADDRESS: the lobby service the games hosted in this run get a code from.</summary>
+    public LobbyAddress? Lobby { get; private set; }
+
     /// <summary>--settings FILE: the settings file instead of user://settings.json (testing; stage 6a item 7).</summary>
     public string? SettingsPath { get; private set; }
     public string? Name { get; private set; }
@@ -424,7 +430,14 @@ public sealed class Options
                 case "--join":
                     o.Join = true;
                     o.Host = false;
-                    var (address, joinPort) = Protocol.ParseJoinTarget(Next());
+                    string target = Next();
+                    if (target.Contains('@'))
+                    {
+                        o.JoinCode = Crateris.Core.Net.JoinCode.TryParse(target)
+                                     ?? throw new ArgumentException($"--join takes HOST[:PORT] or CODE@LOBBY, not \"{target}\"");
+                        break;
+                    }
+                    var (address, joinPort) = Protocol.ParseJoinTarget(target);
                     o.Address = address;
                     o.JoinPort = joinPort;
                     break;
@@ -449,6 +462,10 @@ public sealed class Options
                 case "--first-run-tick": o.FirstRunTick = Next().Split(','); break;
                 case "--quit-after-join": o.QuitAfterJoinFrames = long.Parse(Next()); break;
                 case "--no-upnp": o.UseUpnp = false; break;
+                case "--lobby":
+                    string lobby = Next();
+                    o.Lobby = LobbyAddress.TryParse(lobby) ?? throw new ArgumentException($"--lobby takes a lobby service's address, not \"{lobby}\"");
+                    break;
                 case "--debug-text": o.DebugText = true; break;
                 case "--skip-intro": o.SkipIntro = true; break;
                 case "--positional-sound": o.PositionalSound = true; break;

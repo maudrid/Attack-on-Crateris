@@ -40,6 +40,8 @@ public enum JoinResult
     Banned,
     /// <summary>The host has banned the internet address they come from, with another player.</summary>
     AddressBanned,
+    /// <summary>The join token the hello carries isn't one of this game's (<see cref="Net.Protocol.Hello.Token"/>): the way led to another game than the code's.</summary>
+    OtherGame,
 }
 
 /// <summary>

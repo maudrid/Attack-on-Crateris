@@ -894,6 +894,8 @@ public sealed partial class HostSession : IHosted
             return _connections.RefuseVersion(peer, version, World.Settings.InputDelayFrames, Game);
         if (_connections.TryReadHello(packet) is not { PlayerId: not null, Name: not null } hello)
             return null;
+        if (_connections.RefuseToken(peer, hello.PlayerId, hello.Token, World.Settings.InputDelayFrames, Game) is { } elsewhere)
+            return elsewhere;
         return Hello(peer, hello.PlayerId, hello.Name, version, hello.Intro);
     }
 

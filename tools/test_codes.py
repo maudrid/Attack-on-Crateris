@@ -1,0 +1,282 @@
+#!/usr/bin/env python3
+"""Join codes tried for real (docs/plans/online-lobby.md): headless games on
+two simulated home networks, each behind a router of its own that lets in only
+what was asked for, and between them an internet with the lobby service
+(server/lobby, under `wrangler dev`) and a STUN server.
+
+    (cd server/lobby && npm ci)
+    dotnet build game/Crateris.Game.csproj && godot --headless --import --path game
+    CRATERIS_CONTENT=.../uqm-0.8.0-content.uqm python3 tools/test_codes.py [CASE ...]
+
+Linux only: each case makes its networks in namespaces of its own (unshare,
+ip and nft, as an ordinary user), so nothing of this computer's network is
+touched or used, and they run side by side (--jobs). GODOT is the engine's
+command (godot). A case's files stay in --out.
+"""
+
+import argparse
+import json
+import os
+import re
+import shutil
+import signal
+import socket
+import struct
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
+
+REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+GODOT = os.environ.get("GODOT", "godot")
+LOBBY = "http://10.99.0.1:8787"
+
+# Home 1 has the computers h1 (192.168.1.20) and h3 (.40), home 2 h2 (.30); their routers are 203.0.113.1 and .2 outside.
+# The service is on a private address, as one without https has to be, but sees the routers' public ones.
+NETWORK = """
+set -e
+mount -t tmpfs none /run; mkdir -p /run/netns; ip link set lo up
+ip link add br0 type bridge; ip addr add 203.0.113.100/24 dev br0; ip addr add 10.99.0.1/32 dev br0; ip link set br0 up
+computer() {  # router, name, last number
+  ip netns add $2; ip -n r$1 link add $2 type veth peer name eth netns $2; ip -n r$1 link set $2 master lan up
+  ip -n $2 link set lo up; ip -n $2 addr add 192.168.1.$3/24 dev eth; ip -n $2 link set eth up; ip -n $2 route add default via 192.168.1.1
+}
+for n in 1 2; do
+  ip netns add r$n; ip link add w$n type veth peer name wan netns r$n; ip link set w$n master br0 up
+  ip -n r$n link set lo up; ip -n r$n addr add 203.0.113.$n/24 dev wan; ip -n r$n link set wan up
+  ip -n r$n link add lan type bridge; ip -n r$n addr add 192.168.1.1/24 dev lan; ip -n r$n link set lan up
+  ip -n r$n route add default via 203.0.113.100
+  ip netns exec r$n sh -c "echo 1 > /proc/sys/net/ipv4/ip_forward"
+  # nopunch: home 1's router loses the packets that open the way (one byte each); symmetric: another port to each destination.
+  LOSE=""; [ $KIND = nopunch ] && [ $n = 1 ] && LOSE="udp length 9 drop;"
+  PORTS=""; [ $KIND = symmetric ] && PORTS=random
+  ip netns exec r$n nft -f - <<N
+table ip t {
+  chain f { type filter hook forward priority 0; policy drop; $LOSE iifname lan accept; ct state established,related accept; }
+  chain i { type filter hook input priority 0; policy drop; iifname != wan accept; ct state established,related accept; }
+  chain p { type nat hook postrouting priority 100; oifname wan masquerade $PORTS; }
+}
+N
+done
+computer 1 h1 20; computer 2 h2 30; computer 1 h3 40
+"""
+
+CASES = {}
+
+
+def case(kind="usual"):
+    def add(run):
+        CASES[run.__name__.removeprefix("case_").replace("_", "-")] = (kind, run)
+        return run
+    return add
+
+
+class Lab:
+    """A case's networks and what runs in them (inside its namespaces)."""
+
+    def __init__(self, out):
+        self.out, self.processes, self.failed = out, [], False
+
+    def path(self, name):
+        return os.path.join(self.out, name)
+
+    def check(self, cond, what):
+        print(("ok   " if cond else "FAIL ") + what)
+        self.failed |= not cond
+
+    def start(self, name, command, **options):
+        with open(self.path(name + ".log"), "w") as log:
+            p = subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT, start_new_session=True, **options)
+        self.processes.append(p)
+        return p
+
+    def stop(self, process):
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+
+    def said(self, name, pattern, timeout=40):
+        """What NAME's output says that fits PATTERN, once it does; None if it doesn't in time."""
+        end = time.time() + timeout
+        while time.time() < end:
+            with open(self.path(name + ".log"), errors="replace") as f:
+                if found := re.search(pattern, f.read()):
+                    return found
+            time.sleep(0.1)
+        return None
+
+    def lobby(self, name="lobby"):
+        env = dict(os.environ, WRANGLER_SEND_METRICS="false", CI="1", HOME=self.out)
+        p = self.start(name, [os.path.join(REPO, "server/lobby/node_modules/.bin/wrangler"), "dev", "--ip", "10.99.0.1", "--port", "8787",
+                              "--inspector-port", "0", "--var", "STUN:203.0.113.100:3478", "--persist-to", self.path("state")],
+                       cwd=os.path.join(REPO, "server/lobby"), env=env)
+        if not self.said(name, "Ready on"):
+            raise RuntimeError("the lobby service didn't start")
+        return p
+
+    def game(self, name, computer, *args):
+        env = dict(os.environ, XDG_DATA_HOME=self.path("user-" + name))
+        folder = self.path(name)
+        os.makedirs(folder, exist_ok=True)
+        return self.start(name, ["ip", "netns", "exec", computer, GODOT, "--headless", "--path", os.path.join(REPO, "game"), "--", *args,
+                                 "--content", os.environ["CRATERIS_CONTENT"], "--skip-intro", "--no-upnp",
+                                 "--settings", os.path.join(folder, "settings.json"), "--report", self.path(name + ".json")], env=env)
+
+    def host(self, frames, *args, computer="h1"):
+        """A game hosted at home 1, and its code."""
+        story = [] if "--melee" in args else ["--host", "--save", self.path("save.json"), "--start-at", "1752:1450"]
+        p = self.game("host", computer, *story, *args, "--lobby", LOBBY, "--name", "Host", "--id", "host", "--quit-after", str(frames))
+        code = self.said("host", r"this game's code is (\w{3} \w{3})@")
+        self.check(code is not None, "the host has a code")
+        return p, code[1] if code else "BBB BBB"
+
+    def guest(self, code, frames=60, *args, computer="h2", name="guest", player="guest-1"):
+        """A guest that joins by CODE and has quit: its report."""
+        p = self.game(name, computer, *args, "--join", f"{code}@{LOBBY}", "--name", name.title(), "--id", player, "--quit-after", str(frames))
+        p.wait(timeout=60)
+        return self.report(name)
+
+    def report(self, name):
+        with open(self.path(name + ".json")) as f:
+            return json.load(f)
+
+    def joined(self, report, tries=1, what="the guest is in the game"):
+        self.check(report["welcome"] == "Joined" and report["lobby"] == {"tries": tries}, f"{what}, by way {tries} ({report['welcome']}, {report['lobby']}, {report['status']})")
+
+
+NO_WAY = "Couldn't connect: your router or the host's won't allow it."
+
+
+@case()
+def case_two_homes(lab):
+    host, code = lab.host(420)
+    lab.joined(lab.guest(code))
+    host.wait(timeout=60)
+    lab.check(any(l.endswith("Guest (guest-1): Joined") for l in lab.report("host")["log"]), "the host has the guest")
+
+
+@case()
+def case_one_home(lab):
+    _, code = lab.host(900)
+    guest = lab.guest(code, computer="h3")
+    lab.joined(guest)
+    lab.check(any("on the home network" in l for l in guest["log"]), "over the home network")
+    lab.joined(lab.guest(code, computer="h1", name="same", player="guest-2"), what="one on the host's own computer is in the game")
+
+
+@case("nopunch")
+def case_no_punching(lab):
+    # What the packets the host sends are for: without them no one gets in.
+    _, code = lab.host(900)
+    lab.check(lab.guest(code, 400)["status"].startswith(NO_WAY), "without the host's packets the guest can't get in, and is told so")
+
+
+@case("symmetric")
+def case_symmetric_routers(lab):
+    _, code = lab.host(900)
+    lab.check(lab.guest(code, 400)["status"].startswith(NO_WAY), "routers that can't be known beforehand: the guest is told so")
+
+
+@case()
+def case_service_restarts(lab):
+    # The service goes away and comes back: the host has the same code, and a guest gets in by it.
+    _, code = lab.host(1200)
+    lab.stop(lab.processes[0])
+    lab.check(lab.said("host", "the connection broke") is not None, "the host sees the service go")
+    lab.lobby("lobby-again")
+    lab.check(lab.said("host", "connected again, the code as it was") is not None, "it has its code again")
+    lab.joined(lab.guest(code))
+
+
+@case()
+def case_refused(lab):
+    os.makedirs(lab.path("host"))
+    with open(lab.path("host/bans.json"), "w") as f:
+        json.dump({"Version": 1, "Bans": [{"Id": "guest-1", "Name": "Guest"}]}, f)
+    host, code = lab.host(900)
+    guest = lab.guest(code)
+    lab.check(guest["status"] == "You're banned from this host's games." and guest["lobby"] == {"tries": 0}, f"a banned guest is told so, and not where the host is ({guest['status']}, {guest['lobby']})")
+    wrong = lab.guest("222 222", name="wrong", player="guest-2")
+    lab.check(wrong["status"] == "No game has that code.", f"a wrong code is said to be one ({wrong['status']})")
+    lab.joined(lab.guest(code, name="other", player="guest-3"), what="another at the banned one's home is in the game")
+
+
+@case()
+def case_melee(lab):
+    _, code = lab.host(700, "--melee")
+    guest = lab.guest(code)
+    lab.check(guest["mode"] == "melee" and guest["lobby"] == {"tries": 1}, f"a guest is in the Super Melee ({guest['mode']}, {guest['status']})")
+
+
+def stun():
+    """A STUN server on the internet between the homes."""
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    s.bind(("203.0.113.100", 3478))
+    while True:
+        asked, (ip, port) = s.recvfrom(1500)
+        if len(asked) == 20 and asked[:2] == b"\0\1":
+            seen = bytes(a ^ b for a, b in zip(socket.inet_aton(ip), asked[4:8]))
+            s.sendto(b"\1\1\0\x0c" + asked[4:20] + struct.pack(">HHBBH", 0x20, 8, 0, 1, port ^ 0x2112) + seen, (ip, port))
+
+
+def inside(name, out):
+    """A case, in its own namespaces."""
+    kind, run = CASES[name]
+    subprocess.run(["bash", "-c", NETWORK], check=True, env=dict(os.environ, KIND=kind))
+    threading.Thread(target=stun, daemon=True).start()
+    lab = Lab(out)
+    try:
+        lab.lobby()
+        run(lab)
+    except Exception as e:
+        lab.check(False, f"stopped short: {type(e).__name__}: {e}")
+    finally:
+        for p in lab.processes:
+            lab.stop(p)
+    return 1 if lab.failed else 0
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("cases", nargs="*", metavar="CASE", help=", ".join(CASES))
+    parser.add_argument("--out", help="the folder for the files (one of its own in the temporary folder)")
+    parser.add_argument("--jobs", type=int, default=max(2, (os.cpu_count() or 4) // 4), help="how many cases at once")
+    parser.add_argument("--inside", help=argparse.SUPPRESS)
+    args = parser.parse_args()
+    if args.inside:
+        sys.exit(inside(args.inside, args.out))
+    if unknown := [c for c in args.cases if c not in CASES]:
+        parser.error(f"no such case: {', '.join(unknown)} (there are {', '.join(CASES)})")
+    if not os.path.isfile(os.environ.get("CRATERIS_CONTENT", "")):
+        sys.exit("CRATERIS_CONTENT has to name the UQM content package.")
+    if not os.path.isdir(os.path.join(REPO, "server/lobby/node_modules")):
+        sys.exit("The lobby service isn't installed: (cd server/lobby && npm ci)")
+    if missing := [t for t in ("unshare", "ip", "nft") if not shutil.which(t)]:
+        sys.exit(f"Needs {', '.join(missing)}.")
+    out = args.out or tempfile.mkdtemp(prefix="crateris-codes-")
+
+    def play(name):
+        folder = os.path.join(out, name)
+        shutil.rmtree(folder, ignore_errors=True)
+        os.makedirs(folder)
+        began = time.time()
+        try:
+            done = subprocess.run(["unshare", "-Urnm", "--kill-child", sys.executable, os.path.abspath(__file__), "--inside", name, "--out", folder],
+                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=180)
+            code, said = done.returncode, done.stdout
+        except subprocess.TimeoutExpired as e:
+            code, said = 1, f"{(e.stdout or b'').decode()}FAIL not done in 180 s\n"
+        print(f"== {name} ({time.time() - began:.0f} s)\n{said}", end="", flush=True)
+        return code
+
+    with ThreadPoolExecutor(args.jobs) as pool:
+        failed = [n for n, code in zip(args.cases or CASES, pool.map(play, args.cases or CASES)) if code]
+    print(f"{'FAILED: ' + ', '.join(failed) if failed else 'All passed'}. Files in {out}")
+    sys.exit(1 if failed else 0)
+
+
+if __name__ == "__main__":
+    main()
