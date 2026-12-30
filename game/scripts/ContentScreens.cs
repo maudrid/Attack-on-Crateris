@@ -271,8 +271,6 @@ public partial class FirstRunScreen : NoticeScreen
         var focused = Focused;   // before its box can't be chosen any more, which drops the focus
         Offer(true);
         AskAgain();
-        if (_download.Disabled)
-            _status.Text = "";   // it said what went wrong with one that's here now
         if (focused?.FocusMode == FocusModeEnum.None)
             Focus(_continue.Visible ? _continue : _download.Disabled ? _quit : _download);
     }
@@ -354,9 +352,15 @@ public partial class FirstRunScreen : NoticeScreen
         Focus(_download);   // they were ticked
     }
 
-    // That question, if it's up, for what's still wanted of it: none once nothing is.
+    // The status once what's wanted has changed (a tick, an add-on got): that question, if it's up, for what's still
+    // wanted of it; nothing once there's nothing to download, a failure's "try again" neither.
     private void AskAgain()
     {
+        if (_download.Disabled)
+        {
+            _status.Text = "";
+            return;
+        }
         if (_asked is not var (packages, folder))
             return;
         var missing = StillMissing(packages);
