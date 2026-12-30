@@ -20,9 +20,11 @@ Asked before a game is hosted: New Game's Host, a save picked on Load Game, and 
 | **Advertised** | Anyone gets in, without the host being asked | Anyone sees it, with a mark that it has a password; those who know it get in |
 
 - **The password is for every way in**: the list, the code and the address. It's asked for again at each join, but not when the host loads a save with players connected.
-- **The host can change both during a game**, from the host screen opened again from the game menu. A new password holds for those who join from then on; it puts no one out.
+- **The host can change both during a game**: in a story game from the game menu, in Super Melee, which has no such menu, from its setup screen. A new password holds for those who join from then on; it puts no one out.
 - **Neither is remembered**: each hosting starts not advertised and without a password, so no game is opened to strangers by an old choice.
-- **The password is checked by the host's game**, and is never sent, to the host or to the service: the host's game sends a random number and the guest's answers with a hash made from it and the password. From the list or by code this goes through the service before any address is given out, so only someone who knows the password learns the host's address. The host's game allows few wrong tries, by address and in all.
+- **The password is checked by the host's game**, and is never sent, to the host or to the service. Each join starts with its token from the service; the host's game sends a random number, and the guest's answers with a slow hash (PBKDF2) of the password, that number and the token. From the list or by code this goes through the service before any address is given out. The host takes only tokens given out for its own game, so an answer drawn out by a lookalike game is no use at the real one; by address, where there's no token, a dishonest host could still pass one on live.
+- **A short password can be guessed** by whoever runs the service or a lookalike game a player answers: they have the number and the answer, and can try words at leisure. The slow hash makes that costly, not impossible, so the game asks for at least 8 characters and says not to use a password from elsewhere.
+- **Wrong tries:** the service limits them by the guest's address, the host's game by address for those who connect to it. Many wrong tries in all only slow the answers down, so a stranger can't lock friends out.
 
 UQM has nothing like this, so nothing here is ported. The background is `docs/research-lobbies.md`.
 
@@ -56,7 +58,7 @@ The game has been built for friends: `docs/design.md` has clients trusted, with 
 
 So, with the password as the way to choose who gets in:
 
-- **The host can remove a player.** It bars their id for that game and changes the code. In a game without a password someone set on it can come back under a new id; setting a password keeps them out, and the game says so as a player is removed.
+- **The host can remove a player.** It bars their id for that game and changes the code. Someone set on it can come back under a new id, in a game without a password or with the one they know, so removing a player asks the host for a new password (or none).
 - **Ships are safe from strangers** by the signatures above, password or not.
 - **A name is asked for** before a game is first advertised, if the player never chose one.
 - **Advertising without a password gives the host's internet address to anyone who joins from the list.** The host is told so as they choose it. The list itself never shows an address: it shows the host's name, story game or Super Melee, players and seats, whether there's a password, and whether the version matches yours.
@@ -69,7 +71,7 @@ Codes first (items 1 to 4), then the list (5 to 7).
 2. **The service, codes only (M).** Codes, taking one back, swapping addresses, limits, its version. Tests run on this computer without Cloudflare.
 3. **The game's side, without screens (M).** In `src/Crateris.Core/Net/`: a STUN client, a lobby client, the order addresses are tried in. Tests against a local stand-in.
 4. **Codes in the game (M).** The host screen shows the code; the join screen's Host line takes a code or an address; Setup's Network page can turn it off, and so can `--no-lobby`. The host screen warns when the router's own address isn't a public one (the provider shares it, so a forwarded port won't work); today it says the port is open. The README gets the Tailscale way. **Then stop for the owner to try it with friends.**
-5. **The password, and who's who (M).** The host's choices screen with the password; the password typed on the join screen, for the code and the address; removing a player; ids no longer enough to take someone's ship. The checks are the host's game's. It must also settle:
+5. **The password, and who's who (M).** The host's choices screen with the password, opened again during a game (the game menu; Super Melee's setup screen); the service passing the password's number and answer on before addresses, and limiting wrong tries; the password typed on the join screen, for the code and the address; removing a player; ids no longer enough to take someone's ship. The checks are the host's game's. It must also settle:
    - **Joining by address with a password.** A connection not in the game is closed after 10 seconds (`HostConnections`), so a guest told "password needed" leaves, types it and connects again; in Super Melee (`MeleeHost`) too.
    - **A ship with no key yet, or a new key** (an existing save; a player's new computer): the host is asked before the key is set or changed, so nobody claims a ship by its id alone. The guest is told, and tries again after the host's yes.
    - **Loading a save** makes every guest say hello again on the same connection: once let in, a player stays let in for the session, their token used or not.
