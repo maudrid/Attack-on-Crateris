@@ -33,7 +33,7 @@ A line that starts with `/` is a command, never a message (`docs/plans/online-lo
 | `/ban NAME`, `/ban NAME 2h` | Keeps a player out of every game you host, for good or for a time (`30m`, `2h`, `7d`) |
 | `/bans` | Lists who's banned |
 | `/unban NAME` | Lets them back in |
-| `/allow NAME` | Gives a player who joins from another computer than before their ship: the chat says when one asks |
+| `/allow NAME` | Gives a player who joins from another computer than before their ship: the chat says when one asks. If two ask for the same ship, `/allow NAME SIGN` with the sign the player's own screen shows |
 | `/help`, `/help ban` | Lists the commands, or says how one is written. The only one guests have |
 
 With two guests in (`--name Bob --id guest-2` for the second):

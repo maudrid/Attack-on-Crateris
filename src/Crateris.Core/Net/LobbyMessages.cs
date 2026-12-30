@@ -73,8 +73,8 @@ public sealed record LobbyKnock(string Token, string Player, string? Seen, strin
 /// <summary>Why someone isn't let in: a word of the game's own (small letters), and until when, if it ends.</summary>
 public sealed record LobbyRefusal(string Reason, DateTimeOffset? Until = null)
 {
-    /// <summary>The host's words: a player banned, or the address they come from; the game not started yet; a wrong password, and too many of them.</summary>
-    public const string Banned = "banned", AddressBanned = "addressbanned", NotStarted = "wait", WrongPassword = "wrongpassword", TooManyTries = "tries";
+    /// <summary>The host's words: a player banned, or the address they come from; the game not started yet; a wrong password, and too many of them; and an answer to a question that's no longer asked.</summary>
+    public const string Banned = "banned", AddressBanned = "addressbanned", NotStarted = "wait", WrongPassword = "wrongpassword", TooManyTries = "tries", Late = "late";
 }
 
 /// <summary>Reading what the service says, a JSON object a message.</summary>

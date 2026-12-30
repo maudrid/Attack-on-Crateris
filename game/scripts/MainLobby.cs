@@ -48,6 +48,8 @@ public partial class Main
     private ulong? _tryAgainAt;
     private ulong? _waitsSince;
     private Protocol.Hello? _hello;
+    private int _answers;   // how many times the host has asked at this try, each a good part of a second's work
+    private const int MostAnswers = 5;
     private readonly Dictionary<string, PlayerKey> _keys = new();
 
     // The host's side: its screen, the game's as long as it's on.
@@ -232,8 +234,13 @@ public partial class Main
     // The host asks for proof of who this is, and the password if it has one: worked out aside (a good part of a second).
     private void AnswerHost(JoinAsk ask)
     {
-        if (_hello is not { } hello || Multiplayer.MultiplayerPeer is not { } to)
+        if (_hello is not { } hello || Multiplayer.MultiplayerPeer is not { } to || _answering is not null)
+            return;   // (one at a time)
+        if (++_answers > MostAnswers)
+        {
+            Fail("The host's game asks for the same again and again.");
             return;
+        }
         string? password = _joinTarget?.Password;
         if (ask.Salt is not null && password is null)
         {
@@ -286,7 +293,7 @@ public partial class Main
                 EndGame(null, 0);
             }
             else
-                Fail($"{message} Give it with --password WORD.");
+                Fail(_options.Join ? $"{message} Give it with --password WORD." : message);
         }
         if (_tryAgainAt is { } at && Time.GetTicksMsec() >= at)
         {

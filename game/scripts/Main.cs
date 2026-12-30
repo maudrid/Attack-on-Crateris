@@ -1111,7 +1111,7 @@ public partial class Main : Node2D
             int game = _gameNumber;   // (not a peer of a later game's server: stage 6a item 5)
             GetTree().CreateTimer(0.5).Timeout += () =>
             {
-                if (game == _gameNumber)
+                if (game == _gameNumber && Array.IndexOf(Multiplayer.GetPeers(), (int)peer) >= 0)   // (it may have left itself)
                     Multiplayer.MultiplayerPeer?.DisconnectPeer((int)peer);
             };
         }
@@ -1458,6 +1458,7 @@ public partial class Main : Node2D
     private void StartClient()
     {
         var target = _joinTarget!;
+        _answers = 0;
         if (target.Code is { } code)
         {
             AskTheWay(code);
@@ -2053,6 +2054,14 @@ public partial class Main : Node2D
                 HostScreenKey(hk);
             if (_hostScreen is not { Up: true })
                 TradeClosed();   // (the keys held as it closes aren't the game's till they've come up)
+            GetViewport().SetInputAsHandled();
+            return;
+        }
+        // It closed by itself (a battle, a talk) with the password half typed: the rest of it isn't the game's, nor the chat's.
+        if (e is InputEventKey { Pressed: true } rest && _hostScreen?.TypesOn(rest.Unicode >= 32 || rest.Keycode == Key.Backspace,
+                rest.Keycode is Key.Enter or Key.KpEnter or Key.Escape) == true)
+        {
+            _taken.Take((long)rest.Keycode);
             GetViewport().SetInputAsHandled();
             return;
         }

@@ -88,6 +88,7 @@ public sealed class LobbyHost : IDisposable
     private readonly ConcurrentQueue<JsonElement> _heard = new();
     private readonly ConcurrentQueue<string> _log = new(), _told = new();
     private readonly Dictionary<string, Guest> _guests = new();   // by token
+    private readonly Dictionary<string, (LobbyRefusal Why, double Until)> _refused = new();   // by token, for a while
     private readonly object _lock = new();
     // Under the lock: what the background task and the game's thread both have.
     private LobbyState _state = LobbyState.Starting;
@@ -219,6 +220,9 @@ public sealed class LobbyHost : IDisposable
         foreach (var (token, guest) in _guests.ToList())
             if (now >= guest.Until)
                 _guests.Remove(token);
+        foreach (var (token, refused) in _refused.ToList())
+            if (now >= refused.Until)
+                _refused.Remove(token);
         var packets = new List<LobbyPacket>();
         LobbyState state;
         IPEndPoint? stun;
@@ -278,7 +282,24 @@ public sealed class LobbyHost : IDisposable
                 else
                     Ask(token, come);
                 break;
-            case "proof" when token is not null && _guests.TryGetValue(token, out var asked) && !asked.LetIn && LobbySaid.Text(said, "proof") is { } proof:
+            case "proof" when token is not null && LobbySaid.Text(said, "proof") is { } proof:
+                if (!_guests.TryGetValue(token, out var asked))
+                {
+                    // (Said again, as this connection is new and the no may have gone with the one before.)
+                    Refuse(token, _refused.TryGetValue(token, out var no) ? no.Why : new LobbyRefusal(LobbyRefusal.Late));
+                    break;
+                }
+                if (asked.LetIn)
+                {
+                    Say(new { type = "answer", token, ok = true });
+                    break;
+                }
+                if (Door.Shut(asked.Knock.Seen))
+                {
+                    _guests.Remove(token);
+                    Refuse(token, new LobbyRefusal(LobbyRefusal.TooManyTries));
+                    break;
+                }
                 if (asked.Password != Door.Password || !Door.Takes(asked.Password!, proof, asked.Number, token, asked.Knock.Player, asked.Knock.Seen))
                 {
                     _guests.Remove(token);
@@ -302,6 +323,8 @@ public sealed class LobbyHost : IDisposable
 
     private void Refuse(string token, LobbyRefusal refused)
     {
+        if (_refused.Count < MostGuests)
+            _refused[token] = (refused, Clock() + PlaceFor);
         Logged?.Invoke($"The lobby: someone refused before they were told where this game is ({refused.Reason})");
         if (refused.Until is { } until)
             Say(new { type = "answer", token, ok = false, reason = refused.Reason, until = until.ToUnixTimeSeconds() });

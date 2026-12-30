@@ -164,7 +164,7 @@ A name longer than a line holds (`--name` takes up to 64 characters) shows cut, 
 
 **A game with a password** asks for it in a box on the join screen; a wrong one is said, the text kept. `--join` takes it from `--password WORD`.
 
-**Your ship is yours:** the game makes a key for your player id (`keys/` beside the settings), and your ship in a host's save goes with it. Joining from another computer, or a game saved before keys, you wait while the host is asked in the chat; their `/allow NAME` lets you have it.
+**Your ship is yours:** the game makes a key for your player id (`keys/` beside the settings), and your ship in a host's save goes with it. Joining from another computer, or a game saved before keys, you wait while the host is asked in the chat; their `/allow NAME` lets you have it. Your screen shows your key's sign, six letters and numbers: tell the host if they ask, as a stranger who knows your id could be asking too.
 
 Try it with two programs, a host from its menu and a guest from its join screen:
 
@@ -230,7 +230,7 @@ says "Hosting on port 24713." as Tester; with `--port 24714 --name Cli` it hosts
 
 ## The in-game Settings (item 8)
 
-Open the game menu (Esc, Down twice, Enter in hyperspace; or from the system or orbit menu, the host's encounter screen, or the starbase's Save/Load) and choose **Settings**, its fourth entry: UQM's Settings open in its place with **sound**, **music**, **captain**, **flagship**, for the host **hosting** (the host screen again, item 6), and **exit menu** (UQM's PC words; there's no Cyborg). The cursor starts on sound; Up and Down (or Left and Right) move round the five; while captain or flagship is lit the status says "Enter name", and on sound and music "Sound ON", "Music OFF" and so on, as UQM's. **Esc**, or Enter on exit menu, goes back to the game menu on Settings.
+Open the game menu (Esc, Down twice, Enter in hyperspace; or from the system or orbit menu, the host's encounter screen, or the starbase's Save/Load) and choose **Settings**, its fourth entry: UQM's Settings open in its place with **sound**, **music**, **captain**, **flagship**, for the host **hosting** (the host screen again, item 6), and **exit menu** (UQM's PC words; there's no Cyborg). The cursor starts on sound; Up and Down (or Left and Right) move round them; while captain or flagship is lit the status says "Enter name", and on sound and music "Sound ON", "Music OFF" and so on, as UQM's. **Esc**, or Enter on exit menu, goes back to the game menu on Settings.
 
 - **Enter** on sound or music turns your own off or on (since stage 6c item 9: `docs/how-to-try/audio.md`).
 - **Enter** on captain or flagship names it as UQM's does: the box starts empty and you type the new name (drawn in the status area's captain's or flagship's box, in UQM's colours with its cursor). A character that would make the name wider than its box (or past UQM's 15 bytes) isn't taken. **Enter** keeps the name, an empty one too (as UQM's); **Esc** leaves the old name; either goes back to the Settings. Arrows, Home, End, Delete and Backspace edit; Up, Down, PageUp and PageDown work UQM's joystick alphabet at the cursor, as on the save screen.

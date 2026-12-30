@@ -131,7 +131,32 @@ public sealed class HostScreen
     }
 
     /// <summary>Closes it with nothing taken (what it was opened from going).</summary>
-    public void Close() => (Up, Entry) = (false, null);
+    public void Close()
+    {
+        if (Up && Entry is not null)
+            _typesOn = Clock() + TypesOnFor;
+        (Up, Entry) = (false, null);
+    }
+
+    /// <summary>How long after the last character whoever was typing as the screen closed counts as typing still, in seconds.</summary>
+    public const double TypesOnFor = 2;
+
+    /// <summary>The time in seconds (tests set their own).</summary>
+    public Func<double> Clock { get; set; } = () => Environment.TickCount64 / 1000.0;
+
+    // Till when keys are still a password's that was being typed as the screen closed.
+    private double? _typesOn;
+
+    /// <summary>Whether a key pressed is still the password's that was being typed as the screen closed, and so no one else's: a character, or what ends it.</summary>
+    public bool TypesOn(bool character, bool ends)
+    {
+        if (Up || Clock() >= _typesOn)
+            _typesOn = null;
+        if (_typesOn is null || !character && !ends)
+            return false;
+        _typesOn = ends ? null : Clock() + TypesOnFor;
+        return true;
+    }
 
     /// <summary>
     /// A key (and the characters typed with it): Up and Down move the light,

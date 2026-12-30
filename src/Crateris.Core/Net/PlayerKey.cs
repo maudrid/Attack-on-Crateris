@@ -42,6 +42,10 @@ public sealed class PlayerKey
     /// <summary>What proves this text is from the key's owner.</summary>
     public string Sign(string text) => Convert.ToBase64String(_key.SignData(Encoding.UTF8.GetBytes(text), HashAlgorithmName.SHA256));
 
+    /// <summary>A public key's sign, short enough to be read out: how a host tells one who asks for a ship from another.</summary>
+    public static string SignOf(string publicKey) =>
+        string.Concat(SHA256.HashData(Encoding.UTF8.GetBytes($"Attack on Crateris: a key's sign\n{publicKey}")).Take(JoinCode.Length).Select(b => JoinCode.Letters[b % JoinCode.Letters.Length]));
+
     /// <summary>Whether a public key's owner signed this text; false for anything that isn't a key or a signature.</summary>
     public static bool Signed(string publicKey, string text, string signature)
     {

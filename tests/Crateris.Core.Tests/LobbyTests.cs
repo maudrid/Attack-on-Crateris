@@ -317,10 +317,17 @@ public class LobbyTests : IDisposable
         Assert.Equal(number, Answer.GetProperty("number").GetString());
         Say(host, line, new { type = "proof", token = Token, proof = Proof("wrong horse") });
         Assert.Equal((false, "wrongpassword"), (Answer.GetProperty("ok").GetBoolean(), Answer.GetProperty("reason").GetString()));
+        // The same answer again, as a new connection has it when the host's went with the one before: said again, the yes too.
+        Say(host, line, new { type = "proof", token = Token, proof = "whatever" });
+        Assert.Equal((false, "wrongpassword"), (Answer.GetProperty("ok").GetBoolean(), Answer.GetProperty("reason").GetString()));
+        Say(host, line, new { type = "proof", token = "unheardof", proof = "whatever" });
+        Assert.Equal("late", Answer.GetProperty("reason").GetString());
 
         Knock(host, line, "guest-1");
         Assert.NotEqual(number, Answer.GetProperty("number").GetString());
         Say(host, line, new { type = "proof", token = Token, proof = Proof("correct horse") });
+        Assert.True(Answer.GetProperty("ok").GetBoolean());
+        Say(host, line, new { type = "proof", token = Token, proof = "whatever" });
         Assert.True(Answer.GetProperty("ok").GetBoolean());
         Assert.Same(door.Password, host.Introduced(Token, "guest-1", KeyOf("guest-1"))!.Knows);
         // Changed while one's asked: the old one's answer is wrong.
@@ -328,6 +335,25 @@ public class LobbyTests : IDisposable
         door.Lock("battery staple");
         Say(host, line, new { type = "proof", token = Token[1..] + "z", proof = Proof("correct horse") });
         Assert.False(Answer.GetProperty("ok").GetBoolean());
+    }
+
+    [Fact]
+    public void TheWrongTriesOfThoseAskedAlreadyCountToo()
+    {
+        var door = new HostDoor { Service = "lobby.example.org" };
+        door.Lock("correct horse");
+        var (host, line) = Hosting(h => h.Door = door);
+        var tokens = Enumerable.Range(0, 2).Select(i => Token[1..] + i).ToArray();
+        foreach (string token in tokens)
+            Knock(host, line, "guest-1", token: token);
+        for (int i = 1; i < HostDoor.MostWrong; ++i)
+            door.Takes(door.Password!, "wrong", "", "", "", "203.0.113.77");
+        Say(host, line, new { type = "proof", token = tokens[0], proof = "wrong" });
+        Assert.Equal("wrongpassword", Answer.GetProperty("reason").GetString());
+        string right = JoinProof.Password(GamePassword.Stretch("correct horse", door.Password!.Salt), "", tokens[1], "lobby.example.org", "");
+        Say(host, line, new { type = "proof", token = tokens[1], proof = right });
+        Assert.Equal("tries", Answer.GetProperty("reason").GetString());
+        Assert.True(door.Shut("203.0.113.77"));
     }
 
     [Fact]

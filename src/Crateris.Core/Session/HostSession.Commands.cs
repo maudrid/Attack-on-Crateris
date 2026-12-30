@@ -159,6 +159,9 @@ public sealed partial class HostSession : ICommandHost
     /// <summary>How long someone who asked for a ship counts as asking still, their game trying again meanwhile; and how often the host's told of them, in seconds.</summary>
     public const double AsksFor = 90, ToldEvery = 300;
 
+    /// <summary>The most who may ask for one ship besides the one who's asking.</summary>
+    public const int MostAsking = 4;
+
     // Someone who says they're a player whose ship waits, but with another key than the ship's (or the ship has none yet).
     private sealed class Asker
     {
@@ -186,23 +189,28 @@ public sealed partial class HostSession : ICommandHost
             return null;
         double now = _connections.Clock();
         _askers.RemoveAll(a => now - a.Heard >= AsksFor);
-        // The first to ask is who the host's yes is for, while they go on asking: no one else can come between.
-        if (_askers.Find(a => a.Id == id) is not { } asker)
+        // Two may ask for one ship, a stranger who knows its player's id and the player: each has their key's sign, which
+        // their own screen shows them, and the host is told of each.
+        var others = _askers.Where(a => a.Id == id && a.Key != key).ToList();
+        var asker = _askers.Find(a => a.Id == id && a.Key == key);
+        if (asker is null && others.Count < MostAsking)
             _askers.Add(asker = new Asker { Id = id, Key = key });
-        Logged?.Invoke($"Peer {peer}: {id}'s ship waits, but {(player.Key is null ? "has no key yet" : "has another key")}: {(asker.Key == key ? "the host's asked" : "another asks for it already")}");
-        if (asker.Key == key)
+        Logged?.Invoke($"Peer {peer}: {id}'s ship waits, but {(player.Key is null ? "has no key yet" : "has another key")}: {(asker is null ? "too many ask for it already" : "the host's asked")}");
+        string sign = PlayerKey.SignOf(key);
+        if (asker is not null)
         {
             asker.Heard = now;
             if (now - asker.Told >= ToldEvery)
             {
                 asker.Told = now;
                 string name = _names.Name(id, ChatMessage.NameOf(player.Name));
-                _asked.Enqueue($"Someone wants {name}'s ship"
-                    + (player.Key is null ? ", which this save doesn't yet know them by. " : ", from another computer than before. ")
-                    + $"If it's them, /allow {name} lets them have it.");
+                _asked.Enqueue(others.Count > 0
+                    ? $"Someone else wants {name}'s ship too. Ask {name} which sign their screen shows, then /allow {name} {sign} or another's."
+                    : $"Someone wants {name}'s ship" + (player.Key is null ? ", which this save doesn't yet know them by. " : ", from another computer than before. ")
+                        + $"If it's them (their screen shows {sign}), /allow {name} lets them have it.");
             }
         }
-        return Refuse(JoinResult.AsksHost);
+        return Refuse(JoinResult.AsksHost) with { Message = $"{Protocol.Describe(JoinResult.AsksHost)} Your sign: {sign}" };
     }
 
     private readonly Queue<string> _asked = new();
@@ -215,18 +223,41 @@ public sealed partial class HostSession : ICommandHost
         return all;
     }
 
-    public IReadOnlyList<NamedPlayer> Asking =>
-        _askers.Where(a => _connections.Clock() - a.Heard < AsksFor)
-            .Select(a => new NamedPlayer(_names.Name(a.Id, ChatMessage.NameOf(World.Find(a.Id)?.Name ?? a.Id)), a.Id, "asks for their ship")).ToList();
+    // One of two who ask for the same ship, as a command has them: the player's id and the asker's sign (no id has a line's end in it).
+    private static string OneOf(Asker asker) => $"{asker.Id}\n{PlayerKey.SignOf(asker.Key)}";
+
+    /// <summary>Those who ask for a ship; where more than one asks for the same, the ship's player's name and each one's after it, with their signs.</summary>
+    public IReadOnlyList<NamedPlayer> Asking
+    {
+        get
+        {
+            var all = new List<NamedPlayer>();
+            foreach (var ship in _askers.Where(a => _connections.Clock() - a.Heard < AsksFor).GroupBy(a => a.Id))
+            {
+                string name = _names.Name(ship.Key, ChatMessage.NameOf(World.Find(ship.Key)?.Name ?? ship.Key));
+                var askers = ship.ToList();
+                all.Add(new NamedPlayer(name, ship.Key, askers.Count == 1 ? $"asks for their ship, {PlayerKey.SignOf(askers[0].Key)}" : $"{askers.Count} ask for their ship"));
+                if (askers.Count > 1)
+                    all.AddRange(askers.Select(a => new NamedPlayer($"{name} {PlayerKey.SignOf(a.Key)}", OneOf(a), "asks for their ship")));
+            }
+            return all;
+        }
+    }
 
     public IReadOnlyList<string> Allow(string id)
     {
-        if (_askers.Find(a => a.Id == id) is not { } asker)
+        double now = _connections.Clock();
+        var asking = _askers.Where(a => now - a.Heard < AsksFor && (a.Id == id || OneOf(a) == id)).ToList();
+        if (asking.Count == 0)
             return new[] { "They aren't asking any more." };
-        _askers.Remove(asker);
-        _allowed[id] = asker.Key;
-        Logged?.Invoke($"{id}'s ship let to who asks for it");
-        return new[] { $"{_names.Called(id) ?? id} may have their ship. They're in in a moment." };
+        var asker = asking[0];
+        string name = _names.Called(asker.Id) ?? asker.Id;
+        if (asking.Count > 1)
+            return new[] { $"{asking.Count} ask for {name}'s ship. Ask {name} which sign their screen shows: {string.Join(" or ", asking.Select(a => $"/allow {name} {PlayerKey.SignOf(a.Key)}"))}." };
+        _askers.RemoveAll(a => a.Id == asker.Id);
+        _allowed[asker.Id] = asker.Key;
+        Logged?.Invoke($"{asker.Id}'s ship let to who asks for it");
+        return new[] { $"{name} may have their ship. They're in in a moment." };
     }
 
     private static void AddUnsaved(List<string> said, string? error)

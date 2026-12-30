@@ -260,6 +260,7 @@ def case_another_key(lab):
     lab.check(any("Waiting for the host to say it's you" in l for l in again["log"]), "with another key they wait for the host")
     lab.check(again["welcome"] == "Rejoined", f"and have their ship after the host's yes ({again['welcome']}, {again['status']})")
     lab.check(any("may have their ship" in l for l in lab.log("host")), "which the host gave in the chat")
+    lab.check(not any("disconnect_peer" in l for l in lab.log("host")), "the host lets no one go who has left already")
 
 
 @case("nopunch")

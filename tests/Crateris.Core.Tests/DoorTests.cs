@@ -229,11 +229,19 @@ public class DoorTests : IDisposable
         Assert.Contains("Bob", Assert.Single(host.TakeAsked()));   // (by the ship's player's name, not the asker's)
         Assert.Equal(JoinResult.AsksHost, host.Greeted(4, Bob(), key: other)!.Result);
         Assert.Empty(host.TakeAsked());
-        // Another who asks meanwhile isn't who the yes is for.
+        // Another asks meanwhile: the host is told of them too, and has to say which, by the sign each sees.
         var third = PlayerKey.Make();
-        Assert.Equal(JoinResult.AsksHost, host.Greeted(5, Bob(), key: third)!.Result);
-        Assert.Equal("Bob", Assert.Single(host.Asking).Name);
-        Assert.Contains("may have their ship", Assert.Single(commands.Run("/allow bob").Lines));
+        var too = host.Greeted(5, Bob(), key: third)!;
+        string first = PlayerKey.SignOf(other.Public), second = PlayerKey.SignOf(third.Public);
+        Assert.Equal(JoinResult.AsksHost, too.Result);
+        Assert.EndsWith($"Your sign: {second}", too.Message);
+        Assert.EndsWith($"Your sign: {first}", asks.Message);
+        Assert.Contains($"/allow Bob {second}", Assert.Single(host.TakeAsked()));
+        Assert.Equal(new[] { "Bob", $"Bob {first}", $"Bob {second}" }, host.Asking.Select(a => a.Name));
+        Assert.Contains($"/allow Bob {first} or /allow Bob {second}", Assert.Single(commands.Run("/allow bob").Lines));
+        Assert.Equal(JoinResult.AsksHost, host.Greeted(6, Bob(), key: other)!.Result);
+        host.GuestLeft(6);
+        Assert.Contains("may have their ship", Assert.Single(commands.Run($"/allow bob {first}").Lines));
         Assert.Empty(host.Asking);
         Assert.Equal(JoinResult.AsksHost, host.Greeted(6, Bob(), key: third)!.Result);
         Assert.Equal(JoinResult.Rejoined, host.Greeted(7, Bob(), key: other)!.Result);
