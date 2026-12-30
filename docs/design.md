@@ -48,7 +48,7 @@ Not legal advice. A lawyer hasn't been asked yet (see Open items).
 
 ## Co-op design decisions
 
-Every rule below is decided, and built unless its row says otherwise. Some values are placeholders until playtesting sets them (Open items). They're settings kept in the save; only the clock's rate can be changed so far, with `--seconds-per-day`.
+Every rule below is decided, and built unless its row says otherwise. Some values are placeholders until playtesting sets them (Open items). They're settings kept in the save, but for the Talking Pet's journey, a constant (`HypnosisJourney.Days`); only the clock's rate can be changed so far, with `--seconds-per-day`.
 
 | Topic | Decision | Implication |
 | --- | --- | --- |

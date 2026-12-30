@@ -102,8 +102,8 @@ website shows it): the address for friends on your network only works there.
 KEYS
 
 Arrows turn and thrust, Enter selects, Space fires, Shift is the special
-weapon, Esc opens the menu or goes back. F1 lists them all, F11 is
-fullscreen, F10 quits.
+weapon, Esc opens the menu or goes back (in a battle it retreats). F1 lists
+them all, F11 is fullscreen, F10 quits.
 
 LICENSE
 

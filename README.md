@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/images/banner.svg" alt="Attack on Crateris: drop-in co-op for up to 4 captains, in the world of The Ur-Quan Masters" width="100%">
+  <img src="docs/images/banner.svg" alt="Attack on Crateris: drop-in co-op for up to 4 captains, compatible with The Ur-Quan Masters" width="100%">
 </p>
 
 <p align="center">
@@ -11,7 +11,8 @@
 
 <p align="center">
   <b>Explore the galaxy of The Ur-Quan Masters with your friends.</b><br>
-  One of you flies the flagship, the others captain escorts of their own. Join and leave whenever you like: the story goes on.
+  One of you flies the flagship, the others captain escorts of their own. Join and leave whenever you like: the story goes on.<br>
+  A free engine, compatible with The Ur-Quan Masters 0.8.0 content.
 </p>
 
 <p align="center">
@@ -64,7 +65,7 @@ Windows may say it protected your PC, as the game isn't signed: choose *More inf
 | Arrows | Turn and thrust; move in menus |
 | Enter | Select |
 | Space, Shift | Fire, special weapon |
-| Esc | Open the menu, or go back |
+| Esc | Open the menu, or go back. **In a battle: retreat** |
 | F1, F11, F10 | All the keys, fullscreen, quit |
 
 ## Play with friends

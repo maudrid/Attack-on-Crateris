@@ -11,7 +11,7 @@ One row per UQM system: where it lives, what kind of thing it is, and what co-op
 
 The data parts are extracted to `data/` by `tools/extract/extract_uqm.py`; `docs/uqm-data.md` describes each file and the UQM structures behind it.
 
-Columns follow the handover: **Kind** is Data, Logic, or Both. **Co-op change** is *Port as-is*, *Adapt* (same rules, with the single-player assumptions removed) or *Redesign* (new rules from `docs/design.md`).
+Columns follow the first design: **Kind** is Data, Logic, or Both. **Co-op change** is *Port as-is*, *Adapt* (same rules, with the single-player assumptions removed) or *Redesign* (new rules from `docs/design.md`).
 
 ## Cross-cutting single-player assumptions
 
