@@ -2471,8 +2471,11 @@ public partial class Main : Node2D
 
     // The about screen, shown, is over every other: the first-run, content and save error screens are added
     // after it, and it would otherwise show unseen behind them, then over the game as they go (audit finding F34).
+    // The first-run screen's buttons take no keys under it.
     private void AboutOnTop()
     {
+        if (_firstRun is not null)
+            _firstRun.Covered = _about.Visible;
         if (_about.Visible && _about.GetIndex() != _screens.GetChildCount() - 1)
             _screens.MoveChild(_about, -1);
     }

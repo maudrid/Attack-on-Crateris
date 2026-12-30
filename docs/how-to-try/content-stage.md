@@ -54,7 +54,8 @@ To see the first-run screen again, move the game's copy away first: it's `conten
 2. **Download** fetches the package from the UQM project's SourceForge page, with a progress bar, checks it and starts the game. Start again and it goes straight in.
 3. Or **Use a file I already have...** and pick a `uqm-0.8.0-content.uqm` you have (from an installed UQM 0.8.0, say). It's checked and copied in; your own file is left alone.
 4. A file that isn't the official package is refused with a message saying so, and nothing is kept. If the download fails (no connection, no answer, or nothing arriving for 30 seconds), it says why and you can try again. **Cancel** stops a download or copy part way.
-5. In the game, **F1** shows the about screen with the content notice; F1 or Esc closes it.
+5. The keyboard works the screen too (since 2026-12-30): **Download** has the focus (the outlined button) as it opens, the arrows or Tab move it, and Enter or Space chooses. The focus goes to **Cancel** while something downloads, then to **Download**, or **Continue** once that's offered. Under the about screen the buttons take no keys. Checked by hand with real key presses under a virtual display; no automated test covers it.
+6. In the game, **F1** shows the about screen with the content notice; F1 or Esc closes it. Its add-ons' buttons are for the mouse alone, as they'd take the game's keys.
 
 ### The 3DO voiceovers and music (optional)
 

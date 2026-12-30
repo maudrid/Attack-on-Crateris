@@ -71,7 +71,9 @@ public static class NoticeLabels
 /// The first-run screen: the content notice, a Download button (no "I
 /// agree": the license needs no acceptance), "Use a file I already have",
 /// progress, and what went wrong if it did. When the package is in place
-/// and checked, <see cref="Installed"/> gets its path.
+/// and checked, <see cref="Installed"/> gets its path. The keyboard works it
+/// as the mouse does: the arrows (or Tab) move between what can be chosen,
+/// Enter or Space chooses it, and one button always has the focus.
 /// </summary>
 public partial class FirstRunScreen : PanelContainer
 {
@@ -95,6 +97,8 @@ public partial class FirstRunScreen : PanelContainer
         UseNativeDialog = true,
     };
     private CancellationTokenSource? _cancel;
+    private Control _focus;   // what has the keyboard's focus, or gets it back once nothing covers the screen
+    private bool _covered;
 
     /// <summary>The package is in place and checked; its path.</summary>
     public event Action<string>? Installed;
@@ -123,8 +127,8 @@ public partial class FirstRunScreen : PanelContainer
             var tick = new CheckBox
             {
                 Text = have ? $"{package.Title}: already here" : $"{package.Title} ({package.SizeText})",
-                Disabled = have || _userFolder == "",
             };
+            Allow(tick, !have && _userFolder != "");
             NoticeLabels.LightBoxes(tick);
             _addons.Add((package, tick));
             addons.AddChild(tick);
@@ -147,6 +151,7 @@ public partial class FirstRunScreen : PanelContainer
         AddChild(_picker);
 
         _status.Text = problem ?? "";
+        _focus = _download;
         _download.Pressed += Download;
         _useFile.Pressed += () => _picker.PopupCentered(new Vector2I(800, 500));
         _picker.FileSelected += UseFile;
@@ -161,6 +166,43 @@ public partial class FirstRunScreen : PanelContainer
 
     public FirstRunScreen() : this("", null)
     {
+    }
+
+    public override void _Ready() => Focus(_focus);
+
+    /// <summary>
+    /// Whether another screen (the about screen) is over this one: its
+    /// buttons then take no keys, so an Enter there can't press one unseen,
+    /// and the one that had the focus gets it back after.
+    /// </summary>
+    public bool Covered
+    {
+        set
+        {
+            if (_covered == value)
+                return;
+            _covered = value;
+            if (value && GetViewport().GuiGetFocusOwner() is { } owner && IsAncestorOf(owner))
+                _focus = owner;
+            FocusBehaviorRecursive = value ? FocusBehaviorRecursiveEnum.Disabled : FocusBehaviorRecursiveEnum.Inherited;
+            if (!value)
+                Focus(_focus);
+        }
+    }
+
+    // Gives a button the keyboard's focus, or, covered, keeps it for later.
+    private void Focus(Control button)
+    {
+        _focus = button;
+        if (!_covered)
+            button.GrabFocus();
+    }
+
+    // Whether a button can be chosen: the arrows pass one that can't.
+    private static void Allow(BaseButton button, bool allowed)
+    {
+        button.Disabled = !allowed;
+        button.FocusMode = allowed ? FocusModeEnum.All : FocusModeEnum.None;
     }
 
     private void Download()
@@ -203,7 +245,7 @@ public partial class FirstRunScreen : PanelContainer
             foreach (var (p, tick) in _addons.Where(a => a.Package == package))
             {
                 tick.Text = $"{p.Title}: downloaded";
-                tick.Disabled = true;
+                Allow(tick, false);
             }
         }
         switch (result.Outcome)
@@ -216,14 +258,21 @@ public partial class FirstRunScreen : PanelContainer
                 break;
             case DownloadOutcome.Cancelled:
                 ShowFailure("Cancelled.");
-                _continue.Visible = _contentDone;
+                OfferContinue(_contentDone);
                 break;
             case DownloadOutcome.OptionalFailed:
                 // The game can start; the add-ons can be fetched again here or later from the about screen.
                 ShowFailure(string.Join(" ", result.Problems) + " The game doesn't need them: Continue to play, or Download to try again.");
-                _continue.Visible = true;
+                OfferContinue(true);
                 break;
         }
+    }
+
+    private void OfferContinue(bool offered)
+    {
+        _continue.Visible = offered;
+        if (offered)
+            Focus(_continue);
     }
 
     /// <summary>Ticks an add-on, by its file name (testing).</summary>
@@ -268,11 +317,13 @@ public partial class FirstRunScreen : PanelContainer
     {
         _cancel?.Dispose();
         _cancel = new CancellationTokenSource();
-        _download.Disabled = _useFile.Disabled = true;
+        Allow(_download, false);
+        Allow(_useFile, false);
         _continue.Visible = false;
         foreach (var (package, tick) in _addons)
-            tick.Disabled = true;
+            Allow(tick, false);
         _cancelButton.Visible = true;
+        Focus(_cancelButton);
         _bar.Visible = true;
         _bar.Value = 0;
         _status.Text = text;
@@ -287,11 +338,13 @@ public partial class FirstRunScreen : PanelContainer
     /// <summary>Shows what went wrong and lets the player try again.</summary>
     public void ShowFailure(string message)
     {
-        _download.Disabled = _useFile.Disabled = false;
+        Allow(_download, true);
+        Allow(_useFile, true);
         // The add-ons not yet here can be ticked again.
         foreach (var (package, tick) in _addons)
-            tick.Disabled = _userFolder == "" || OfficialPackages.IsInstalled(_userFolder, package);
+            Allow(tick, _userFolder != "" && !OfficialPackages.IsInstalled(_userFolder, package));
         _cancelButton.Visible = false;
+        Focus(_download);
         _bar.Visible = false;
         _status.Text = message;
         GD.PrintErr(message);

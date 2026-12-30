@@ -60,7 +60,7 @@
 
 1. Get the zip for your system from the [Releases page](https://github.com/maudrid/Attack-on-Crateris/releases), and unpack it.
 2. Start `Crateris.exe` (Windows) or `Crateris.x86_64` (Linux).
-3. The first time, click **Download**: the game fetches The Ur-Quan Masters' official content (11.5 MB) and keeps it. The 3DO version's voices and music are optional extras.
+3. The first time, choose **Download** (mouse or keyboard): the game fetches The Ur-Quan Masters' official content (11.5 MB) and keeps it. The 3DO version's voices and music are optional extras.
 
 Windows may say it protected your PC, as the game isn't signed: choose *More info*, then *Run anyway*. If nothing happens on Linux, install the ICU library (`libicu`).
 
