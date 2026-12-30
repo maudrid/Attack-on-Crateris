@@ -43,9 +43,11 @@ import socket
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 import urllib.request
 import zipfile
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, wait
 
 ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))   # not through a link: the compiler names the real place
 GAME = os.path.join(ROOT, "game")
@@ -53,6 +55,7 @@ SOURCE = "https://github.com/maudrid/Sc2c"
 DOWNLOADS = "https://github.com/godotengine/godot-builds/releases/download"
 CONTENT = "uqm-0.8.0-content.uqm"
 MAPPED = "/crateris"   # what the assemblies call the repository's folder
+STOPPED = threading.Event()   # the script was told to stop
 NO_CONTENT = 3   # the game's exit code without the content package (docs/how-to-try/content-stage.md)
 
 # preset: its name in game/export_presets.cfg; runtime: .NET's name for the system; templates: those Godot asks for
@@ -131,6 +134,14 @@ func _init():
     out.close()
     quit()
 """
+
+
+def stop(*_):
+    """Ctrl-C, a kill or a closed terminal: ends what the script started, then the script, its scratch folders removed."""
+    for ending in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+        signal.signal(ending, signal.SIG_IGN)   # one is enough
+    STOPPED.set()
+    sys.exit("build_release: stopped")
 
 
 class Failed(Exception):
@@ -293,7 +304,7 @@ def pack(folder, path):
     home = os.path.expanduser("~")
     private = {f"{ROOT}/src/", f"{ROOT}/game/"} - {f"{MAPPED}/src/", f"{MAPPED}/game/"}
     private |= {f"{place}/" for place in (home, os.path.realpath(home))
-                if place.strip("/") and not f"{MAPPED}/".startswith(f"{place}/")}   # a container's may be /, which says nothing
+                if place.strip("/").count("/")}   # one such as /root or /src is a container's: it names nobody
     for where, _, files in os.walk(folder):
         for file in files:
             if file.endswith(".uqm"):
@@ -330,6 +341,24 @@ def content_package():
     return os.path.abspath(path)
 
 
+def end_wine(prefix):
+    """Ends what still runs in a Wine folder of the script's own: the server and services outlive the game."""
+    ours = os.fsencode(f"WINEPREFIX={prefix}")
+    for _ in range(50):
+        found = False
+        for pid in filter(str.isdigit, os.listdir("/proc")):
+            try:
+                with open(f"/proc/{pid}/environ", "rb") as f:
+                    if ours in f.read().split(b"\0"):
+                        os.kill(int(pid), signal.SIGKILL)
+                        found = True
+            except OSError:   # ended since, or someone else's
+                pass
+        if not found:
+            return
+        time.sleep(0.1)
+
+
 def check(path, name, scratch, content):
     """Starts a packed build in a folder of its own, as a player's computer would have it; what it could do."""
     place = os.path.join(scratch, f"check-{name}")
@@ -352,16 +381,21 @@ def check(path, name, scratch, content):
         return ("Z:" if name == "windows" else "") + os.path.join(place, file)
 
     def play(*args):
-        process = subprocess.Popen([*command, "--headless", "--", "--host", "--no-upnp", "--id", "host", "--name", "Host",
-                                    "--port", port, "--save", at("save.json"), *args],
-                                   cwd=place, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-                                   errors="replace", start_new_session=True)
-        try:
-            said, _ = process.communicate(timeout=180)
-        except subprocess.TimeoutExpired:
-            os.killpg(process.pid, signal.SIGKILL)
-            said, _ = process.communicate()
-            raise Failed(f"the {name} build didn't end by itself:\n{said[-3000:]}") from None
+        # Into a file: Wine's services would hold a pipe open after the game.
+        with open(os.path.join(place, "said.txt"), "w+b") as out:
+            process = subprocess.Popen([*command, "--headless", "--", "--host", "--no-upnp", "--id", "host", "--name", "Host",
+                                        "--port", port, "--save", at("save.json"), *args],
+                                       cwd=place, env=env, stdout=out, stderr=subprocess.STDOUT, start_new_session=True)
+            until, late = time.monotonic() + 180, False
+            while process.poll() is None and not late:
+                late = STOPPED.wait(0.1) or time.monotonic() > until
+            if late:
+                os.killpg(process.pid, signal.SIGKILL)
+                process.wait()
+            out.seek(0)
+            said = out.read().decode(errors="replace")
+        if late:
+            raise Failed(f"the {name} build " + ("was stopped" if STOPPED.is_set() else f"didn't end by itself:\n{said[-3000:]}"))
         return process.returncode, said
 
     try:
@@ -380,8 +414,8 @@ def check(path, name, scratch, content):
             raise Failed(f"the {name} build started but hosted no game:\n{said[-3000:]}")
         return "starts and hosts a game"
     finally:
-        if name == "windows":   # its server and services outlive the game
-            subprocess.run([command[0], "wineboot", "--kill"], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=60)
+        if name == "windows":
+            end_wine(env["WINEPREFIX"])
 
 
 def main():
@@ -394,6 +428,9 @@ def main():
     args = parser.parse_args()
     if args.version and not re.fullmatch(r"[\w.+-]+", args.version):
         parser.error("--version is letters, digits, dots, pluses and dashes: it's part of the files' names")
+
+    if odd := re.search(r"""[%$@*?;,'"]""", args.out):   # the C# code is built in there, and MSBuild reads these its own way
+        parser.error(f"the builds can't be made in {args.out}: .NET can't build in a folder with {odd[0]} in its path (see --out)")
 
     program = godot()
     templates_version = godot_version(program)
@@ -435,12 +472,13 @@ def main():
 
         # The exports share the project's .godot and obj folders, so they go one by one; each build is packed and
         # checked while the next one is exported.
-        with ThreadPoolExecutor() as pool:
-            finishing = []
+        finishing = []
+        with ThreadPoolExecutor() as pool:   # its end waits for the checks, which a stop ends too
             forget_old_builds()
             for name in names:
                 print(f"{BUILDS[name]['preset']}: exporting...", flush=True)
                 finishing.append(pool.submit(finish, name, export(program, name, version, scratch)))
+            wait(finishing)   # here, so a stop meanwhile still has the pool's end to wait at
         if failures := [str(e) for e in (done.exception() for done in finishing) if isinstance(e, Failed)]:
             raise Failed("\n".join(failures))
         for done in finishing:
@@ -448,7 +486,8 @@ def main():
 
 
 if __name__ == "__main__":
-    signal.signal(signal.SIGTERM, lambda *_: sys.exit("build_release: stopped"))   # so its scratch folders go
+    for ending in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+        signal.signal(ending, stop)
     try:
         main()
     except Failed as e:

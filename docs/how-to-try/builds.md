@@ -20,7 +20,7 @@ Both builds are made on Linux; the script isn't meant to run on Windows.
 CRATERIS_CONTENT=~/Downloads/uqm-0.8.0-content.uqm python3 tools/build_release.py --version 0.1
 ```
 
-The zips go into `dist/` (not in the repository): `crateris-0.1-linux-x86_64.zip` and `crateris-0.1-windows-x86_64.zip`. Without `--version` they carry the commit's short hash. `--only linux` or `--only windows` makes one, `--out DIR` puts them elsewhere.
+The zips go into `dist/` (not in the repository): `crateris-0.1-linux-x86_64.zip` and `crateris-0.1-windows-x86_64.zip`. Without `--version` they carry the commit's short hash. `--only linux` or `--only windows` makes one, `--out DIR` puts them elsewhere (in a folder whose path has none of `% $ @ * ? ; , ' "`, which .NET trips on).
 
 Each holds one folder, `Crateris`: the game (`Crateris.x86_64` or `Crateris.exe`, and `Crateris.pck`), its C# code with the .NET runtime (`data_Crateris.Game_...`), the game's own data (`data/`), `README.txt` for players, `COPYING.txt`, and the licenses of Godot and .NET (`licenses/`). UQM's content is never in it.
 
