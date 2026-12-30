@@ -825,6 +825,17 @@ public class CommandTests : IDisposable
         Join(host, 3, "x", "Bob #1");
         host.GuestLeft(1);
         Assert.Equal("No player called \"Bob #1\" is in the game. It has been the name of Bob #1 #1 too.", new ChatCommands(host).Run("/kick Bob #1").Lines[0]);
+        host = NewHost();
+        Join(host, 1, "x", "Bob #1");
+        Join(host, 2, "b", "Bob");
+        Assert.Equal("\"Bob #1\" has been the name of Bob #1 #1. Write which.", new ChatCommands(host).Run("/ban Bob #1").Lines[0]);   // not Bob, and no time
+        // Two Bobs, and one called as the ban of one is written: it's the Bobs who are said.
+        host = NewHost();
+        Join(host, 1, "b1", "Bob");
+        Join(host, 2, "b2", "Bob");
+        Join(host, 3, "x", "Bob 2h");
+        Assert.Equal("\"Bob\" has been the name of Bob #1, Bob #2. Write which.", new ChatCommands(host).Run("/ban Bob 2h").Lines[0]);
+        Assert.Empty(host.Connections.Bans.All);
         // A ban for a time is still read so, though one is called that and the other has left; and shows no red.
         host = NewHost();
         Join(host, 1, "b", "Bob");
@@ -855,5 +866,23 @@ public class CommandTests : IDisposable
             names.Forget($"b{i}");
         }
         Assert.Equal(new[] { "Bob #1" }, names.Whose("Bob"));
+    }
+
+    [Fact]
+    public void WhoseALabelIsStaysNotedHoweverManyHaveItForAName()
+    {
+        var names = new PlayerNames();
+        names.Name("b1", "Bob");
+        names.Name("b2", "Bob");
+        names.Forget("b1");
+        for (int i = 0; i < 25; ++i)
+        {
+            names.Name($"x{i}", "Bob #1");
+            names.Forget($"x{i}");
+        }
+        Assert.Equal("Bob #1", names.Name("b1", "Bob"));
+        for (int i = 0; i < PlayerNames.MostKept + 100; ++i)
+            names.Name("y", $"Y{i}");
+        Assert.Equal("Bob #3", names.Name("b3", "Bob"));
     }
 }

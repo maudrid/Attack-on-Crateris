@@ -263,6 +263,9 @@ public sealed class ChatCommands
 
         private static bool Same(string a, string b) => a.Equals(b, StringComparison.OrdinalIgnoreCase);
 
+        // Those who have been called this. ("Bob 2h" may be Bob, and a time: not one who only has that for a name.)
+        private IReadOnlyList<string>? Were(string name, bool last) => Called(name, last || !IsTime(name[(name.LastIndexOf(' ') + 1)..]));
+
         public override (object, int)? Take(string rest, bool last)
         {
             var known = Known();
@@ -270,7 +273,7 @@ public sealed class ChatCommands
             {
                 if (known.FirstOrDefault(p => Same(p.Name, rest[..cut])) is { } whole)
                     return (whole.Id, cut);
-                if (Called(rest[..cut], last || !IsTime(rest[(rest.LastIndexOf(' ', cut - 1) + 1)..cut])) is not null)   // ("Bob 2h" may be Bob, and a time)
+                if (Were(rest[..cut], last) is not null)
                     return null;
             }
             foreach (int cut in Cuts(rest, last))
@@ -283,8 +286,9 @@ public sealed class ChatCommands
 
         public override string Problem(string rest, bool last)
         {
-            foreach (int cut in Cuts(rest, last))
-                if ((Called(rest[..cut], false) ?? Called(rest[..cut], true)) is { } now)
+            var cuts = Cuts(rest, last).ToList();
+            foreach (var (cut, now) in cuts.Select(c => (c, Were(rest[..c], last))).Concat(cuts.Select(c => (c, Called(rest[..c], true)))))
+                if (now is not null)
                 {
                     var others = now.Where(n => !Same(n, rest[..cut])).ToList();
                     return others.Count == 0 ? Say(rest[..cut])

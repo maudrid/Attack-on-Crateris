@@ -51,7 +51,7 @@ public sealed class PlayerNames
             if (!_given.TryGetValue(name, out var noted))
                 Give(id, name, unclear: true);
             else
-                Hold(noted.Ids, id);
+                Hold(noted, id);
             called = Numbered(id, name);
         }
         else if (!_given.TryGetValue(name, out var given))
@@ -60,7 +60,7 @@ public sealed class PlayerNames
         {
             if (ids.Count == 1 && _now.TryGetValue(ids[0], out var other) && other.Called.Equals(name, StringComparison.OrdinalIgnoreCase))
                 _now[ids[0]] = (other.Name, Numbered(ids[0], other.Name));
-            Hold(ids, id);
+            Hold(given, id);
             called = Numbered(id, name);
         }
         _now[id] = (name, called);
@@ -89,13 +89,14 @@ public sealed class PlayerNames
         }
     }
 
-    private void Hold(List<string> ids, string id)
+    // (Whose it is stays noted, gone or not.)
+    private void Hold(Given given, string id)
     {
-        if (ids.Contains(id))
+        if (given.Ids.Contains(id))
             return;
-        if (ids.Count >= MostHolders && ids.Find(i => !_now.ContainsKey(i)) is { } gone)
-            ids.Remove(gone);
-        ids.Add(id);
+        if (given.Ids.Count >= MostHolders && given.Ids.Find(i => i != given.Owner && !_now.ContainsKey(i)) is { } gone)
+            given.Ids.Remove(gone);
+        given.Ids.Add(id);
     }
 
     private void Give(string id, string called, bool unclear = false)
