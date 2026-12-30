@@ -329,6 +329,9 @@ public partial class FirstRunScreen : NoticeScreen
                 ShowFailure("Cancelled.");
                 OfferContinue(_contentDone);
                 break;
+            case DownloadOutcome.OptionalFailed when !TickedAddons().Any():
+                Done();   // the about screen got what failed here (both fetched it at once): nothing is missing
+                break;
             case DownloadOutcome.OptionalFailed:
                 // The game can start; the add-ons can be fetched again here or later from the about screen.
                 ShowFailure(string.Join(" ", result.Problems) + (missing.Count > 0 ? " " + NotThere(missing, folder) : "")
