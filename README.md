@@ -69,7 +69,7 @@ The game keeps the content, your saves, settings and Super Melee teams in one fo
 - Windows: `%APPDATA%\Godot\app_userdata\Attack on Crateris`
 - Linux: `~/.local/share/godot/app_userdata/Attack on Crateris`
 
-The content is in the `content` folder inside it. To download it again, delete only the `content` folder and start the game.
+The content is in the `content` folder inside it, with the 3DO voices and music if you added them. To download it all again, delete only the `content` folder, start the game and tick the extras you want.
 
 | Key | What it does |
 | --- | --- |
