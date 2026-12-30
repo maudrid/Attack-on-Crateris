@@ -1,0 +1,610 @@
+// Attack on Crateris
+// Copyright (C) 2026 Attack on Crateris contributors.
+//
+// This program is free software; you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation; either version 2 of the License, or
+// (at your option) any later version.
+
+using Crateris.Core.Data;
+using Crateris.Core.Hyperspace;
+using Crateris.Core.Net;
+using Crateris.Core.Session;
+using Crateris.Core.Systems;
+using Crateris.Core.World;
+
+namespace Crateris.Core.Tests;
+
+/// <summary>
+/// The chat's commands (docs/plans/online-lobby.md, "Kick and ban"): how a
+/// line is read and completed, the bans and their file, and what the host's
+/// commands do to a story game and its guests.
+/// </summary>
+[Trait("Topic", "world")]
+public class CommandTests : IDisposable
+{
+    private static readonly string DataDir = Path.Combine(AppContext.BaseDirectory, "data");
+    private static readonly SystemCatalog Systems = SystemCatalog.Load(DataDir);
+    private static readonly DateTimeOffset Noon = new(2026, 12, 30, 12, 0, 0, TimeSpan.Zero);
+
+    private readonly string _folder = Directory.CreateTempSubdirectory("crateris-bans").FullName;
+    private string File_ => Path.Combine(_folder, Bans.FileName);
+
+    public void Dispose() => Directory.Delete(_folder, recursive: true);
+
+    // The commands over a game that only notes what they'd do.
+    private sealed class Game : ICommandHost
+    {
+        public List<string> Here { get; } = new() { "Ann", "Big Bob", "Big Bobby", "Cy" };
+        public List<string> Gone { get; } = new() { "Dee" };
+        public List<string> Done { get; } = new();
+        public List<string> Out { get; } = new() { "Eve" };
+
+        public IReadOnlyList<NamedPlayer> Players(bool gone) =>
+            Here.Select(n => new NamedPlayer(n, n)).Concat(gone ? Gone.Select(n => new NamedPlayer(n, n, "has left")) : Array.Empty<NamedPlayer>()).ToList();
+
+        public IReadOnlyList<NamedPlayer> Banned => Out.Select(n => new NamedPlayer(n, n, "for good")).ToList();
+        public IReadOnlyList<string> BanLines => Out.Select(n => $"{n}: for good").ToList();
+
+        public IReadOnlyList<string> Kick(string id) => Note($"kick {id}");
+        public IReadOnlyList<string> Ban(string id, TimeSpan? time) => Note($"ban {id} {time?.TotalMinutes}");
+        public IReadOnlyList<string> Unban(string id) => Note($"unban {id}");
+
+        private IReadOnlyList<string> Note(string what)
+        {
+            Done.Add(what);
+            return new[] { "Done." };
+        }
+    }
+
+    // ------------------------------------------------------------ a line
+
+    [Theory]
+    [InlineData("/kick Ann", "kick Ann")]
+    [InlineData("/KICK ann", "kick Ann")]
+    [InlineData("/kick a", "kick Ann")]
+    [InlineData("/kick Big Bob", "kick Big Bob")]       // whole, though Big Bobby starts so too
+    [InlineData("/kick big bobb", "kick Big Bobby")]
+    [InlineData("/ban Ann", "ban Ann ")]
+    [InlineData("/ban Ann 2h", "ban Ann 120")]
+    [InlineData("/ban big bob 30M", "ban Big Bob 30")]
+    [InlineData("/ban Big Bobby 7d", "ban Big Bobby 10080")]
+    [InlineData("/ban big bobb 1d", "ban Big Bobby 1440")]
+    [InlineData("/ban dee", "ban Dee ")]                // who has left
+    [InlineData("/unban eve", "unban Eve")]
+    public void ACommandDoesWhatItSays(string line, string done)
+    {
+        var game = new Game();
+        Assert.Equal(new[] { "Done." }, new ChatCommands(game).Run(line).Lines);
+        Assert.Equal(new[] { done }, game.Done);
+    }
+
+    [Theory]
+    [InlineData("/", "There's no command /.")]
+    [InlineData("/kcik Ann", "There's no command /kcik.")]
+    [InlineData("/kick", "It's written /kick NAME.")]
+    [InlineData("/kick Zed", "No player called \"Zed\" is in the game.")]
+    [InlineData("/kick Dee", "No player called \"Dee\" is in the game.")]
+    [InlineData("/kick big", "More than one fits \"big\": Big Bob, Big Bobby")]
+    [InlineData("/kick Ann now", "No player called \"Ann now\"")]
+    [InlineData("/ban big 2h", "More than one fits \"big\"")]
+    [InlineData("/ban Ann 2", "\"2\" isn't a time")]
+    [InlineData("/ban Ann 0h", "\"0h\" isn't a time")]
+    [InlineData("/ban Ann 2w", "\"2w\" isn't a time")]
+    [InlineData("/ban Ann forever", "\"forever\" isn't a time")]
+    [InlineData("/ban Ann 2h please", "\"please\" is too much")]
+    [InlineData("/unban Ann", "No player called \"Ann\" is banned.")]
+    [InlineData("/bans x", "\"x\" isn't a page's number.")]
+    [InlineData("/help fly", "There's no command /fly.")]
+    public void ALineThatIsntRightDoesNothingAndSaysWhy(string line, string why)
+    {
+        var game = new Game();
+        var answer = new ChatCommands(game).Run(line);
+        Assert.StartsWith(why, Assert.Single(answer.Lines));
+        Assert.False(answer.StayOpen);
+        Assert.Empty(game.Done);
+        // Each fits a line of the chat whole.
+        string longOne = Assert.Single(new ChatCommands(game).Run(line + new string('x', 150)).Lines);
+        Assert.Equal(longOne, ChatMessage.Clean(longOne));
+    }
+
+    [Fact]
+    public void HelpListsTheCommandsOneMayUse()
+    {
+        var host = new ChatCommands(new Game()).Run("/help");
+        Assert.True(host.StayOpen);
+        Assert.Equal(new[] { "/kick NAME", "/ban NAME [TIME]", "/bans [PAGE]", "/unban NAME", "/help [COMMAND]" }, host.Lines.Select(l => l.Split(':')[0]));
+        Assert.Contains("/ban Bob 2h", string.Concat(new ChatCommands(new Game()).Run("/help ban").Lines));
+        Assert.Equal(new ChatCommands(new Game()).Run("/help ban").Lines, new ChatCommands(new Game()).Run("/help /BAN").Lines);
+        Assert.StartsWith("/help [COMMAND]", Assert.Single(ChatCommands.Guest.Run("/help").Lines));
+        // The host's are named as such, to a guest.
+        Assert.Equal(new[] { "Only the host can use /kick." }, ChatCommands.Guest.Run("/kick Ann").Lines);
+        Assert.Equal(new[] { "Only the host can use /ban." }, ChatCommands.Guest.Run("/help ban").Lines);
+        Assert.Equal(new[] { "There are no commands in Super Melee yet." }, ChatCommands.None.Run("/help").Lines);
+        Assert.All(host.Lines, l => Assert.Equal(l, ChatMessage.Clean(l)));
+    }
+
+    [Fact]
+    public void ALongListOfBansComesInParts()
+    {
+        var game = new Game();
+        game.Out.Clear();
+        var commands = new ChatCommands(game);
+        Assert.Equal(new[] { "No one is banned." }, commands.Run("/bans").Lines);
+        game.Out.AddRange(Enumerable.Range(1, 20).Select(i => $"P{i}"));
+        Assert.Equal(new[] { "Banned (1 of 3; /bans 2 for the next):", "P1: for good" }, commands.Run("/bans").Lines.Take(2));
+        var last = commands.Run("/bans 3");
+        Assert.Equal((5, "P20: for good", true), (last.Lines.Count, last.Lines[^1], last.StayOpen));
+        Assert.Equal(last.Lines, commands.Run("/bans 9").Lines);
+        Assert.True(ChatCommands.BansAPage + 1 <= PlayerChat.MostShownOpen);   // a part shows whole
+    }
+
+    // ------------------------------------------------------------ completing it
+
+    private static string Choices(CommandLook look) => string.Join("|", look.Choices.Select(c => c.Text));
+
+    [Theory]
+    [InlineData("hello", "", "", null)]
+    [InlineData("/", "kick|ban|bans|unban|help", "", null)]
+    [InlineData("/b", "ban|bans", "", null)]
+    [InlineData("/ban", "ban|bans", " NAME [TIME]", null)]
+    [InlineData("/x", "", "", 1)]
+    [InlineData("/x y", "", "", 1)]
+    [InlineData("/ban ", "Ann|Big Bob|Big Bobby|Cy|Dee", "NAME [TIME]", null)]
+    [InlineData("/kick ", "Ann|Big Bob|Big Bobby|Cy", "NAME", null)]
+    [InlineData("/ban b", "Big Bob|Big Bobby", "", null)]
+    [InlineData("/ban big ", "Big Bob|Big Bobby", "", null)]
+    [InlineData("/ban Ann", "Ann", " [TIME]", null)]
+    [InlineData("/kick Zed", "", "", 6)]
+    [InlineData("/ban Ann ", "30m|2h|1d|7d", "[TIME]", null)]
+    [InlineData("/ban  Ann  3", "30m|3m|3h|3d", "", null)]
+    [InlineData("/ban Ann 45", "45m|45h|45d", "", null)]
+    [InlineData("/ban Ann 45m", "", "", null)]
+    [InlineData("/ban Ann soon", "", "", 9)]
+    [InlineData("/ban Ann 2h x", "", "", 12)]
+    [InlineData("/unban ", "Eve", "NAME", null)]
+    [InlineData("/help ", "kick|ban|bans|unban|help", "[COMMAND]", null)]
+    [InlineData("/help un", "unban", "", null)]
+    [InlineData("/bans 2", "", "", null)]
+    [InlineData("/bans two", "", "", 6)]
+    public void TheChoicesFitWhatsTyped(string line, string choices, string hint, int? wrong)
+    {
+        var look = new ChatCommands(new Game()).Look(line);
+        Assert.Equal((choices, hint, wrong), (Choices(look), look.Hint, look.Wrong));
+    }
+
+    [Fact]
+    public void ANameThatGoesOnPastASpaceIsOfferedWithTheTime()
+    {
+        var game = new Game();
+        game.Here.Add("Big");
+        var commands = new ChatCommands(game);
+        Assert.Equal("Big Bob|Big Bobby|30m|2h|1d|7d", Choices(commands.Look("/ban Big ")));
+        commands.Run("/ban Big 2h");
+        commands.Run("/ban Big Bob 2h");
+        Assert.Equal(new[] { "ban Big 120", "ban Big Bob 120" }, game.Done);
+        // A guest is offered only what they may use, and Super Melee nothing.
+        Assert.Equal("help", Choices(ChatCommands.Guest.Look("/")));
+        Assert.Equal(1, ChatCommands.Guest.Look("/kick ").Wrong);
+        Assert.Equal(("", null), (Choices(ChatCommands.None.Look("/")), ChatCommands.None.Look("/").Wrong));
+    }
+
+    private static PlayerChat Typing(ICommandHost game, string text)
+    {
+        var chat = new PlayerChat { Commands = new ChatCommands(game) };
+        chat.Open();
+        chat.Press(null, text);
+        return chat;
+    }
+
+    [Fact]
+    public void TabPutsTheLitChoiceInAndGoesOnToTheNext()
+    {
+        var chat = Typing(new Game(), "/k");
+        Assert.Equal(0, chat.Lit(chat.Look));
+        chat.Complete();
+        Assert.Equal("/kick", chat.Entry!.Text);
+        chat.Press(null, " ");
+        chat.Complete();
+        Assert.Equal("/kick Ann", chat.Entry!.Text);
+        chat.Complete();
+        Assert.Equal("/kick Big Bob", chat.Entry!.Text);
+        Assert.Equal(("Ann|Big Bob|Big Bobby|Cy", 1), (Choices(chat.Look), chat.Lit(chat.Look)));   // all still there
+        chat.Complete(back: true);
+        chat.Complete(back: true);
+        Assert.Equal("/kick Cy", chat.Entry!.Text);   // round from the first to the last
+        // Another key keeps what's there.
+        chat.Press(TextKey.Backspace, null);
+        Assert.Equal(("/kick C", "Cy"), (chat.Entry!.Text, Choices(chat.Look)));
+        // Up and Down move the light, not the line; Tab then takes it.
+        chat = Typing(new Game(), "/ban ");
+        chat.Press(TextKey.Down, null);
+        chat.Press(TextKey.Down, null);
+        chat.Press(TextKey.Up, null);
+        Assert.Equal(("/ban ", 1), (chat.Entry!.Text, chat.Lit(chat.Look)));
+        chat.Complete();
+        Assert.Equal("/ban Big Bob", chat.Entry!.Text);
+        chat.Press(null, " ");
+        chat.Complete();
+        Assert.Equal("/ban Big Bob 30m", chat.Entry!.Text);
+    }
+
+    [Fact]
+    public void TabDoesNothingInAMessageNorBeforeTheEndOfACommand()
+    {
+        var chat = Typing(new Game(), "kick A");
+        chat.Complete();
+        Assert.Equal("kick A", chat.Entry!.Text);
+        Assert.Equal(PlayerChat.Keys, chat.KeysNow);
+        chat = Typing(new Game(), "/kick A");
+        Assert.Equal(PlayerChat.CommandKeys, chat.KeysNow);
+        chat.Press(TextKey.Left, null);
+        chat.Complete();
+        Assert.Equal("/kick A", chat.Entry!.Text);
+        Assert.Empty(chat.Look.Choices);
+        chat.Close();
+        chat.Complete();
+        Assert.Null(chat.Entry);
+    }
+
+    [Fact]
+    public void TheLightStaysOnItsPlayerAsOthersLeave()
+    {
+        var game = new Game();
+        var chat = Typing(game, "/kick ");
+        chat.Press(TextKey.Up, null);   // round to Cy
+        game.Here.Remove("Ann");
+        Assert.Equal(2, chat.Lit(chat.Look));
+        chat.Complete();
+        Assert.Equal("/kick Cy", chat.Entry!.Text);
+    }
+
+    [Fact]
+    public void ACommandIsDoneNeverSent()
+    {
+        var game = new Game();
+        var chat = Typing(game, "/kick a");
+        chat.Press(TextKey.Down, null);   // Enter does the line as it's typed, whatever is lit
+        Assert.Equal(PlayerChat.Pressed.Done, chat.Press(TextKey.Select, null));
+        Assert.Null(chat.Entry);
+        Assert.Equal(new[] { "kick Ann" }, game.Done);
+        Assert.Equal(new[] { ChatMessage.Notice("Done.") }, chat.TakeAnswers());
+        Assert.Empty(chat.TakeAnswers());
+        // However many, and with spaces before them, as cleaning takes those off.
+        for (int i = 0; i < 3 * PlayerChat.Burst; ++i)
+            Assert.True(chat.Say("  /unban Eve"));
+        Assert.Equal(1 + 3 * PlayerChat.Burst, game.Done.Count);
+        Assert.Empty(chat.TakeSent());
+        // The long answers leave the line open, empty.
+        chat.Open();
+        chat.Press(null, "/help");
+        Assert.Equal(PlayerChat.Pressed.Done, chat.Press(TextKey.Select, null));
+        Assert.Equal("", chat.Entry!.Text);
+        // The host passes none on, whatever a guest's game sent.
+        var host = new HostChat();
+        Assert.False(host.Take(1, "a", "Ann", " /kick Bob", 0, _ => { }));
+        Assert.True(host.Take(1, "a", "Ann", "and/or", 0, _ => { }));
+        Assert.Equal(new[] { "and/or" }, host.TakeAll().Select(m => m.Text));
+    }
+
+    [Fact]
+    public void ALineOfTheGamesOwnHasNoWriter()
+    {
+        var chat = new PlayerChat();
+        Assert.Equal(new ChatMessage("", "", "Bob was removed"), chat.Show(new ChatMessage("", "Mallory", " Bob  was removed")));
+        Assert.Equal("?", chat.Show(new ChatMessage("a", "", "Hi"))!.From);
+    }
+
+    // ------------------------------------------------------------ the bans
+
+    [Fact]
+    public void ABanHoldsForItsTimeAndItsAddressAWeekAtMost()
+    {
+        var now = Noon;
+        var bans = new Bans { Clock = () => now };
+        bans.Add("b", "Bob", TimeSpan.FromHours(2), "203.0.113.9", out _);
+        bans.Add("c", "Cy", null, "198.51.100.7", out _);
+        Assert.Equal(("b", false), (bans.Of("b", null)!.Value.Ban.Id, bans.Of("b", null)!.Value.ByAddress));
+        Assert.Equal(("b", true), (bans.Of("new", "203.0.113.9")!.Value.Ban.Id, bans.Of("new", "::ffff:203.0.113.9")!.Value.ByAddress));
+        Assert.Null(bans.Of("new", "203.0.113.10"));
+        Assert.Null(bans.Of("new", null));
+        now = Noon.AddHours(2);
+        Assert.Null(bans.Of("b", "203.0.113.9"));
+        Assert.Equal(new[] { "c" }, bans.All.Select(b => b.Id));
+        now = Noon + Bans.AddressTime;
+        Assert.Null(bans.Of("new", "198.51.100.7"));
+        Assert.NotNull(bans.Of("c", null));
+        // Banned again, the new ban is in the old one's place.
+        bans.Add("c", "Cy", TimeSpan.FromMinutes(30), null, out _);
+        Assert.Equal(now.AddMinutes(30), Assert.Single(bans.All).Until);
+        Assert.True(bans.Remove("c", out _));
+        Assert.False(bans.Remove("c", out _));
+        Assert.Empty(bans.All);
+    }
+
+    [Theory]
+    [InlineData("203.0.113.9", "203.0.113.9")]
+    [InlineData("::ffff:203.0.113.9", "203.0.113.9")]
+    [InlineData("100.101.102.103", "100.101.102.103")]   // Tailscale's: one computer's
+    [InlineData("2001:db8:1:2:3:4:5:6", "2001:db8:1:2::/64")]
+    [InlineData("10.1.2.3", null)]
+    [InlineData("172.16.0.1", null)]
+    [InlineData("172.32.0.1", "172.32.0.1")]
+    [InlineData("192.168.1.24", null)]
+    [InlineData("::ffff:192.168.1.24", null)]
+    [InlineData("169.254.1.1", null)]
+    [InlineData("127.0.0.1", null)]
+    [InlineData("::1", null)]
+    [InlineData("fe80::1", null)]
+    [InlineData("fd00::1", null)]
+    [InlineData("2001:db8:9:9::77", null)]                // this computer's own network
+    [InlineData("198.51.100.1", null)]                    // this computer's own address
+    [InlineData("", null)]
+    [InlineData(null, null)]
+    [InlineData("nowhere", null)]
+    public void AnAddressOnTheHostsOwnNetworkIsNeverBanned(string? address, string? banned) =>
+        Assert.Equal(banned, BanAddress.Bannable(address, new[] { "198.51.100.1", "2001:db8:9:9::1", "fe80::2%eth0" }));
+
+    [Fact]
+    public void TheBansAreKeptInTheirFile()
+    {
+        var bans = new Bans(File_) { Clock = () => Noon };
+        Assert.Null(bans.Problem);
+        Assert.False(File.Exists(File_));
+        bans.Add("b", "Bøb \"x\"", TimeSpan.FromDays(3), "203.0.113.9", out string? error);
+        bans.Add("c", "Cy", null, null, out _);
+        Assert.Null(error);
+        var again = new Bans(File_) { Clock = () => Noon };
+        Assert.Equal(bans.All, again.All);
+        // Another game of this computer's bans too: neither loses the other's.
+        again.Add("d", "Dee", null, null, out _);
+        bans.Remove("c", out _);
+        Assert.Equal(new[] { "b", "d" }, new Bans(File_) { Clock = () => Noon }.All.Select(b => b.Id));
+        // One that's over is gone from the file at the next change.
+        new Bans(File_) { Clock = () => Noon.AddDays(4) }.Add("e", "Eve", null, null, out _);
+        Assert.DoesNotContain("203.0.113.9", File.ReadAllText(File_));
+    }
+
+    [Theory]
+    [InlineData("not json")]
+    [InlineData("null")]
+    [InlineData("{\"Version\":2,\"Bans\":[]}")]
+    [InlineData("{\"Version\":1,\"Bans\":[null]}")]
+    [InlineData("{\"Version\":1,\"Bans\":[{\"Name\":\"Bob\"}]}")]
+    public void ABadFileIsSaidAndKeptBesideBeforeItsWrittenOver(string text)
+    {
+        File.WriteAllText(File_, text);
+        var bans = new Bans(File_);
+        Assert.Contains("couldn't be read", bans.Problem);
+        Assert.Empty(bans.All);
+        Assert.Equal(text, File.ReadAllText(File_));
+        bans.Add("b", "Bob", null, null, out string? error);
+        Assert.Null(error);
+        bans.Add("c", "Cy", null, null, out _);
+        Assert.Equal(2, new Bans(File_).All.Count);
+        Assert.Equal(text, File.ReadAllText(Assert.Single(Directory.GetFiles(_folder, "*.bad"))));
+    }
+
+    [Fact]
+    public void ABanThatCantBeWrittenHoldsForTheRun()
+    {
+        string blocked = Path.Combine(_folder, "file");
+        File.WriteAllText(blocked, "");
+        var bans = new Bans(Path.Combine(blocked, Bans.FileName));   // a file where its folder should be
+        bans.Add("b", "Bob", null, null, out string? error);
+        Assert.NotNull(error);
+        bans.Add("c", "Cy", null, null, out _);
+        Assert.Equal(new[] { "b", "c" }, bans.All.Select(b => b.Id));
+    }
+
+    [Fact]
+    public void TheWordsSayWhenByTheReadersOwnClock()
+    {
+        var until = new DateTimeOffset(DateTime.Now.Year, 1, 3, 18, 0, 0, TimeZoneInfo.Local.GetUtcOffset(new DateTime(DateTime.Now.Year, 1, 3, 18, 0, 0)));
+        Assert.Equal("You're banned from this host's games until 3 January, 18:00.", Bans.Refusal(false, until));
+        Assert.Equal("Your internet address is banned from this host's games until 3 January, 18:00.", Bans.Refusal(true, until.ToUniversalTime()));
+        Assert.Equal("You're banned from this host's games.", Bans.Refusal(false, null));
+        Assert.Equal("The host removed you from the game.", Bans.PutOut(false, null));
+        Assert.Equal("The host banned you from their games for good.", Bans.PutOut(true, null));
+        Assert.Equal(until, Bans.Received(Bans.Sent(until)));
+        Assert.Null(Bans.Received(Bans.Sent(null)));
+        Assert.Null(Bans.Received(long.MaxValue));   // whatever a host sends
+        Assert.Null(Bans.Received(-5));
+        Assert.NotNull(Bans.When(Bans.Received(DateTimeOffset.MaxValue.AddDays(-2).ToUnixTimeSeconds())!.Value));
+        // A guest's game says it afresh, not in the host's words.
+        var sent = new Protocol.Welcome(JoinResult.Banned, "", 0, "the host's words", Until: Bans.Sent(until));
+        Assert.Equal(Bans.Refusal(false, until), Protocol.ReadWelcome(Protocol.EncodeHandshake(sent)).Message);
+        Assert.Equal(Protocol.WelcomeAction.Leave, Protocol.OnWelcome(sent, alreadyIn: false));
+    }
+
+    // ------------------------------------------------------------ the host's game
+
+    private static HostSession NewHost()
+    {
+        var host = HostSession.New(new GameSettings(), NewGameData.Load(DataDir, Systems.Map), "host", "Host", Systems, TestContent.Shapes);
+        host.Connections.AddressOf = peer => $"203.0.113.{peer}";
+        return host;
+    }
+
+    private static JoinResult Join(HostSession host, long peer, string id, string name, bool intro = false) =>
+        host.Hello(peer, id, name, Protocol.Version, intro).Result;
+
+    private static string[] Said(HostSession host) => host.TakeChat().Select(m => m.Text).ToArray();
+
+    private static string[] Names(HostSession host, bool gone = false) => host.Players(gone).Select(p => p.Name).ToArray();
+
+    [ContentFact]
+    public void AKickedPlayerIsOutTheirShipWaitingAndMayJoinAgain()
+    {
+        var host = NewHost();
+        Assert.Equal(JoinResult.Joined, Join(host, 1, "a", "Ann"));
+        Assert.Equal(JoinResult.Joined, Join(host, 2, "b", "Bob"));
+        var commands = new ChatCommands(host);
+        Assert.Empty(commands.Run("/kick bob").Lines);   // everyone is told
+        Assert.Equal(new[] { "Bob was removed by the host." }, Said(host));
+        Assert.Equal(new[] { new PutOutGuest(2, false, null) }, host.TakePutOut());
+        Assert.Empty(host.TakePutOut());
+        Assert.False(host.InGame(2));
+        Assert.Equal(new long[] { 1 }, host.GuestPeers);
+        Assert.False(host.World.Find("b")!.Present);
+        // Nothing more is taken from that connection, a hello neither; the one closed, they may come back.
+        Assert.False(host.GuestChat(2, "Hey"));
+        Assert.Null(host.Hello(2, Protocol.EncodeHandshake(new Protocol.Hello("b", "Bob", false))));
+        host.GuestLeft(2);
+        Assert.Equal(JoinResult.Rejoined, Join(host, 3, "b", "Bob"));
+        Assert.Equal(new[] { "Ann", "Bob" }, Names(host));
+    }
+
+    [ContentFact]
+    public void ABannedPlayerIsRefusedByTheirIdAndByTheirAddress()
+    {
+        var host = NewHost();
+        var now = Noon;
+        host.Connections.Bans.Clock = () => now;
+        Join(host, 7, "b", "Bob");
+        var said = new ChatCommands(host).Run("/ban Bob 2h").Lines;
+        Assert.Equal($"Bob is banned until {Bans.When(Noon.AddHours(2))}.", said[0]);
+        Assert.Contains("internet address is kept out too", said[1]);
+        Assert.Equal(new[] { new PutOutGuest(7, true, Noon.AddHours(2)) }, host.TakePutOut());
+        host.GuestLeft(7);
+        var refused = host.Hello(8, "b", "Robert", Protocol.Version);
+        Assert.Equal((JoinResult.Banned, Bans.Sent(Noon.AddHours(2))), (refused.Result, refused.Until));
+        Assert.False(host.InGame(8));
+        host.Connections.AddressOf = _ => "203.0.113.7";
+        Assert.Equal(JoinResult.AddressBanned, Join(host, 9, "new", "New"));
+        Assert.DoesNotContain("New", Names(host, gone: true));
+        now = Noon.AddHours(2);
+        Assert.Equal(JoinResult.Joined, Join(host, 9, "new", "New"));
+        Assert.Equal(JoinResult.Rejoined, Join(host, 10, "b", "Bob"));
+    }
+
+    [ContentFact]
+    public void OneWhoHasLeftCanStillBeBannedAndLetBackIn()
+    {
+        var host = NewHost();
+        Join(host, 1, "b", "Big Bob");
+        host.GuestLeft(1);
+        Assert.Empty(Names(host));
+        Assert.Equal("has left", Assert.Single(host.Players(gone: true)).About);
+        var commands = new ChatCommands(host);
+        Assert.StartsWith("No player called", commands.Run("/kick big bob").Lines[0]);
+        Assert.Equal("Big Bob is banned for good.", commands.Run("/ban big bob").Lines[0]);
+        Assert.Empty(host.TakePutOut());
+        Assert.Empty(Said(host));   // the others saw them leave
+        Assert.Equal(new[] { "Banned:", "Big Bob: for good" }, commands.Run("/bans").Lines);
+        Assert.Equal(JoinResult.Banned, Join(host, 2, "b", "Big Bob"));
+        Assert.Equal(new[] { "Big Bob may join again." }, commands.Run("/unban big").Lines);
+        Assert.Equal(JoinResult.Rejoined, Join(host, 2, "b", "Big Bob"));
+    }
+
+    [ContentFact]
+    public void AnAddressAtHomeIsntBannedAndOthersThereGetIn()
+    {
+        var host = NewHost();
+        host.Connections.AddressOf = _ => "192.168.1.24";
+        Join(host, 1, "b", "Bob");
+        Assert.Contains("your own network", new ChatCommands(host).Run("/ban Bob").Lines[1]);
+        Assert.Equal(JoinResult.Banned, Join(host, 2, "b", "Bob"));
+        Assert.Equal(JoinResult.Joined, Join(host, 3, "a", "Ann"));
+    }
+
+    [ContentFact]
+    public void PlayersOfTheSameNameHaveNumbersThatStayTheirs()
+    {
+        var host = NewHost();
+        Join(host, 1, "b1", "Bob");
+        Assert.Equal(new[] { "Bob" }, Names(host));
+        Join(host, 2, "b2", "bob");
+        Join(host, 3, "b3", "Bob #1");
+        Assert.Equal(new[] { "Bob #2", "bob #3", "Bob #1" }, Names(host));   // past the one who took a number for a name
+        Assert.StartsWith("More than one fits", new ChatCommands(host).Run("/kick bob").Lines[0]);
+        host.GuestLeft(1);
+        Assert.Equal(new[] { "bob #3", "Bob #1" }, Names(host));
+        new ChatCommands(host).Run("/kick bob #3");
+        Assert.False(host.World.Find("b2")!.Present);
+        Assert.True(host.World.Find("b3")!.Present);
+        // The host isn't among them, nor one the game refused.
+        Join(host, 4, "host", "Host");
+        Assert.DoesNotContain("Host", Names(host, gone: true));
+    }
+
+    [ContentFact]
+    public void OneWatchingTheIntroOrRejoiningALoadedGameCanBePutOut()
+    {
+        var host = NewHost();
+        Assert.Equal(JoinResult.Intro, Join(host, 1, "a", "Ann", intro: true));
+        Join(host, 2, "b", "Bob");
+        Assert.Equal("watching the intro", host.Players(gone: false)[0].About);
+        var commands = new ChatCommands(host);
+        commands.Run("/kick Ann");
+        Assert.Empty(host.World.WatchingIntro);
+        Assert.Null(host.GuestIntroShown(1));
+        host.GuestLeft(1);
+        // A load in the session: Bob is told, and hasn't said hello again yet.
+        host.LoadInSession(host.SaveJson()!, Systems, TestContent.Shapes);
+        Assert.Equal(new[] { "Bob" }, Names(host));
+        host.TakePutOut();
+        commands.Run("/ban Bob");
+        Assert.Equal(2, Assert.Single(host.TakePutOut()).Peer);
+        Assert.Null(host.Hello(2, Protocol.EncodeHandshake(new Protocol.Hello("b", "Bob", false, host.Game))));
+        host.GuestLeft(2);
+        Assert.Equal(JoinResult.Banned, Join(host, 3, "b", "Bob"));
+    }
+
+    [ContentFact]
+    public void AnotherAtABannedAddressStaysInThroughALoad()
+    {
+        var host = NewHost();
+        host.Connections.AddressOf = _ => "203.0.113.5";   // both behind one address
+        Join(host, 1, "a", "Ann");
+        Join(host, 2, "b", "Bob");
+        new ChatCommands(host).Run("/ban Bob");
+        Assert.True(host.InGame(1));
+        host.LoadInSession(host.SaveJson()!, Systems, TestContent.Shapes);
+        Assert.Equal(JoinResult.Rejoined, Join(host, 1, "a", "Ann"));
+        host.GuestLeft(1);
+        Assert.Equal(JoinResult.AddressBanned, Join(host, 3, "a", "Ann"));   // but not anew
+    }
+
+    [ContentFact]
+    public void AConnectionPutOutIsClosedInTimeWhateverItDoes()
+    {
+        var host = NewHost();
+        double now = 100;
+        host.Clock = () => now;
+        Join(host, 1, "b", "Bob");
+        new ChatCommands(host).Run("/kick Bob");
+        Assert.Empty(host.TakePeersToDrop());
+        now += HostSession.HelloSeconds;
+        Assert.Equal(new long[] { 1 }, host.TakePeersToDrop());
+    }
+
+    [ContentFact]
+    public void AHostWhosAloneHasTheCommandsButNoOneToWriteTo()
+    {
+        var host = NewHost();
+        var me = new PlayerSession(Systems, null, "host", 32) { ChatReaders = () => host.GuestPeers.Count() };
+        me.Chat.Commands = new ChatCommands(host);
+        me.Observe(host.World.Snapshot());
+        var log = new List<string>();
+        me.Logged += log.Add;
+        me.OpenChat();
+        me.PressChat(null, "Hello?");
+        me.PressChat(TextKey.Select, null);
+        Assert.Equal(("Hello?", PlayerSession.ChatAlone), (me.Chat.Entry!.Text, me.Notice));
+        Assert.Empty(me.Chat.TakeSent());
+        me.PressChat(TextKey.Cancel, null);
+        me.OpenChat();
+        me.PressChat(TextKey.Select, null);   // nothing written: it only closes
+        Assert.Null(me.Chat.Entry);
+        me.OpenChat();
+        me.PressChat(null, "/bans");
+        Assert.Contains(PlayerChat.CommandKeys, me.MessageLines());
+        me.PressChat(TextKey.Select, null);
+        foreach (var answer in me.Chat.TakeAnswers())
+            me.ShowChat(answer);
+        Assert.Equal(new[] { PlayerSession.ChatAlone, "Chat: No one is banned." }, log);
+        // A load in the session keeps the commands.
+        Assert.Equal(5, me.ForLoadedGame(1).Chat.Commands.Look("/").Choices.Count);
+    }
+}

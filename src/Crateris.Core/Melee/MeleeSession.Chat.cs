@@ -14,8 +14,8 @@ namespace Crateris.Core.Melee;
 // The chat between a melee's players (docs/plans/chat.md, item 3), this computer's side: a story game's own (PlayerChat).
 public abstract partial class MeleeSession
 {
-    /// <summary>The chat at this computer: one line for all who play at it.</summary>
-    public PlayerChat Chat { get; } = new();
+    /// <summary>The chat at this computer: one line for all who play at it; no commands yet.</summary>
+    public PlayerChat Chat { get; } = new() { Commands = ChatCommands.None };
 
     /// <summary>
     /// Whether T is the chat's: anywhere in the melee, the host's pause and
@@ -71,6 +71,6 @@ public abstract partial class MeleeSession
     public void ShowChat(ChatMessage message)
     {
         if (Chat.Show(message) is { } shown)
-            Log($"Chat: {shown.From}: {shown.Text}");
+            Log(shown.IsNotice ? $"Chat: {shown.Text}" : $"Chat: {shown.From}: {shown.Text}");
     }
 }

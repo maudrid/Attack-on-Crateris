@@ -1,6 +1,6 @@
 # Online lobby: join codes, then a list of open games
 
-**Status:** a plan, waiting for the owner's answers (see "Questions for the owner"). The trial (item 1) is done and works; no game code is written. The owner chose on 2026-12-30: codes through a Cloudflare Durable Object, the game staying on ENet; and asked for a list of open games from the same service, with two choices for the host: advertise the game or not, protect it with a password or not; and for the host to kick or ban a player, with `/kick` and `/ban` in the chat, a ban for good or for a time. They have a Cloudflare account for it. The same day they added: the service's address can be set by the player, the list shows a ping, and advertising doesn't wait for the UQM community or a lawyer.
+**Status:** a plan, waiting for the owner's answers (see "Questions for the owner"). Kick and ban (item 0) is built, and the trial (item 1) is done and works; the rest isn't started. The owner chose on 2026-12-30: codes through a Cloudflare Durable Object, the game staying on ENet; and asked for a list of open games from the same service, with two choices for the host: advertise the game or not, protect it with a password or not; and for the host to kick or ban a player, with `/kick` and `/ban` in the chat, a ban for good or for a time. They have a Cloudflare account for it. The same day they added: the service's address can be set by the player, the list shows a ping, and advertising doesn't wait for the UQM community or a lawyer.
 
 ## Goal
 
@@ -211,9 +211,14 @@ So, with the password as the way to choose who gets in:
 
 ## Work, in order
 
-Codes first (items 1 to 4), then the list (5 and 6), then `/set` and the documents. Item 0 needs none of the others and is of use as the game is now; it needs question 3 answered.
+Codes first (items 1 to 4), then the list (5 and 6), then `/set` and the documents. Item 0 needs none of the others and is of use as the game is now.
 
-0. **Kick and ban in the story game (M).** The table of commands (made for `/set` to join later), the commands and `/help`, completing them, their answers, the list of bans and its file, the refusal at the hello and what the player's told (a protocol change). By id and address; the key, the code and the password join them in items 4 and 5. Tests; a scenario in the network test.
+0. **Kick and ban in the story game (M).** Built (2026-12-30, the owner's go-ahead). By id and address; the key, the code and the password join them in items 4 and 5. Where:
+   - The table of commands, what completes them and their answers: `src/Crateris.Core/Session/ChatCommands.cs`; the line's keys: `PlayerChat.cs` (`Complete`, `Look`, `Press`); how it's drawn: `ChatLayout.cs`, `ChatView.cs`.
+   - The bans, their file (`bans.json`, beside the settings) and what's said of them: `Bans.cs`. What the commands do to the game: `HostSession.Commands.cs`. The refusal at the hello, a melee's too: `HostConnections.RefuseBanned`.
+   - The wire (protocol 66): `PutOut`, `JoinResult.Banned` and `AddressBanned`, a ban's end as a time the guest's game says by its own clock.
+   - Tests: `CommandTests`, `ChatLayoutTests`, `MeleeGuestTests.Chat`; the network test's `kick`. Looked at in a window with real key presses. `docs/how-to-try/chat.md`.
+   - Read so: a name that no other starts with may be cut short; an IPv6 address is banned by its first 64 bits, as a computer changes the rest itself; an address ban keeps out those who join from then on, not one there already; for a banned player who isn't in the game nothing is said to the others.
 
 1. **A trial between two real networks (S).** Done on 2026-12-30: it works, so the rest is worth building. Results below.
 2. **The service, codes only (M).** Codes, taking one back, changing one, a guest's hashed id and address to the host's game first and its yes or no, swapping addresses, limits, its greeting (what it is, its version, the STUN server to ask), a setting that turns places and ping off, the guide to running one's own. Tests run on this computer without Cloudflare.
@@ -250,7 +255,7 @@ Answered (2026-12-30): the host chooses whether to advertise and whether to set 
 
 1. **The trial (item 1).** Done, on 2026-12-30.
 2. **Codes for every hosted game?** Recommended: yes, with a setting to turn them off. It means the game contacts Cloudflare whenever you host.
-3. **Bans in every game you host, and by internet address too** (for 7 days at most)? Recommended: yes to both, as an id alone is easily changed.
+3. **Bans in every game you host, and by internet address too** (for 7 days at most)? Answered: yes to both (2026-12-30).
 4. **Names strangers see.** Recommended: no filter or reporting to begin with, only cleaned as chat's are and kept short; whoever runs the service can hide an entry.
 5. **Going public.** Answered: advertising doesn't wait.
 6. **The commands in Super Melee's chat** (`chat.md`'s item 3, built). Needed only before a Super Melee can be advertised.

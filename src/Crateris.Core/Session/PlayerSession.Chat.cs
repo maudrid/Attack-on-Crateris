@@ -16,10 +16,10 @@ public sealed partial class PlayerSession
     /// <summary>The player's chat: kept through a load in the session (<see cref="ForLoadedGame"/>).</summary>
     public PlayerChat Chat { get; private init; } = new();
 
-    /// <summary>What the message strip says while the chat's line is open.</summary>
+    /// <summary>What the message strip says while the chat's line is open, with a message in it.</summary>
     public const string ChatKeys = PlayerChat.Keys;
 
-    /// <summary>What T says with no one else in the game.</summary>
+    /// <summary>What Enter on a message says with no one else in the game.</summary>
     public const string ChatAlone = PlayerChat.Alone;
 
     /// <summary>
@@ -42,17 +42,13 @@ public sealed partial class PlayerSession
     /// <summary>
     /// T: the chat's line opens, whatever the player is doing, over what's
     /// there (<see cref="ChatHasKey"/>). While it's open it has the keys, the
-    /// ship and the menus none. Refused in words with no one to read it.
+    /// ship and the menus none. For a host who's alone too, for the commands
+    /// (<see cref="ChatCommands"/>): a message is then refused in words.
     /// </summary>
     public void OpenChat()
     {
         if (!ChatHasKey)
             return;
-        if (Alone)
-        {
-            Refused(ChatAlone);
-            return;
-        }
         StarMapLetGo();   // a key held on the map mustn't scroll it on while its coming up goes unseen
         Chat.Open();
     }
@@ -60,7 +56,7 @@ public sealed partial class PlayerSession
     /// <summary>A key for the chat's line, and the characters typed with it (<see cref="PlayerChat.Press"/>).</summary>
     public void PressChat(TextKey? key, string? typed)
     {
-        switch (Chat.Press(key, typed))
+        switch (Chat.Press(key, typed, Alone))
         {
             case PlayerChat.Pressed.Refused:
                 Sound(MenuSound.Failure);
@@ -68,13 +64,16 @@ public sealed partial class PlayerSession
             case PlayerChat.Pressed.TooFast:
                 Refused(PlayerChat.TooSoon);
                 break;
+            case PlayerChat.Pressed.NoOne:
+                Refused(ChatAlone);
+                break;
         }
     }
 
-    /// <summary>A message came from the host, the player's own too: shown, and logged.</summary>
+    /// <summary>A message came from the host, the player's own too, or a command's answer: shown, and logged.</summary>
     public void ShowChat(ChatMessage message)
     {
         if (Chat.Show(message) is { } shown)
-            Log($"Chat: {shown.From}: {shown.Text}");
+            Log(shown.IsNotice ? $"Chat: {shown.Text}" : $"Chat: {shown.From}: {shown.Text}");
     }
 }

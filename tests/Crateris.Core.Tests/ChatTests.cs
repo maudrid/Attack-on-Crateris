@@ -301,18 +301,25 @@ public class ChatTests
         var host = NewHost();
         var me = new PlayerSession(Systems, null, "host", 32) { GuestCount = () => host.Guests, ChatReaders = () => host.GuestPeers.Count() };
         me.Observe(host.World.Snapshot());
-        me.OpenChat();
-        Assert.Null(me.Chat.Entry);
+        // The line opens (for the commands: CommandTests), but a message goes nowhere, kept in it.
+        void Write(bool goes)
+        {
+            me.OpenChat();
+            me.PressChat(null, "Hi");
+            me.PressChat(TextKey.Select, null);
+            Assert.Equal(goes, me.Chat.Entry is null);
+            Assert.Equal(goes ? 1 : 0, me.Chat.TakeSent().Count);
+            me.Chat.Close();
+        }
+        Write(goes: false);
         Assert.Equal(PlayerSession.ChatAlone, me.Notice);
         Assert.DoesNotContain("T: write to the other players", me.StatusLines());
         // One watching the intro reads nothing yet.
         Assert.Equal(JoinResult.Intro, host.Hello(1, "a", "Ann", Protocol.Version, intro: true).Result);
         Assert.Equal(1, me.GuestCount!());
-        me.OpenChat();
-        Assert.Null(me.Chat.Entry);
+        Write(goes: false);
         Assert.NotNull(host.GuestIntroShown(1));
-        me.OpenChat();
-        Assert.NotNull(me.Chat.Entry);
+        Write(goes: true);
         Assert.Equal(1, me.ForLoadedGame(1).ChatReaders!());
     }
 

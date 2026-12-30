@@ -7,6 +7,7 @@
 // (at your option) any later version.
 
 using Crateris.Core.Melee;
+using Crateris.Core.Net;
 using Crateris.Core.Session;
 using Crateris.Core.World;
 using Xunit;
@@ -279,5 +280,21 @@ public sealed partial class MeleeGuestTests
         Assert.Equal(2, Relay(t));
         Assert.Equal(new[] { "Ann: hi: you", "Hal: hello Ann" }, Read(ann.Melee).Order());
         Assert.Throws<ArgumentException>(() => MeleeScript.Parse("chat:"));
+    }
+
+    [Fact]
+    public void ABannedPlayerIsKeptOutOfAMeleeTooWhichHasNoCommandsYet()
+    {
+        var (t, ann) = InPick();
+        t.Host.Connections.Bans.Add("bob", "Bob", null, null, out _);
+        var refused = t.Hello(300, "bob", "Bob");
+        Assert.Equal((JoinResult.Banned, GameMode.Melee), (refused.Result, refused.Mode));
+        Assert.False(t.Host.InGame(300));
+        // A command's line isn't sent, but answered: there are none.
+        Write(ann.Melee, "/kick Hal");
+        Write(t.Host, "/help");
+        Assert.Equal(0, Relay(t));
+        foreach (var melee in new MeleeSession[] { ann.Melee, t.Host })
+            Assert.Equal(new[] { ChatMessage.Notice("There are no commands in Super Melee yet.") }, melee.Chat.TakeAnswers());
     }
 }

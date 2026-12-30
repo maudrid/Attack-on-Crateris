@@ -783,6 +783,7 @@ public partial class Main : Node2D
         }
         UseGameSounds(newGame: loaded is null);
         _host.Logged += Log;
+        WatchTheDoor(_host);
         _host.World.TalkLibrary = _talks;
         _host.World.DeviceNames = d => _names?.Device(d);   // a container taken names its devices (stage 3c item 5)
         _host.World.BattleKit = _battleKit;
@@ -794,6 +795,7 @@ public partial class Main : Node2D
             var host = _host;
             _player.GuestCount = () => host.Guests;   // a --script's guests:N steps (the network test's host waits on its guests)
             _player.ChatReaders = () => host.GuestPeers.Count();
+            _player.Chat.Commands = new ChatCommands(host);
         }
         // A new game starts in the Sol system, as UQM's, unless a testing start puts the host elsewhere.
         if (_menuGame || !_options.PlacesHost)
@@ -1308,13 +1310,53 @@ public partial class Main : Node2D
             _player?.ShowChat(message);
     }
 
-    // What this player has written goes to the host; the host's own and its guests' to everyone in the game.
+    /// <summary>What's hosted, a story game or a melee, told of the bans (beside the settings) and where its guests come from (docs/plans/online-lobby.md, "Kick and ban").</summary>
+    private void WatchTheDoor(IHosted hosted)
+    {
+        string folder = _options.SettingsPath is { } settings
+            ? Path.GetDirectoryName(Path.GetFullPath(settings)) ?? "/" : ProjectSettings.GlobalizePath("user://");
+        var door = hosted.Connections;
+        door.Bans = new Bans(Path.Combine(folder, Bans.FileName));
+        if (door.Bans.Problem is { } problem)
+        {
+            GD.PushWarning(problem);
+            Log(problem);
+        }
+        door.OwnAddresses = () => IP.GetLocalAddresses();
+        door.AddressOf = peer => Multiplayer.MultiplayerPeer is ENetMultiplayerPeer enet && Array.IndexOf(Multiplayer.GetPeers(), (int)peer) >= 0
+            ? enet.GetPeer((int)peer)?.GetRemoteAddress() : null;
+    }
+
+    // The guests the host has put out (/kick, /ban): each told, and its connection closed once that has got there.
+    private void PutOutGuests(HostSession host)
+    {
+        foreach (var (peer, banned, until) in host.TakePutOut())
+        {
+            if (Multiplayer.MultiplayerPeer is not ENetMultiplayerPeer enet || Array.IndexOf(Multiplayer.GetPeers(), (int)peer) < 0)
+                continue;
+            RpcId(peer, MethodName.PutOut, banned, Bans.Sent(until));
+            enet.GetPeer((int)peer)?.PeerDisconnectLater();
+        }
+    }
+
+    // This guest has been put out by the host (protocol 66): back to the main menu, which says so.
+    [Rpc(MultiplayerApi.RpcMode.Authority, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    private void PutOut(bool banned, long until)
+    {
+        if (GuestGame)
+            Fail(Bans.PutOut(banned, Bans.Received(until)), refused: true);
+    }
+
+    // What this player has written goes to the host; the host's own and its guests' to everyone in the game. What
+    // their commands answer is for them alone.
     private void SendChats(PlayerChat chat)
     {
         if (Hosting is not { } hosting)
         {
             foreach (var text in chat.TakeSent())
                 RpcId(1, MethodName.SendChat, text);
+            foreach (var answer in chat.TakeAnswers())
+                ShowChat(answer);
             return;
         }
         foreach (var text in chat.TakeSent())
@@ -1326,6 +1368,8 @@ public partial class Main : Node2D
                 foreach (long peer in hosting.GuestPeers)
                     RpcId(peer, MethodName.ShowChat, message.FromId, message.From, message.Text);
         }
+        foreach (var answer in chat.TakeAnswers())
+            ShowChat(answer);
     }
 
     [Rpc(MultiplayerApi.RpcMode.AnyPeer, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
@@ -1724,6 +1768,7 @@ public partial class Main : Node2D
                     foreach (var (peer, gift) in guestGifts)
                         RpcId(peer, MethodName.ShowGift, gift.Encode());
                 }
+                PutOutGuests(_host);
                 SendChats(_player.Chat);
                 var (ownReports, guestReports) = _host.TakeReports();
                 foreach (var report in ownReports)
@@ -1953,7 +1998,13 @@ public partial class Main : Node2D
         if (e is InputEventKey { Pressed: true } tk && chat?.Entry is not null
                 && _menu is null && !_about.Visible && _saveError is null && _contentError is null)
         {
-            if (_taken.Pass((long)tk.Keycode, tk.Echo)
+            // Tab (the chat's own key: UQM's text entry has none) completes a command, Shift+Tab goes back.
+            if (tk.Keycode is Key.Tab or Key.Backtab)
+            {
+                if (_taken.Pass((long)tk.Keycode, tk.Echo))
+                    chat.Complete(back: tk.ShiftPressed || tk.Keycode == Key.Backtab);
+            }
+            else if (_taken.Pass((long)tk.Keycode, tk.Echo)
                     && _chatKeys.Down(SaveInput(tk.Keycode), (int)tk.Unicode, tk.Echo, SaveScreenState.Naming) is var (chatKey, written))
             {
                 if (_melee is not null)

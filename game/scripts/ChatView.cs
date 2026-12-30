@@ -27,7 +27,7 @@ public partial class ChatView : Control
     private const int FontSize = 14, LineHeight = 18, Margin = 8;
     // Clear of the battle's minimap, in the space window's bottom right corner.
     private const float MostWidth = 580;
-    private static readonly Color Writer = Colors.LightSkyBlue, Said = Colors.White, Back = new(0, 0, 0, 0.75f);
+    private static readonly Color Writer = Colors.LightSkyBlue, Said = Colors.White, Dim = Colors.DarkGray, Wrong = Colors.Tomato, Lit = Colors.Khaki, Back = new(0, 0, 0, 0.75f);
     private IReadOnlyList<ChatLine> _lines = Array.Empty<ChatLine>();
     private float _foot;
 
@@ -42,16 +42,17 @@ public partial class ChatView : Control
     /// <summary>Shows the chat (null for none), its lowest line ending at <paramref name="foot"/> (the window's pixels).</summary>
     public void Show(PlayerChat? chat, float foot)
     {
-        var shown = chat?.Shown;
-        Visible = chat is not null && (shown!.Count > 0 || chat.Entry is not null);
+        Visible = chat is not null && (chat.Entry is not null || chat.Shown.Count > 0);
         if (!Visible)
             return;
-        var lines = ChatLayout.Of(shown!, chat!.Entry, s => WidthOf(s) <= MostWidth);
+        var lines = ChatLayout.Of(chat!, s => WidthOf(s) <= MostWidth);
         if (foot == _foot && lines.SequenceEqual(_lines))
             return;
         (_lines, _foot) = (lines, foot);
         QueueRedraw();
     }
+
+    private static char InkOf(ChatLine line, int at) => line.Inks.Length > at ? line.Inks[at] : ChatInk.Usual;
 
     public override void _Draw()
     {
@@ -66,7 +67,17 @@ public partial class ChatView : Control
             var at = new Vector2(left + Margin, top + 2 + i * LineHeight + 14);
             string name = line.Text[..line.Name];
             DrawString(font, at, name, HorizontalAlignment.Left, -1, FontSize, line.Typed ? Colors.Khaki : Writer);
-            DrawString(font, at + new Vector2(WidthOf(name), 0), line.Text[line.Name..], HorizontalAlignment.Left, -1, FontSize, Said);
+            // The rest, a run of one ink at a time.
+            float x = WidthOf(name);
+            for (int from = line.Name, to; from < line.Text.Length; from = to)
+            {
+                char ink = InkOf(line, from);
+                for (to = from + 1; to < line.Text.Length && InkOf(line, to) == ink; ++to) { }
+                string run = line.Text[from..to];
+                DrawString(font, at + new Vector2(x, 0), run, HorizontalAlignment.Left, -1, FontSize,
+                    ink switch { ChatInk.Dim => Dim, ChatInk.Wrong => Wrong, ChatInk.Lit => Lit, _ => Said });
+                x += WidthOf(run);
+            }
         }
     }
 }

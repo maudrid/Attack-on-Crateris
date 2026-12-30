@@ -892,6 +892,45 @@ def scenario_chat(t):
     check(in_order(lines["host"], "The host paused the game", "Chat: Ann: Ann here"), "the guests' messages went under the host's pause")
 
 
+@scenario("kick", procs=5, seconds=22)
+def scenario_kick(t):
+    out, PORT, RELAY_PORT, check = t.out, t.port, t.relay_port, t.check
+    # Kick and ban (docs/plans/online-lobby.md): the host kicks guest Ann,
+    # who's behind a relay that loses a fifth of the packets, then bans Bob;
+    # each is told so, and Cid, who stays, that they went. Bob joining again is
+    # refused, though under another name; Ann is let back in. Bob's own try at
+    # a command is answered to him alone.
+    relay = LossyRelay(RELAY_PORT, PORT, 0.2)
+    host = start(out, "kick-host", "--host", "--no-upnp", "--port", PORT, "--name", "Host", "--id", "host",
+                 "--save", os.path.join(out, "kick.json"), "--start-at", "1752:1450",
+                 "--script", "guests:3,none:72,chat:/kick ann,none:48,chat:/ban Bob 2h,none:900", "--quit-after", "560")
+    time.sleep(1)
+    c = start(out, "kick-c", "--join", f"127.0.0.1:{PORT}", "--name", "Cid", "--id", "guest-c", "--quit-after", "420")
+    b = start(out, "kick-b", "--join", f"127.0.0.1:{PORT}", "--name", "Bob", "--id", "guest-b",
+              "--script", "none:12,chat:/kick Cid,none:900", "--quit-after", "420")
+    a = start(out, "kick-a", "--join", f"127.0.0.1:{RELAY_PORT}", "--name", "Ann", "--id", "guest-a", "--quit-after", "420")
+    wait_for_log(out, "kick-host", "guest-b: put out of the game by the host")
+    b2 = start(out, "kick-b2", "--join", f"127.0.0.1:{PORT}", "--name", "Robert", "--id", "guest-b", "--quit-after", "150")
+    a2 = start(out, "kick-a2", "--join", f"127.0.0.1:{PORT}", "--name", "Ann", "--id", "guest-a", "--quit-after", "120")
+    for p in (b2, a2, a, b, c, host):
+        p.wait(timeout=90)
+    relay.close()
+    reports = {name: report(out, f"kick-{name}") for name in ("host", "a", "b", "c", "a2", "b2")}
+    lines = {name: lines_of(r) for name, r in reports.items()}
+    # (The status is the first thing that ended the game for them: not that the host closed it.)
+    check(reports["a"]["status"] == "The host removed you from the game.", f"kick: Ann was told the host removed her, through the bad connection ({reports['a']['status']})")
+    check(reports["b"]["status"].startswith("The host banned you from their games until "), f"kick: Bob was told he's banned, and until when ({reports['b']['status']})")
+    check([l for l in lines["c"] if l.startswith("Chat: ")] == ["Chat: Ann was removed by the host.", "Chat: Bob was removed by the host."],
+          "kick: Cid was told of both, and of nothing else")
+    check(any(l.startswith("Chat: Bob is banned until ") for l in lines["host"]) and "Chat: Only the host can use /kick." in lines["b"],
+          "kick: the host's command and Bob's were each answered to them alone")
+    check(any(l.startswith("You're banned from this host's games until ") for l in lines["b2"]), "kick: Bob, under another name, was refused")
+    check(reports["a2"].get("welcome") == "Rejoined", f"kick: Ann was let back in ({reports['a2'].get('welcome')})")
+    with open(os.path.join(out, "bans.json")) as fh:
+        bans = json.load(fh)["Bans"]
+    check([(b["Id"], b["Name"], "Address" in b) for b in bans] == [("guest-b", "Bob", False)], f"kick: the ban is in the file, no address on this computer in it ({bans})")
+
+
 @scenario("battle", procs=2, seconds=23)
 def scenario_battle(t):
     out, PORT, RELAY_PORT, check, say = t.out, t.port, t.relay_port, t.check, t.say

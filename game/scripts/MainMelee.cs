@@ -63,6 +63,7 @@ public partial class Main
             return;
         ++_gamesStarted;
         var host = new MeleeHost(screen, _battleKit!) { Version = _handshakeVersion, HostId = _ownPlayerId, HostName = _name, SecondName = _settings.SecondName, MaxPlayers = GameSettings.DefaultMaxPlayers };
+        WatchTheDoor(host);
         OpenMelee(host);
         int port = HostPort;
         var err = OpenServer(port, host.MaxPlayers);

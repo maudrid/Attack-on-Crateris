@@ -55,4 +55,38 @@ public class ChatLayoutTests
         var open = ChatLayout.Of(many, Typed("a line that is longer than one"), Fits);
         Assert.Equal((ChatLayout.MostLinesOpen, 2), (open.Count(l => !l.Typed), open.Count(l => l.Typed)));
     }
+
+    private static readonly CommandChoice[] Some = Enumerable.Range(0, 12).Select(i => new CommandChoice($"P{i}", 6, i == 1 ? "has left" : i == 2 ? "a very long thing to say" : null)).ToArray();
+
+    [Fact]
+    public void ACommandsChoicesAreOverTheLineTheLitOneMarked()
+    {
+        var look = new CommandLook(Some[..3], "NAME");
+        var lines = ChatLayout.Of(new[] { ChatMessage.Notice("Done.") }, Typed("/kick "), Fits, look, 1);
+        Assert.Equal(new[]
+        {
+            new ChatLine("Done."),   // no writer
+            new ChatLine("  P0", Inks: "    "),
+            new ChatLine("> P1  has left", Inks: "lllldddddddddd"),
+            new ChatLine("  P2", Inks: "    "),   // what it is doesn't fit
+            new ChatLine("Say: /kick |NAME", 4, true, "            dddd"),
+        }, lines);
+        // Eight at a time, round the lit one, and how many there are; the messages give them their room.
+        look = new CommandLook(Some);
+        var first = ChatLayout.Of(Array.Empty<ChatMessage>(), Typed("/"), Fits, look, 0);
+        Assert.Equal((10, "> P0", "  P7", "  (1 of 12)"), (first.Count, first[0].Text, first[7].Text, first[8].Text));
+        var end = ChatLayout.Of(Array.Empty<ChatMessage>(), Typed("/"), Fits, look, 11);
+        Assert.Equal((10, "> P11", "  (12 of 12)"), (end.Count, end[7].Text, end[8].Text));
+        var many = Enumerable.Range(0, 30).Select(i => new ChatMessage("a", "Ann", $"{i}"));
+        Assert.Equal(ChatLayout.MostLinesOpen + 1, ChatLayout.Of(many, Typed("/"), Fits, look, 0).Count);
+        // A name wider than the place is cut.
+        Assert.Equal("> " + new string('N', 18), ChatLayout.Of(Array.Empty<ChatMessage>(), Typed("/"), Fits, new CommandLook(new[] { new CommandChoice(new string('N', 40), 1) }), 0)[0].Text);
+    }
+
+    [Fact]
+    public void WhatCantBeRightIsMarkedOverTheLinesItWrapsTo()
+    {
+        var lines = ChatLayout.Of(Array.Empty<ChatMessage>(), Typed("/kick someone  not here"), Fits, new CommandLook(Array.Empty<CommandChoice>(), Wrong: 6));
+        Assert.Equal(new[] { new ChatLine("Say: /kick someone", 4, true, "           wwwwwww"), new ChatLine("not here|", 0, true, "www wwww ") }, lines);
+    }
 }

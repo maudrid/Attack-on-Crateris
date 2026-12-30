@@ -14,7 +14,8 @@ namespace Crateris.Core.Session;
 /// <summary>
 /// Something a player wrote to everyone in the game (docs/plans/chat.md), as
 /// the host sends it on: who wrote it (their player id, and their name as
-/// the host has it) and the text, cleaned (<see cref="Clean"/>).
+/// the host has it) and the text, cleaned (<see cref="Clean"/>). One with no
+/// writer (<see cref="Notice"/>) is the game's own: a player removed, a command's answer.
 /// </summary>
 public sealed record ChatMessage(string FromId, string From, string Text)
 {
@@ -24,9 +25,18 @@ public sealed record ChatMessage(string FromId, string From, string Text)
     /// <summary>The most characters a writer's name has in the chat: what a player's name may have (<see cref="Net.Protocol.MostNameChars"/>).</summary>
     public const int MostNameChars = Net.Protocol.MostNameChars;
 
-    /// <summary>The message with its text and its writer's name cleaned (a name with nothing in it "?"); null if the text has nothing to say.</summary>
+    /// <summary>A line of the game's own, with no writer (a player's id is never empty).</summary>
+    public static ChatMessage Notice(string text) => new("", "", text);
+
+    /// <summary>Whether it's the game's own (<see cref="Notice"/>).</summary>
+    public bool IsNotice => FromId.Length == 0;
+
+    /// <summary>A player's name as the chat shows it: cleaned, one with nothing in it "?".</summary>
+    public static string NameOf(string? name) => Clean(name, MostNameChars) ?? "?";
+
+    /// <summary>The message with its text and its writer's name cleaned (<see cref="NameOf"/>); null if the text has nothing to say.</summary>
     public ChatMessage? Cleaned() =>
-        Clean(Text) is { } text ? this with { From = Clean(From, MostNameChars) ?? "?", Text = text } : null;
+        Clean(Text) is { } text ? this with { From = IsNotice ? "" : NameOf(From), Text = text } : null;
 
     // The zero-width joiner and non-joiner: format characters some scripts and emoji are written with.
     private const int NonJoiner = 0x200C, Joiner = 0x200D;

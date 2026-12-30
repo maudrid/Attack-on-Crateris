@@ -271,9 +271,11 @@ public sealed partial class MeleeHost
 
     public void Connected(long peer) => _connections.Await(peer);
 
+    public HostConnections Connections => _connections;
+
     /// <summary>
     /// A guest says hello: into the melee, watching (rule 25), whatever
-    /// phase it's in; or refused, for its version, its id or name, a player
+    /// phase it's in; or refused, for its version, its id or name, a ban, a player
     /// already here or a full melee, as a story game's host does. Null for a
     /// packet that isn't a hello.
     /// </summary>
@@ -286,7 +288,8 @@ public sealed partial class MeleeHost
             if (version != Version)
                 return _connections.RefuseVersion(peer, version, 0, 0) with { Mode = GameMode.Melee };
             if (_connections.TryReadHello(packet) is { PlayerId: not null, Name: not null } hello)
-                return _connections.RefusePlayer(peer, hello.PlayerId, hello.Name, 0, 0) is { } refused
+                return (_connections.RefusePlayer(peer, hello.PlayerId, hello.Name, 0, 0)
+                        ?? _connections.RefuseBanned(peer, hello.PlayerId, byAddress: true, 0, 0)) is { } refused
                     ? refused with { Mode = GameMode.Melee } : Join(peer, hello.PlayerId, hello.Name);
         }
         if (!InGame(peer))

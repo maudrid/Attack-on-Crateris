@@ -2490,7 +2490,7 @@ public sealed partial class PlayerSession
             lines.Add("F1: the keys");
         lines.Add(Notice);
         if (Chat.Entry is not null)
-            lines.Add(ChatKeys);
+            lines.Add(Chat.KeysNow);
         if (WorldHeldForMenu && Snapshot?.Ships.Count > 1)   // alone, it's as UQM's menu holds its game
             lines.Add(WorldHeldLine);
         if (GameMenu is not null && !SaveScreenUp && QuitBox is null)

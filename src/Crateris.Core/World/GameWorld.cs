@@ -36,6 +36,10 @@ public enum JoinResult
     /// <see cref="Joined"/> when the intro ends (<see cref="GameWorld.IntroShown"/>).
     /// </summary>
     Intro,
+    /// <summary>The host has banned the player (<see cref="Session.Bans"/>): the host session's answer, never the world's.</summary>
+    Banned,
+    /// <summary>The host has banned the internet address they come from, with another player.</summary>
+    AddressBanned,
 }
 
 /// <summary>

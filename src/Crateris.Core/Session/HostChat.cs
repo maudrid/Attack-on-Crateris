@@ -39,13 +39,20 @@ public sealed class HostChat
         return goes && Say(id, name, text);
     }
 
-    /// <summary>What a player in the game wrote, the host's own too, for everyone: false if there's nothing in it.</summary>
+    /// <summary>What a player in the game wrote, the host's own too, for everyone: false if there's nothing in it, or it's a command's line (<see cref="ChatCommands.Is"/>), which is never a message.</summary>
     public bool Say(string id, string name, string text)
     {
-        if (new ChatMessage(id, name, text).Cleaned() is not { } message)
+        if (new ChatMessage(id, name, text).Cleaned() is not { } message || ChatCommands.Is(message.Text))
             return false;
         _messages.Add(message);
         return true;
+    }
+
+    /// <summary>Something the game itself tells everyone in the chat.</summary>
+    public void Tell(string text)
+    {
+        if (ChatMessage.Notice(text).Cleaned() is { } notice)
+            _messages.Add(notice);
     }
 
     /// <summary>The messages written since the last call, in order.</summary>

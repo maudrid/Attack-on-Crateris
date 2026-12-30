@@ -25,7 +25,7 @@ namespace Crateris.Core.Session;
 /// The host's own player plays through the same input path, with the same
 /// delay (<see cref="Step"/>).
 /// </summary>
-public sealed class HostSession : IHosted
+public sealed partial class HostSession : IHosted
 {
     // The connections, shared with the melee's host (stage 6d item 6), and the guests in the game by their peer.
     private readonly HostConnections _connections;
@@ -862,6 +862,8 @@ public sealed class HostSession : IHosted
     /// </summary>
     public Protocol.Welcome? Hello(long peer, byte[] packet)
     {
+        if (_closing.Contains(peer))
+            return null;   // put out by the host, its connection closing
         // A rejoin's hello answering an earlier load than the last one it was told of (stage 6a item 4): dropped,
         // its connection kept, as the hello answering the last load is on its way.
         if (_rejoining.TryGetValue(peer, out int told) && Protocol.HandshakeVersion(packet) == Version
@@ -916,6 +918,10 @@ public sealed class HostSession : IHosted
         if (!InGame(peer) && version == Version
             && _connections.RefusePlayer(peer, playerId, name, World.Settings.InputDelayFrames, Game) is { } refused)
             return refused;
+        // A banned player, or one from a banned address: not one the host's load in the session has only told to say hello again.
+        if (!InGame(peer) && version == Version
+            && _connections.RefuseBanned(peer, playerId, byAddress: !_rejoining.ContainsKey(peer), World.Settings.InputDelayFrames, Game) is { } banned)
+            return banned;
         if (!InGame(peer) && version == Version && _connections.SilentPeerOf(playerId, peer) is { } dead)
         {
             // The player's old connection died without closing (it has sent no input for SilentSeconds): it's
@@ -957,9 +963,13 @@ public sealed class HostSession : IHosted
         {
             _watching[peer] = playerId;
             _connections.Welcomed(peer);
+            Meet(peer, playerId, name);
         }
         else if (Protocol.Accepted(result))
+        {
             Admit(peer, playerId, result);
+            Meet(peer, playerId, name);
+        }
         return new Protocol.Welcome(result, answered, World.Settings.InputDelayFrames, message, Game);
     }
 
@@ -1577,6 +1587,9 @@ public sealed class HostSession : IHosted
     public void GuestLeft(long peer)
     {
         _rejoining.Remove(peer);
+        _closing.Remove(peer);
+        if (_known.Find(k => k.Peer == peer) is { } known)
+            known.Peer = null;
         _chat.Forget(peer);
         _snapshots.Forget(peer);
         _connections.Forget(peer);

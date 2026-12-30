@@ -39,6 +39,9 @@ public interface IHosted
     /// <summary>The connections to close now, each once.</summary>
     IReadOnlyList<long> TakePeersToDrop();
 
+    /// <summary>The connections, for what they're told of the network and the bans that hold for them.</summary>
+    HostConnections Connections { get; }
+
     /// <summary>The peers of the guests in the game, who are sent what's written in the chat.</summary>
     IEnumerable<long> GuestPeers { get; }
 
@@ -108,6 +111,15 @@ public sealed class HostConnections
 
     /// <summary>The time in seconds the connections' limits are measured in (tests set their own).</summary>
     public Func<double> Clock { get; set; } = () => Environment.TickCount64 / 1000.0;
+
+    /// <summary>The players kept out (<see cref="Session.Bans"/>): of this run alone unless the program gives its own.</summary>
+    public Bans Bans { get; set; } = new();
+
+    /// <summary>The internet address a connection comes from, or null if it isn't known (the network's to say).</summary>
+    public Func<long, string?> AddressOf { get; set; } = _ => null;
+
+    /// <summary>This computer's own addresses, which are never banned.</summary>
+    public Func<IReadOnlyList<string>> OwnAddresses { get; set; } = () => Array.Empty<string>();
 
     /// <summary>The guests in the game: each one's player id, by its peer.</summary>
     public Dictionary<long, string> Players { get; } = new();
@@ -234,6 +246,17 @@ public sealed class HostConnections
         string mismatch = Protocol.VersionMismatch(_hosted.Version, version);
         _log($"Peer {peer}: refused, protocol {version} ({mismatch})");
         return new Protocol.Welcome(World.JoinResult.Full, "", inputDelayFrames, mismatch, game);
+    }
+
+    /// <summary>The refusal of a hello of a player who's banned, or whose address is (looked at if <paramref name="byAddress"/>), or null for one who isn't.</summary>
+    public Protocol.Welcome? RefuseBanned(long peer, string playerId, bool byAddress, int inputDelayFrames, int game)
+    {
+        if (Bans.Of(playerId, byAddress ? AddressOf(peer) : null) is not var (ban, there))
+            return null;
+        var until = there ? ban.AddressUntil : ban.Until;
+        _log($"{playerId}: refused, {(there ? $"their address banned with {ban.Id}" : "banned")}");
+        return new Protocol.Welcome(there ? World.JoinResult.AddressBanned : World.JoinResult.Banned, "", inputDelayFrames,
+            Bans.Refusal(there, until), game, Until: Bans.Sent(until));
     }
 
     /// <summary>The refusal of a hello whose id or name no player may have (neither echoed nor logged, audit finding F62), or null for one a player may.</summary>

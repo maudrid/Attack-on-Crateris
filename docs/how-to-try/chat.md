@@ -21,7 +21,29 @@ Use the Godot 4 .NET (mono) build, and give a testing host a `--save` file of it
 3. **Read back.** Press T again after the messages have gone: the last 10 are there while the line is open.
 4. **Anywhere.** Try T over the flight menu, on the star map, in orbit, on a planet, in a battle, in a talk (the messages are at the foot of the alien's picture there) and under the host's pause (P). While a name or the map's search is typed, T is a letter.
 5. **Limits.** A line takes 200 characters. Send more than five quickly: the sixth says to wait a second and keeps your text.
-6. **Alone.** As the host with no guest, T says there's no one to write to.
+6. **Alone.** As the host with no guest, T opens the line for the commands below; Enter on a message says there's no one to write to.
+
+## Commands: kick and ban
+
+A line that starts with `/` is a command, never a message (`docs/plans/online-lobby.md`, "Kick and ban"). In a story game:
+
+| Command | What it does |
+| --- | --- |
+| `/kick NAME` | Puts a player out. They may join again at once |
+| `/ban NAME`, `/ban NAME 2h` | Keeps a player out of every game you host, for good or for a time (`30m`, `2h`, `7d`) |
+| `/bans` | Lists who's banned |
+| `/unban NAME` | Lets them back in |
+| `/help`, `/help ban` | Lists the commands, or says how one is written. The only one guests have |
+
+With two guests in (`--name Bob --id guest-2` for the second):
+
+1. **Complete one.** In the host's window press T, then `/`: the commands show over the line. Type `b`, press Tab, a space: the players show. Tab puts one in, Tab again the next, Shift+Tab goes back; Up and Down move the light. What can't be right is red.
+2. **Kick** the first guest: they're back at the main menu, told so, and the other reads that they were removed. They can join again, their ship where it was.
+3. **Ban** one for `1m`: joining again is refused, saying until when; after a minute it isn't. One who has just left can be banned too.
+4. **By address.** From another network the player's internet address is kept out as well, for 7 days at most, so a new id alone doesn't get them in. An address on your own network never is.
+5. **As a guest**, `/kick` says only the host can.
+
+The bans are in `bans.json`, beside the settings (`--settings FILE`: in that file's folder), and hold in Super Melee too, which has no commands of its own yet.
 
 ## In Super Melee
 
@@ -43,4 +65,4 @@ godot --path game -- --join 127.0.0.1 --name Ann --id ann --settings /tmp/ann.js
 
 ## The tests
 
-`python3 tools/run_tests.py world drawing` has `ChatTests` and `ChatLayoutTests`; `MeleeGuestTests` (topic `melee`) has Super Melee's. `python3 tools/test_network.py --only chat,melee-chat` plays a host and two guests writing to each other in each, one through a connection that loses a fifth of its packets.
+`python3 tools/run_tests.py world drawing` has `ChatTests`, `CommandTests` and `ChatLayoutTests`; `MeleeGuestTests` (topic `melee`) has Super Melee's. `python3 tools/test_network.py --only chat,melee-chat` plays a host and two guests writing to each other in each, one through a connection that loses a fifth of its packets; `--only kick` has a host kick one guest and ban another.

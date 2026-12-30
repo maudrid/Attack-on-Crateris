@@ -336,8 +336,12 @@ public static class Protocol
     /// text alone), and what anyone wrote, to everyone in a story game (ShowChat: the
     /// writer's id and name, and the text), both reliable.
     /// 65: in Super Melee too, the same two messages.
+    /// 66: kick and ban (docs/plans/online-lobby.md): a guest put out is told
+    /// (PutOut: whether banned, and until when), a banned one's hello refused
+    /// with until when (<see cref="JoinResult.Banned"/>, <see cref="JoinResult.AddressBanned"/>,
+    /// <see cref="Welcome.Until"/>); a chat line with no writer is the game's own.
     /// </summary>
-    public const int Version = 65;
+    public const int Version = 66;
     public const int DefaultPort = 24642;
 
     /// <summary>
@@ -412,10 +416,11 @@ public static class Protocol
     /// input are then of: a client joining after a load (a new connection,
     /// a reconnect, one whose hello was on its way at the load) takes it up.
     /// <paramref name="Mode"/>: what's played there, which the client's
-    /// game is then too (stage 6d item 8).
+    /// game is then too (stage 6d item 8). <paramref name="Until"/>: when a
+    /// banned player's ban ends (Unix seconds; 0: not at all).
     /// </summary>
     public sealed record Welcome(JoinResult Result, string PlayerId, int InputDelayFrames, string Message, int Game = 0,
-        GameMode Mode = GameMode.Story);
+        GameMode Mode = GameMode.Story, long Until = 0);
 
     /// <summary>
     /// A client's hello: its stable player id, its name, and whether it plays
@@ -505,7 +510,9 @@ public static class Protocol
         // What the client acts on (audit finding F59): a known result, its id and message there, a delay not negative.
         if (!Enum.IsDefined(welcome.Result) || !Enum.IsDefined(welcome.Mode) || welcome.PlayerId is null || welcome.Message is null || welcome.InputDelayFrames < 0)
             throw new InvalidDataException("A bad welcome.");
-        return welcome;
+        // A ban's end in this computer's own time, not the host's.
+        return welcome.Result is JoinResult.Banned or JoinResult.AddressBanned
+            ? welcome with { Message = Session.Bans.Refusal(welcome.Result == JoinResult.AddressBanned, Session.Bans.Received(welcome.Until)) } : welcome;
     }
 
     public static byte[] Encode<T>(T message) => JsonSerializer.SerializeToUtf8Bytes(message, Options);
