@@ -37,14 +37,17 @@ public enum PackageState
 /// The first-run screen's files (docs/design.md, "First-run content
 /// download"): the content, which the game needs, and the optional add-ons
 /// the player ticks. "Use files I already have" gives a folder to look in:
-/// what's wanted and found there is copied, and Download gets the rest.
-/// Play waits for the content. The screen only draws this.
+/// what's found there is ticked, and Download is left with the rest. The
+/// ticks are only choices: what was found is copied as the player chooses
+/// Play, which waits for the content, and an add-on that's here but not
+/// ticked is kept and not used (<see cref="Use"/>). The screen only draws this.
 /// </summary>
 public sealed class FirstRunFiles
 {
     private readonly string _userFolder;
     private readonly string _destination;
     private readonly HashSet<OfficialPackage> _ticked = new();
+    private readonly HashSet<OfficialPackage> _tickedByFolder = new();   // of those, the ones the folder ticked, not the player
     private readonly HashSet<OfficialPackage> _downloaded = new();
     private readonly Dictionary<OfficialPackage, (PackageState State, string Why)> _trouble = new();   // why it couldn't be got
     private readonly Dictionary<OfficialPackage, string> _own = new();   // found in the player's folder
@@ -52,13 +55,19 @@ public sealed class FirstRunFiles
     private string _note = "";   // how the last run ended, if not as it should
     private DownloadStep? _now;
 
-    /// <summary>The files of a game whose user folder is <paramref name="userFolder"/>, its content kept at <paramref name="destination"/>.</summary>
-    public FirstRunFiles(string userFolder, string destination, OfficialPackage? content = null, IReadOnlyList<OfficialPackage>? addons = null)
+    /// <summary>
+    /// The files of a game whose user folder is <paramref name="userFolder"/>,
+    /// its content kept at <paramref name="destination"/>. The add-ons here
+    /// already are ticked, but those <paramref name="turnedOff"/> (in Setup).
+    /// </summary>
+    public FirstRunFiles(string userFolder, string destination, OfficialPackage? content = null, IReadOnlyList<OfficialPackage>? addons = null,
+        Func<OfficialPackage, bool>? turnedOff = null)
     {
         _userFolder = userFolder;
         _destination = destination;
         Content = content ?? OfficialPackages.Content;
         Addons = addons ?? OfficialPackages.Addons;
+        _ticked.UnionWith(Addons.Where(p => IsHere(p) && turnedOff?.Invoke(p) != true));
     }
 
     public OfficialPackage Content { get; }
@@ -82,17 +91,32 @@ public sealed class FirstRunFiles
     public bool IsHere(OfficialPackage package) =>
         package == Content ? _contentHere : _userFolder != "" && OfficialPackages.IsInstalled(_userFolder, package);
 
-    /// <summary>Whether the game will have a file: the content always, an add-on that's ticked or here.</summary>
-    public bool IsTicked(OfficialPackage package) => package == Content || _ticked.Contains(package) || IsHere(package);
+    /// <summary>Whether the game is to have a file: the content always, an add-on that's ticked.</summary>
+    public bool IsTicked(OfficialPackage package) => package == Content || _ticked.Contains(package);
 
-    /// <summary>Whether the player can tick or untick a file now: an add-on not here yet.</summary>
-    public bool CanTick(OfficialPackage package) => package != Content && !Busy && _userFolder != "" && !IsHere(package);
+    /// <summary>Whether the player can tick or untick a file now: an add-on, here or not.</summary>
+    public bool CanTick(OfficialPackage package) => package != Content && !Busy && _userFolder != "";
+
+    /// <summary>
+    /// Whether the game is to use an add-on that's here, as it's ticked or
+    /// not; null for one that isn't here, on which the ticks say nothing (it
+    /// may be got later, from the about screen).
+    /// </summary>
+    public bool? Use(OfficialPackage addon) => IsHere(addon) ? IsTicked(addon) : null;
+
+    /// <summary>The about screen has got an add-on, for the player to have: ticked, a run under way or not.</summary>
+    public void GotElsewhere(OfficialPackage addon)
+    {
+        _ticked.Add(addon);
+        _tickedByFolder.Remove(addon);
+    }
 
     public void Tick(OfficialPackage package, bool ticked)
     {
         if (!CanTick(package))
             return;
         _note = "";
+        _tickedByFolder.Remove(package);
         if (ticked)
             _ticked.Add(package);
         else
@@ -114,8 +138,12 @@ public sealed class FirstRunFiles
     /// <summary>Whether any file that's wanted was found in the player's folder and isn't copied yet.</summary>
     public bool HasCopies => Wanted.Any(_own.ContainsKey);
 
-    /// <summary>The content is here and nothing is under way: the game can start, with the add-ons or without.</summary>
-    public bool CanPlay => _contentHere && !Busy;
+    /// <summary>
+    /// The content is here, or found and to be copied first
+    /// (<see cref="HasCopies"/>), and nothing is under way: the game can
+    /// start, with the add-ons or without.
+    /// </summary>
+    public bool CanPlay => (_contentHere || _own.ContainsKey(Content)) && !Busy;
 
     /// <summary>
     /// What the player should know: how the last run ended if it was cut
@@ -126,12 +154,10 @@ public sealed class FirstRunFiles
     public string Message => string.Join("\n",
         Wanted.Where(_trouble.ContainsKey).Select(p => _trouble[p].Why).Prepend(_note).Where(m => m != ""));
 
-    /// <summary>Whether a file is in the player's folder, wanted, and not copied yet.</summary>
-    public bool HasCopyOf(OfficialPackage package) => Wanted.Contains(package) && _own.ContainsKey(package);
-
     /// <summary>
-    /// Looks for every file in a folder of the player's; whether the content
-    /// is there, or here already. Not while a run is under way.
+    /// Looks for every file in a folder of the player's and ticks what's
+    /// there (what only the folder before had is unticked again); whether the
+    /// content is there, or here already. Not while a run is under way.
     /// </summary>
     public bool LookIn(string folder)
     {
@@ -144,6 +170,13 @@ public sealed class FirstRunFiles
         {
             if (OfficialPackages.FindIn(folder, package) is { } file)
                 _own[package] = file;
+        }
+        _ticked.ExceptWith(_tickedByFolder.Where(p => !IsHere(p)));
+        _tickedByFolder.Clear();
+        foreach (var addon in Addons.Where(_own.ContainsKey))
+        {
+            if (_ticked.Add(addon))
+                _tickedByFolder.Add(addon);
         }
         if (_contentHere || _own.ContainsKey(Content))
             return true;
@@ -162,8 +195,8 @@ public sealed class FirstRunFiles
     }
 
     /// <summary>
-    /// Gets the files wanted: copies those found in the player's folder, and
-    /// with <paramref name="download"/> downloads the others.
+    /// Gets the files wanted: with <paramref name="download"/> downloads those
+    /// not found, without it copies those found in the player's folder.
     /// <paramref name="changed"/> is told of each step and its progress, on
     /// the caller's synchronization context. Whether everything went well;
     /// if not, <see cref="Message"/> says what didn't. One run at a time.
@@ -173,7 +206,7 @@ public sealed class FirstRunFiles
         if (Busy)
             throw new InvalidOperationException("a run is under way");
         // Nothing is downloaded once the content's download has failed; what's in the player's folder is copied anyway.
-        var steps = Wanted.Where(p => download || _own.ContainsKey(p))
+        var steps = Wanted.Where(p => download != _own.ContainsKey(p))
             .Select(p => new DownloadStep(p, p == Content ? _destination : OfficialPackages.StoredPath(_userFolder, p),
                 Required: p == Content && download, CopyFrom: _own.GetValueOrDefault(p))).ToList();
         var failed = new List<OfficialPackage>();   // in this run: a reason from before stays till its file comes, or fails anew
@@ -207,15 +240,18 @@ public sealed class FirstRunFiles
         catch (Exception e)
         {
             // Run reports what it expects; anything else is unexpected, but still told.
-            _note = e.Message;
+            if (_now is { } step)
+            {
+                Ended(step, e.Message);
+                failed.Add(step.Package);
+            }
+            else
+                _note = e.Message;
         }
         finally
         {
             Busy = false;
             _now = null;
-            // What was to be copied and wasn't is to be chosen again, or downloaded.
-            foreach (var step in steps.Where(s => s.CopyFrom is not null && !IsHere(s.Package)))
-                _own.Remove(step.Package);
         }
         return _note == "" && failed.All(IsHere);
     }
@@ -233,6 +269,7 @@ public sealed class FirstRunFiles
         }
         _trouble[step.Package] = step.CopyFrom is not { } own ? (PackageState.DownloadFailed, why)
             : (File.Exists(own) ? PackageState.Unusable : PackageState.NotFound,
-                why.Replace(own, Path.GetFileName(own)));   // the player has just chosen its folder
+                why.Replace(own, Path.GetFileName(own)));   // the player chose its folder
+        _own.Remove(step.Package);   // so it's to be downloaded, or another folder chosen
     }
 }

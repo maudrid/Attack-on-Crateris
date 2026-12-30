@@ -39,7 +39,8 @@ public sealed class FirstRunFilesTests : IDisposable
         _http = new HttpClient(new Network(this));
     }
 
-    private FirstRunFiles New() => new(User, OfficialPackages.StoredPath(User, _content), _content, new[] { _voice, _music });
+    private FirstRunFiles New(params OfficialPackage[] off) =>
+        new(User, OfficialPackages.StoredPath(User, _content), _content, new[] { _voice, _music }, off.Contains);
 
     private string User => Path.Combine(_dir, "user");
 
@@ -106,23 +107,24 @@ public sealed class FirstRunFilesTests : IDisposable
         Assert.Equal((PackageState.Downloaded, PackageState.NotFound, PackageState.Downloaded), States);
         Assert.True(_files.CanPlay);
         Assert.Equal(0, _files.DownloadSize);
-        Assert.False(_files.CanTick(_music));   // it's here
+        Assert.True(_files.CanTick(_music));    // here, and still the player's to choose
         _files.Tick(_voice, true);              // one more, after
         Assert.Equal(5000, _files.DownloadSize);
         Assert.True(_files.CanPlay);
     }
 
     [Fact]
-    public async Task AFoldersFilesAreFoundAndCopiedAndTheDownloadIsTheRest()
+    public async Task AFoldersFilesAreTickedAndCopiedByPlayAndTheDownloadIsTheRest()
     {
         _files.Tick(_voice, true);
-        _files.Tick(_music, true);
         Assert.True(_files.LookIn(Folder("content", "music")));
         Assert.Equal((PackageState.Found, PackageState.NotFound, PackageState.Found), States);
         Assert.Equal(5000, _files.DownloadSize);   // the voice alone
-        Assert.True(_files.HasCopies);
+        Assert.True(_files.IsTicked(_music) && _files.CanTick(_music));   // ticked as it was found
+        Assert.True(_files.HasCopies && _files.CanPlay);
+        Assert.False(_files.IsHere(_content) || _files.IsHere(_music));   // nothing copied yet
 
-        Assert.True(await Get(download: false));
+        Assert.True(await Get(download: false));   // Play
         Assert.Empty(_asked);   // nothing from the network
         Assert.Equal((PackageState.Found, PackageState.NotFound, PackageState.Found), States);
         Assert.True(_files.CanPlay);
@@ -137,25 +139,28 @@ public sealed class FirstRunFilesTests : IDisposable
     [Fact]
     public async Task AFolderWithoutTheContentGivesWhatItHas()
     {
-        _files.Tick(_music, true);
         Assert.False(_files.LookIn(Folder("music")));
+        Assert.False(_files.CanPlay);
         Assert.Equal((PackageState.NotFound, PackageState.NotFound, PackageState.Found), States);
         Assert.Equal(1000, _files.DownloadSize);
-        Assert.True(await Get(download: false));
-        Assert.False(_files.CanPlay);
         Assert.True(await Get(download: true));
         Assert.Equal(new[] { "content.uqm" }, _asked);
-        Assert.True(_files.CanPlay);
+        Assert.False(_files.IsHere(_music));   // Download only downloads: Play copies
+        Assert.True(_files.CanPlay && _files.HasCopies);
+        Assert.True(await Get(download: false));
+        Assert.True(_files.IsHere(_music));
         Assert.True(_files.LookIn(Folder()));   // the content is here already: none is missed
     }
 
     [Fact]
-    public async Task OneTickedAfterTheFolderIsCopiedNotDownloaded()
+    public async Task OneFoundCanBeUntickedAndTickedAgain()
     {
         _files.LookIn(Folder("content", "voice"));
-        Assert.Equal(PackageState.Found, _files.StateOf(_voice));   // found, if not wanted yet
-        await Get(download: false);
-        Assert.False(_files.IsHere(_voice));   // one not ticked is left where it is
+        _files.Tick(_voice, false);
+        Assert.Equal((PackageState.Found, 0L), (_files.StateOf(_voice), _files.DownloadSize));   // found, if not wanted
+        Assert.True(await Get(download: false));
+        Assert.False(_files.IsHere(_voice));   // left where it is
+        Assert.Null(_files.Use(_voice));       // and its setting as it is
         Assert.False(_files.HasCopies);
         _files.Tick(_voice, true);
         Assert.Equal(0, _files.DownloadSize);
@@ -166,12 +171,46 @@ public sealed class FirstRunFilesTests : IDisposable
     }
 
     [Fact]
+    public async Task OneHereAndUntickedIsKeptAndNotUsed()
+    {
+        _files.Tick(_music, true);
+        Assert.True(await Get(download: true));
+        Assert.True(_files.Use(_music));
+        _files.Tick(_music, false);
+        Assert.False(_files.IsTicked(_music));
+        Assert.False(_files.Use(_music));
+        Assert.Equal((PackageState.Downloaded, 0L), (_files.StateOf(_music), _files.DownloadSize));
+        Assert.True(_files.IsHere(_music));
+        _files.Tick(_music, true);
+        Assert.Equal(0, _files.DownloadSize);   // nothing to get again
+        Assert.True(_files.Use(_music));
+    }
+
+    [Fact]
+    public void OnesHereAlreadyAreTickedUnlessTurnedOffInSetup()
+    {
+        PutInPlace(_voice);
+        PutInPlace(_music);
+        var files = New(off: _music);
+        Assert.True(files.IsTicked(_voice) && files.CanTick(_voice));
+        Assert.True(files.CanTick(_music));
+        Assert.False(files.IsTicked(_music));
+        Assert.Equal((PackageState.Found, 1000L), (files.StateOf(_music), files.DownloadSize));
+        Assert.Equal((true, false), (files.Use(_voice), files.Use(_music)));
+    }
+
+    [Fact]
     public async Task AnotherFolderIsLookedInAfresh()
     {
-        _files.LookIn(Folder("voice"));
+        _files.LookIn(Folder("voice", "music"));
         Assert.Equal(PackageState.Found, _files.StateOf(_voice));
+        _files.Tick(_music, false);
+        _files.Tick(_music, true);   // the player's own tick now
         _files.LookIn(Folder("content"));
         Assert.Equal((PackageState.Found, PackageState.NotFound, PackageState.NotFound), States);
+        Assert.False(_files.IsTicked(_voice));   // only the folder had ticked it: not to be downloaded unasked
+        Assert.True(_files.IsTicked(_music));
+        Assert.Equal(300, _files.DownloadSize);
         await Get(download: false);
         Assert.True(_files.CanPlay);
     }
@@ -246,7 +285,7 @@ public sealed class FirstRunFilesTests : IDisposable
     }
 
     [Fact]
-    public async Task ACancelledCopyIsLeftToBeDownloadedOrChosenAgain()
+    public async Task ACancelledCopyCanBePlayedAgain()
     {
         using var cancel = new CancellationTokenSource();
         cancel.Cancel();
@@ -255,11 +294,10 @@ public sealed class FirstRunFilesTests : IDisposable
         Assert.Equal(0, _files.DownloadSize);
         Assert.False(await Get(download: false, cancel.Token));
         Assert.Equal("Cancelled.", _files.Message);
-        Assert.Equal(PackageState.NotFound, _files.StateOf(_content));
-        Assert.Equal(1000, _files.DownloadSize);   // a way on: Download, or the folder again
-        _files.LookIn(folder);
+        Assert.Equal((PackageState.Found, 0L), (_files.StateOf(_content), _files.DownloadSize));
+        Assert.True(_files.CanPlay && _files.HasCopies);
         Assert.True(await Get(download: false));
-        Assert.True(_files.CanPlay);
+        Assert.True(_files.IsHere(_content));
     }
 
     [Fact]
@@ -268,8 +306,9 @@ public sealed class FirstRunFilesTests : IDisposable
         _files.Tick(_music, true);
         PutInPlace(_music);
         Assert.Equal((PackageState.Found, 1000L), (_files.StateOf(_music), _files.DownloadSize));
-        PutInPlace(_voice);   // one not ticked: it'll be used all the same, so it shows ticked
-        Assert.True(_files.IsTicked(_voice) && !_files.CanTick(_voice));
+        PutInPlace(_voice);
+        _files.GotElsewhere(_voice);   // got to be used
+        Assert.True(_files.IsTicked(_voice) && _files.Use(_voice) == true);
 
         // Both screens fetching one at once: refused here, there meanwhile: not a problem.
         File.Delete(OfficialPackages.StoredPath(User, _music));
@@ -312,6 +351,7 @@ public sealed class FirstRunFilesTests : IDisposable
     {
         using var cancel = new CancellationTokenSource();
         _files.LookIn(Folder("content", "voice"));
+        _files.Tick(_voice, false);
         await Get(download: false);
         _files.Tick(_music, true);
         _downloading = _ => cancel.Cancel();
@@ -319,8 +359,7 @@ public sealed class FirstRunFilesTests : IDisposable
         Assert.Equal(PackageState.Found, _files.StateOf(_voice));
         _files.Tick(_voice, true);
         Assert.Equal("", _files.Message);   // "Cancelled." till the next choice
-        Assert.True(_files.HasCopyOf(_voice));
-        Assert.False(_files.HasCopyOf(_music));
+        Assert.True(_files.HasCopies);
         Assert.Equal(300, _files.DownloadSize);
     }
 
@@ -332,8 +371,7 @@ public sealed class FirstRunFilesTests : IDisposable
         string folder = Folder("music");
         _files.LookIn(folder);
         Assert.Equal($"content.uqm isn't in {folder}.", _files.Message);
-        _files.Tick(_music, true);   // another tick doesn't take it away, nor does copying what is there
-        Assert.True(await Get(download: false));
+        _files.Tick(_music, false);   // another tick doesn't take it away
         Assert.Equal($"content.uqm isn't in {folder}.", _files.Message);
         _files.Tick(_voice, true);
         _broken.Add("voice.uqm");
@@ -379,12 +417,11 @@ public sealed class FirstRunFilesTests : IDisposable
     {
         string folder = Folder("content", "voice");
         _files.LookIn(folder);
-        await Get(download: false);
         Directory.Delete(folder, true);
-        _files.Tick(_voice, true);
         Assert.False(await Get(download: false));
-        Assert.Equal("voice.uqm doesn't exist", _files.Message);
-        Assert.Equal((PackageState.NotFound, 5000L), (_files.StateOf(_voice), _files.DownloadSize));
+        Assert.Contains("voice.uqm doesn't exist", _files.Message);
+        Assert.False(_files.CanPlay || _files.HasCopies);   // the content gone with it
+        Assert.Equal((PackageState.NotFound, 6000L), (_files.StateOf(_voice), _files.DownloadSize));
     }
 
     [Fact]

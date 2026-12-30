@@ -134,7 +134,8 @@ public abstract partial class NoticeScreen : PanelContainer
 /// The first-run screen: what the game needs, its files (a row each: ticked
 /// or not, needed or optional, its size, and whether it's found), Download
 /// (no "I agree": the license needs no acceptance) and "Use files I already
-/// have" (a folder of the player's own), then Play once the content is here,
+/// have" (a folder of the player's own), then Play once the content is here
+/// or found (what was found is copied then, and the game starts),
 /// and the copyright notice. <see cref="FirstRunFiles"/> has the rules;
 /// Play gives the content's path to <see cref="Installed"/>.
 /// </summary>
@@ -167,11 +168,11 @@ public partial class FirstRunScreen : NoticeScreen
     /// <summary>The player chose Play, the package in place and checked; its path.</summary>
     public event Action<string>? Installed;
 
-    public FirstRunScreen(string destination, string? problem, string userFolder = "")
+    public FirstRunScreen(string destination, string? problem, string userFolder = "", Func<OfficialPackage, bool>? turnedOff = null)
     {
         NoticeLabels.Opaque(this);
         _destination = destination;
-        _files = new FirstRunFiles(userFolder, destination);
+        _files = new FirstRunFiles(userFolder, destination, turnedOff: turnedOff);
         if (problem != null)
             _files.ContentRefused(problem);
         SetAnchorsPreset(LayoutPreset.FullRect);
@@ -215,7 +216,7 @@ public partial class FirstRunScreen : NoticeScreen
         _useFiles.Pressed += () => _picker.PopupCentered(new Vector2I(800, 500));
         _picker.DirSelected += UseFolder;
         _cancelButton.Pressed += () => _cancel?.Cancel();
-        _play.Pressed += () => Installed?.Invoke(_destination);
+        _play.Pressed += Play;
         _quit.Pressed += () =>
         {
             _cancel?.Cancel();
@@ -225,6 +226,12 @@ public partial class FirstRunScreen : NoticeScreen
 
     public FirstRunScreen() : this("", null)
     {
+    }
+
+    public override void _Ready()
+    {
+        base._Ready();
+        ShowFiles();   // the way Down needs the buttons' places in the tree
     }
 
     private static readonly Color Dim = new(0.68f, 0.68f, 0.72f);
@@ -260,7 +267,7 @@ public partial class FirstRunScreen : NoticeScreen
         bool needed = package == _files.Content;
         var tick = new CheckBox { Text = needed ? "Game content" : package.Title, SizeFlagsHorizontal = SizeFlags.ExpandFill };
         NoticeLabels.LightBoxes(tick);
-        // One that can't be changed (the content's, one that's here) still reads as the others do.
+        // One that can't be changed (the content's, all while busy) still reads as the others do.
         tick.AddThemeColorOverride("font_disabled_color", new Color(0.88f, 0.88f, 0.88f));
         tick.Toggled += on => Ticked(package, on);
         var state = Column("", 180);
@@ -326,6 +333,11 @@ public partial class FirstRunScreen : NoticeScreen
             KeepInRow(new[] { tick });
         KeepInRow(new[] { _download, _useFiles, _cancelButton });
         KeepInRow(new[] { _play, _quit });
+        if (!IsInsideTree())
+            return;
+        // Down from the files' buttons is to Play, not to the nearest below, which may be Quit.
+        foreach (var button in new[] { _download, _useFiles, _cancelButton })
+            button.FocusNeighborBottom = (_play.Disabled ? _quit : _play).GetPath();
     }
 
     private void ShowRows()
@@ -341,28 +353,38 @@ public partial class FirstRunScreen : NoticeScreen
     private void Ticked(OfficialPackage package, bool on)
     {
         _files.Tick(package, on);
-        if (_files.HasCopyOf(package))
-            Get(download: false);   // it was in the folder chosen before
+        ShowFiles();
+    }
+
+    /// <summary>Whether the game is to use an add-on that's here (<see cref="FirstRunFiles.Use"/>).</summary>
+    public bool? Use(OfficialPackage addon) => _files.Use(addon);
+
+    // What was found is copied first; after a problem with that the player sees it, and chooses again.
+    private void Play()
+    {
+        if (_files.HasCopies)
+            Get(download: false);
         else
-            ShowFiles();
+            Installed?.Invoke(_destination);
     }
 
     // What to do next: get the rest, or play.
     private Button Next => !_download.Disabled ? _download : !_play.Disabled ? _play : _quit;
 
-    /// <summary>The about screen has got an add-on: it's here now.</summary>
-    public void AddonFetched()
+    /// <summary>The about screen has got an add-on: it's here now, and ticked.</summary>
+    public void AddonFetched(OfficialPackage addon)
     {
+        _files.GotElsewhere(addon);
         if (_files.Busy)
             return;   // looked at as that ends
-        var focused = Focused;   // before its box can't be chosen any more, which drops the focus
+        var focused = Focused;   // before a button can't be chosen any more (Download), which drops the focus
         ShowFiles();
         if (focused?.FocusMode == FocusModeEnum.None)
             Focus(Next);
     }
 
-    // next: what has the focus after, if not what comes next.
-    private async void Get(bool download, Button? next = null)
+    // Downloads what wasn't found, or copies what was, for Play: then the game starts, if all went well.
+    private async void Get(bool download)
     {
         _cancel?.Dispose();
         _cancel = new CancellationTokenSource();
@@ -379,7 +401,9 @@ public partial class FirstRunScreen : NoticeScreen
             GD.PrintErr(_files.Message);
         ShowFiles();
         // After a problem the game can still start without what failed, if the content is here.
-        Focus(next ?? (!well && !_play.Disabled ? _play : Next));
+        Focus(!well && !_play.Disabled ? _play : Next);
+        if (well && !download)
+            Installed?.Invoke(_destination);
     }
 
     /// <summary>Ticks an add-on, by its file name (testing).</summary>
@@ -396,7 +420,7 @@ public partial class FirstRunScreen : NoticeScreen
     public void Choose(string folder) => UseFolder(folder);
 
     // The player's own files, from the folder they're in (the owner, 2026-12-30): each row says whether it's found,
-    // those wanted are copied, and Download is left with the rest.
+    // those found are ticked, and Download is left with the rest. Play copies them.
     private void UseFolder(string folder)
     {
         if (_files.Busy)
@@ -405,14 +429,9 @@ public partial class FirstRunScreen : NoticeScreen
             _status.Text = "Choose the folder again once this has finished, or cancel it first.";
             return;
         }
-        var next = _files.LookIn(folder) ? null : _useFiles;   // without the content: another folder?
-        if (_files.HasCopies)
-        {
-            Get(download: false, next);
-            return;
-        }
+        bool content = _files.LookIn(folder);
         ShowFiles();
-        Focus(next ?? Next);
+        Focus(content ? Next : _useFiles);   // without the content: another folder?
     }
 
     /// <summary>The package put in place couldn't be opened after all: it's to be got again.</summary>
@@ -585,6 +604,8 @@ public partial class AddonRow : VBoxContainer
     {
     }
 
+    public OfficialPackage Package => _package;
+
     /// <summary>The add-on was put in place.</summary>
     public event Action? Fetched;
 
@@ -682,7 +703,7 @@ public partial class AboutScreen : PanelContainer
         "F1: this screen. F3: debug text. F10: quit. F11: fullscreen.";
 
     /// <summary>An add-on was put in place from here, perhaps after the screen was closed.</summary>
-    public event Action? AddonFetched;
+    public event Action<OfficialPackage>? AddonFetched;
 
     public AboutScreen() : this("")
     {
@@ -729,7 +750,7 @@ public partial class AboutScreen : PanelContainer
             foreach (var row in rows)
             {
                 row.MouseOnly();
-                row.Fetched += () => AddonFetched?.Invoke();
+                row.Fetched += () => AddonFetched?.Invoke(row.Package);
                 box.AddChild(row);
             }
             // The first-run screen may have fetched one since this screen was made.
