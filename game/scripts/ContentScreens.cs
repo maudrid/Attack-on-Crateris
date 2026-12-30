@@ -98,21 +98,13 @@ public abstract partial class NoticeScreen : PanelContainer
             if (value && GetViewport().GuiGetFocusOwner() is { } owner && IsAncestorOf(owner))
                 _focus = owner;
             FocusBehaviorRecursive = value ? FocusBehaviorRecursiveEnum.Disabled : FocusBehaviorRecursiveEnum.Inherited;
-            if (value)
-                return;
-            Uncovered();
-            if (_focus is not null)
+            if (!value && _focus is not null)
                 Focus(_focus);
         }
     }
 
     /// <summary>What has the keyboard's focus, or gets it back once the screen is uncovered.</summary>
     protected Control? Focused => _focus;
-
-    /// <summary>The screen over this one is gone, before the focus comes back: what it changed is shown here.</summary>
-    protected virtual void Uncovered()
-    {
-    }
 
     /// <summary>Gives a button the keyboard's focus; before the screen is up, or covered, it's kept for later.</summary>
     protected void Focus(Control button)
@@ -151,6 +143,7 @@ public partial class FirstRunScreen : NoticeScreen
     private readonly List<(OfficialPackage Package, CheckBox Box)> _addons = new();
     private readonly Button _continue = new() { Text = "Continue", Visible = false };
     private bool _contentDone;   // the content is in place: a try again fetches only the add-ons
+    private (List<OfficialPackage> Missing, string Folder)? _asked;   // what the status asks to download (AskFor)
     private readonly Label _status = new() { AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(640, 0) };
     private readonly ProgressBar _bar = new() { CustomMinimumSize = new Vector2(640, 20), Visible = false };
     private readonly Button _download = new();   // its size: what it would fetch (Offer)
@@ -265,12 +258,19 @@ public partial class FirstRunScreen : NoticeScreen
         KeepInRows();
     }
 
-    // The about screen may have fetched an add-on.
-    protected override void Uncovered()
+    /// <summary>The about screen has got an add-on: it's here now, and nothing asks for it any more.</summary>
+    public void AddonFetched()
     {
         if (_cancelButton.Visible)
             return;   // a download or copy is under way: what's here is looked at as it ends
+        if (_asked is var (missing, folder))
+        {
+            AskFor(missing, folder);
+            return;
+        }
         Offer(true);
+        if (_download.Disabled)
+            _status.Text = "";   // it said what went wrong with one that's here now
         if (Focused?.FocusMode == FocusModeEnum.None)
             Focus(_continue.Visible ? _continue : _download.Disabled ? _quit : _download);
     }
@@ -313,13 +313,11 @@ public partial class FirstRunScreen : NoticeScreen
         }
         if (result.Installed.Contains(OfficialPackages.Content))
             _contentDone = true;
+        missing = StillMissing(missing ?? Array.Empty<OfficialPackage>());
         switch (result.Outcome)
         {
-            case DownloadOutcome.Done when missing is { Count: > 0 }:
-                Ask(NotThere(missing, folder) + " Download to get what's missing, or Continue without.");
-                OfferContinue(true);
-                if (!_download.Disabled)   // else the about screen has fetched them meanwhile
-                    Focus(_download);   // they were asked for
+            case DownloadOutcome.Done when missing.Count > 0:
+                AskFor(missing, folder);
                 break;
             case DownloadOutcome.Done:
                 Done();
@@ -333,11 +331,26 @@ public partial class FirstRunScreen : NoticeScreen
                 break;
             case DownloadOutcome.OptionalFailed:
                 // The game can start; the add-ons can be fetched again here or later from the about screen.
-                ShowFailure(string.Join(" ", result.Problems) + (missing is { Count: > 0 } ? " " + NotThere(missing, folder) : "")
+                ShowFailure(string.Join(" ", result.Problems) + (missing.Count > 0 ? " " + NotThere(missing, folder) : "")
                     + " The game doesn't need them: Continue to play, or Download to try again.");
                 OfferContinue(true);
                 break;
         }
+    }
+
+    // Those the about screen hasn't got meanwhile.
+    private List<OfficialPackage> StillMissing(IReadOnlyList<OfficialPackage> packages) =>
+        packages.Where(p => !OfficialPackages.IsInstalled(_userFolder, p)).ToList();
+
+    // The content is in place, and ticked add-ons weren't in the player's folder: download them, or go on without?
+    private void AskFor(IReadOnlyList<OfficialPackage> packages, string folder)
+    {
+        var missing = StillMissing(packages);
+        Ask(missing.Count > 0 ? NotThere(missing, folder) + " Download to get what's missing, or Continue without." : "");
+        OfferContinue(true);
+        if (missing.Count > 0)
+            Focus(_download);   // they were asked for
+        _asked = (missing, folder);
     }
 
     // "The 3DO voiceovers and the 3DO music aren't in FOLDER."
@@ -399,6 +412,7 @@ public partial class FirstRunScreen : NoticeScreen
     {
         _cancel?.Dispose();
         _cancel = new CancellationTokenSource();
+        _asked = null;
         Allow(_download, false);
         Allow(_useFiles, false);
         _continue.Visible = false;
@@ -612,6 +626,9 @@ public partial class AddonRow : VBoxContainer
     {
     }
 
+    /// <summary>The add-on was put in place.</summary>
+    public event Action? Fetched;
+
     /// <summary>Shows whether the add-on is here now (the first-run screen may have fetched it since).</summary>
     public void Refresh()
     {
@@ -684,6 +701,8 @@ public partial class AddonRow : VBoxContainer
         if (problem != null)
             GD.PrintErr(problem);
         Refresh();
+        if (problem == null)
+            Fetched?.Invoke();
     }
 }
 
@@ -702,6 +721,9 @@ public partial class AboutScreen : PanelContainer
         "Talks: up and down choose a reply, Enter says it, left and right page back and on, Esc skips the lines, then shows the summary.\n" +
         "T: write to the other players. G: give another player something. P or Pause: pause the game (the host).\n" +
         "F1: this screen. F3: debug text. F10: quit. F11: fullscreen.";
+
+    /// <summary>An add-on was put in place from here, perhaps after the screen was closed.</summary>
+    public event Action? AddonFetched;
 
     public AboutScreen() : this("")
     {
@@ -748,6 +770,7 @@ public partial class AboutScreen : PanelContainer
             foreach (var row in rows)
             {
                 row.MouseOnly();
+                row.Fetched += () => AddonFetched?.Invoke();
                 box.AddChild(row);
             }
             // The first-run screen may have fetched one since this screen was made.

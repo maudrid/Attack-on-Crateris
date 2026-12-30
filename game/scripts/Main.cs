@@ -369,6 +369,7 @@ public partial class Main : Node2D
         AddChild(_screens);
         _about = new AboutScreen(ProjectSettings.GlobalizePath("user://")) { Visible = _options.ShowAbout };
         _screens.AddChild(_about);
+        _about.AddonFetched += () => _firstRun?.AddonFetched();
 
         // The client's settings (stage 6a item 7): the window, the keys, the name, id, port and UPnP, the command line's
         // --name, --id, --port and --no-upnp holding over them for the run.
