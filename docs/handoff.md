@@ -2,7 +2,7 @@
 
 Where the work stands, so the next session (on any computer) can pick it up. Keep it current: see the rule in `CLAUDE.md`. This is not a history; the plans' Progress sections and git hold that.
 
-**Last updated:** 2026-12-29. Stage 6 is finished. The owner plays the game; what they report is fixed as it comes. Last: a host that froze in their first game with two copies (2026-12-24: a music or speech stream freed while Godot's audio thread still mixed it; `AudioBackend.Generator` keeps them now), the autosaves shown at the top of the Load screen's list (`differences.md` row 102), and a menu where a wreck lies on something else, the starbase above all (row 144); before them, their second notes from playing beside UQM (the window filled, the standing system menu, "Entering planetary orbit", the mouse's message, a new game's Sound and Music on: `differences.md`'s change log, 2026-12-24). One question waits on the owner (*Decisions waiting on the owner*).
+**Last updated:** 2026-12-30. Stage 6 is finished. The owner plays the game; what they report is fixed as it comes. Last: a host that froze in their first game with two copies (2026-12-24: a music or speech stream freed while Godot's audio thread still mixed it; `AudioBackend.Generator` keeps them now), the autosaves shown at the top of the Load screen's list (`differences.md` row 102), and a menu where a wreck lies on something else, the starbase above all (row 144); before them, their second notes from playing beside UQM (the window filled, the standing system menu, "Entering planetary orbit", the mouse's message, a new game's Sound and Music on: `differences.md`'s change log, 2026-12-24). One question waits on the owner (*Decisions waiting on the owner*).
 
 ## Where things are
 
@@ -45,6 +45,8 @@ Smaller items left for later stages are notes under the items that own them in t
 - **No ranks.** Guests as "Commander" was considered and dropped: UQM's lines and voices say "Captain".
 
 ## Next step
+
+**Making it easy to start (the owner, 2026-12-30):** four steps were proposed; the owner said yes to the first, the build script and the data path fix, which is built. The others wait for a yes: (2) GitHub Actions making both zips on a version tag and attaching them to a release (`design.md` wants the UQM community talked to and a lawyer asked before going public), (3) the README for players first (download, play, play with friends), (4) building from source without sudo, and on Windows. The Windows build has run only under Wine, without a window: it wants a try on a Windows computer.
 
 **Next:** the owner is playing the game and reporting what's wrong; fix what they report. The full review of conversation playback they asked for on 2026-12-23 is done, in two audits (the order of talks against UQM; text, voice, mouth and music, measured on recorded sound), and its faults fixed (`differences.md`'s history of that day), and so are the three changes the owner said yes to after it (the text as the voice says it, Left and Right a page back and on, the date's box off the status text). After that, what the plans leave is the visual-fidelity pass (no plan yet, not to be started unasked).
 
@@ -89,4 +91,5 @@ Smaller items left for later stages are notes under the items that own them in t
   - build: `dotnet build game/Crateris.Game.csproj`
   - data checks: `UQM_SC2=$(realpath ../uqm-0.8.0/sc2) python3 tools/extract/test_data.py`
   - the documents' pictures: `python3 tools/screenshots.py` (all retaken on 2026-12-29; two minutes with `--jobs 8`; `docs/screenshots/README.md`). Retake them when the game's look changes.
+  - the builds players download: `python3 tools/build_release.py --wine` (`docs/how-to-try/builds.md`; `--get-templates` once on a new computer, 1.2 GB; about a minute)
   - network: `python3 tools/test_network.py` (about a minute and a half, its scenarios side by side; `--list` names them, `--only NAME[,NAME]` runs some alone, `--jobs N` sets how many Godot processes run at once)

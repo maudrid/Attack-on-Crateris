@@ -1,0 +1,37 @@
+
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Godot exports the game through this solution, which it wants here under the assembly's name (tools/build_release.py).
+# Everything else uses Crateris.sln, a folder up.
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Crateris.Game", "Crateris.Game.csproj", "{EA5E6CCC-FE02-5933-BE87-A897E8E107B4}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Crateris.Core", "..\src\Crateris.Core\Crateris.Core.csproj", "{A4CCD354-6763-583A-964A-F40BB88C3D19}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Crateris.Presentation", "..\src\Crateris.Presentation\Crateris.Presentation.csproj", "{2FC3BF79-5867-5C4C-A5F0-F63DD7694831}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		ExportDebug|Any CPU = ExportDebug|Any CPU
+		ExportRelease|Any CPU = ExportRelease|Any CPU
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{EA5E6CCC-FE02-5933-BE87-A897E8E107B4}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{EA5E6CCC-FE02-5933-BE87-A897E8E107B4}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{EA5E6CCC-FE02-5933-BE87-A897E8E107B4}.ExportDebug|Any CPU.ActiveCfg = ExportDebug|Any CPU
+		{EA5E6CCC-FE02-5933-BE87-A897E8E107B4}.ExportDebug|Any CPU.Build.0 = ExportDebug|Any CPU
+		{EA5E6CCC-FE02-5933-BE87-A897E8E107B4}.ExportRelease|Any CPU.ActiveCfg = ExportRelease|Any CPU
+		{EA5E6CCC-FE02-5933-BE87-A897E8E107B4}.ExportRelease|Any CPU.Build.0 = ExportRelease|Any CPU
+		{A4CCD354-6763-583A-964A-F40BB88C3D19}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{A4CCD354-6763-583A-964A-F40BB88C3D19}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{A4CCD354-6763-583A-964A-F40BB88C3D19}.ExportDebug|Any CPU.ActiveCfg = Debug|Any CPU
+		{A4CCD354-6763-583A-964A-F40BB88C3D19}.ExportDebug|Any CPU.Build.0 = Debug|Any CPU
+		{A4CCD354-6763-583A-964A-F40BB88C3D19}.ExportRelease|Any CPU.ActiveCfg = Release|Any CPU
+		{A4CCD354-6763-583A-964A-F40BB88C3D19}.ExportRelease|Any CPU.Build.0 = Release|Any CPU
+		{2FC3BF79-5867-5C4C-A5F0-F63DD7694831}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{2FC3BF79-5867-5C4C-A5F0-F63DD7694831}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{2FC3BF79-5867-5C4C-A5F0-F63DD7694831}.ExportDebug|Any CPU.ActiveCfg = Debug|Any CPU
+		{2FC3BF79-5867-5C4C-A5F0-F63DD7694831}.ExportDebug|Any CPU.Build.0 = Debug|Any CPU
+		{2FC3BF79-5867-5C4C-A5F0-F63DD7694831}.ExportRelease|Any CPU.ActiveCfg = Release|Any CPU
+		{2FC3BF79-5867-5C4C-A5F0-F63DD7694831}.ExportRelease|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+EndGlobal

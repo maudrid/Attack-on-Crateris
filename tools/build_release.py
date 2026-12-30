@@ -1,0 +1,405 @@
+#!/usr/bin/env python3
+# Attack on Crateris: make the builds players download.
+#
+# Copyright (C) 2026 Attack on Crateris contributors.
+#
+# This program is free software; you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation; either version 2 of the License, or
+# (at your option) any later version.
+"""Make the Linux and Windows builds, each a zip to unpack and play.
+
+    python3 tools/build_release.py                      both, into dist/
+    python3 tools/build_release.py --only windows       just that one
+    python3 tools/build_release.py --version 0.1        name it so (else the commit's short hash)
+    python3 tools/build_release.py --get-templates      first download Godot's export templates (1.2 GB, once)
+    python3 tools/build_release.py --get-templates TPZ  or take them from a file you have
+    python3 tools/build_release.py --wine               also start the Windows build, under Wine
+
+Runs on Linux and makes both. It needs the .NET 8 SDK, the Godot .NET build
+(GODOT names it; godot-mono if unset, else godot) and that version's .NET
+export templates, of which --get-templates installs the four files used. The
+first build downloads the .NET runtimes for both systems from NuGet.
+
+A zip holds one folder: the game, the .NET runtime, data/, a README.txt for
+players, COPYING and the licenses of Godot and .NET. It never holds UQM's
+content: the game downloads that itself on its first start.
+
+Each build is then unpacked into a scratch folder (inside the output one) and started there, without
+a window and with a scratch user folder, to see that it runs by itself
+(the Windows one only with --wine). With CRATERIS_CONTENT set (the UQM content
+package or its folder) it hosts a game for a moment; without, it can only be
+seen to find its own data and ask for the content.
+"""
+import argparse
+import hashlib
+import json
+import os
+import re
+import shutil
+import signal
+import socket
+import subprocess
+import sys
+import tempfile
+import urllib.request
+import zipfile
+from concurrent.futures import ThreadPoolExecutor
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+GAME = os.path.join(ROOT, "game")
+SOURCE = "https://github.com/maudrid/Sc2c"
+DOWNLOADS = "https://github.com/godotengine/godot-builds/releases/download"
+CONTENT = "uqm-0.8.0-content.uqm"
+NO_CONTENT = 3   # the game's exit code without the content package (docs/how-to-try/content-stage.md)
+
+# preset: its name in game/export_presets.cfg; runtime: .NET's name for the system; templates: those Godot asks for
+BUILDS = {
+    "linux": dict(preset="Linux", executable="Crateris.x86_64", runtime="linux-x64",
+                  templates=["linux_debug.x86_64", "linux_release.x86_64"]),
+    "windows": dict(preset="Windows", executable="Crateris.exe", runtime="win-x64",
+                    templates=["windows_debug_x86_64.exe", "windows_release_x86_64.exe"]),
+}
+
+README = """Attack on Crateris {version}
+
+A free engine for drop-in co-op play of The Ur-Quan Masters content, for up
+to 4 players. In development.
+
+Attack on Crateris is not The Ur-Quan Masters and is not made or endorsed by
+Toys for Bob, Paul Reiche III, Fred Ford or The Ur-Quan Masters project. It
+is compatible with The Ur-Quan Masters 0.8.0 content, which the game
+downloads separately on first run.
+
+START
+
+{start}
+
+The first time, click Download: the game fetches The Ur-Quan Masters'
+official content (11.5 MB) and keeps it. Keep everything in this folder
+together; the game needs the files beside it.
+
+PLAY WITH FRIENDS
+
+Everyone needs the same version of the game.
+
+One player hosts: New Game, then Host. The host screen shows the address and
+port to give the others. They choose New Game, then Join, and type them in.
+Over the internet the host's router must let UDP port {port} through. The
+game asks the router to (UPnP); if that fails, forward the port by hand.
+
+KEYS
+
+Arrows turn and thrust, Enter selects, Space fires, Shift is the special
+weapon, Esc opens the menu or goes back. F1 lists them all, F11 is
+fullscreen, F10 quits.
+
+LICENSE
+
+The game is free software under the GNU General Public License, version 2 or
+(at your option) any later version: see COPYING.txt. Its source code, for
+this very build:
+{source}
+It is built with Godot and .NET, whose licenses are in the licenses folder.
+The Ur-Quan Masters content is under CC BY-NC-SA 2.5 and isn't included.
+"""
+START = {
+    "linux": "Run {executable}: double-click it, or ./{executable} in a terminal.",
+    "windows": "Run {executable}. Unpack the zip first: the game doesn't start from inside it.\n"
+               "Windows may say it protected your PC, as the game isn't signed: choose More\n"
+               "info, then Run anyway. If its firewall asks, allow the game, or friends\n"
+               "can't join.",
+}
+
+LICENSES_SCRIPT = """extends SceneTree
+func _init():
+    var out = FileAccess.open(OS.get_cmdline_user_args()[0], FileAccess.WRITE)
+    out.store_string(Engine.get_license_text() + "\\n\\nGodot includes these components:\\n")
+    for component in Engine.get_copyright_info():
+        out.store_string("\\n" + component.name + "\\n")
+        for part in component.parts:
+            for line in part.copyright:
+                out.store_string("    Copyright " + line + "\\n")
+            out.store_string("    License: " + part.license + "\\n")
+    var licenses = Engine.get_license_info()
+    for name in licenses:
+        out.store_string("\\n\\n" + name + "\\n\\n" + licenses[name] + "\\n")
+    out.close()
+    quit()
+"""
+
+
+class Failed(Exception):
+    """The build can't be made, or doesn't work; the message says why."""
+
+
+def godot():
+    for name in [os.environ["GODOT"]] if os.environ.get("GODOT") else ["godot-mono", "godot"]:
+        if found := shutil.which(name):
+            return found
+    raise Failed("Godot isn't here: set GODOT to the Godot .NET build")
+
+
+def godot_version(program):
+    """Such as 4.7.2.stable.mono, the name of its templates' folder."""
+    said = subprocess.run([program, "--headless", "--version"], capture_output=True, text=True).stdout.strip()
+    version = re.match(r"(\d+(?:\.\d+)+\.[a-z]+\d*\.mono)\.", said)
+    if not version:
+        raise Failed(f"{program} isn't Godot's .NET build (it says it's {said or 'nothing'}): set GODOT to one")
+    return version[1]
+
+
+def project_godot_version():
+    with open(os.path.join(GAME, "Crateris.Game.csproj"), encoding="utf-8") as f:
+        return re.search(r'Godot\.NET\.Sdk/([\d.]+)"', f.read())[1]
+
+
+def templates_folder(version):
+    data = os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share")
+    return os.path.join(data, "godot", "export_templates", version)
+
+
+def sha512(path):
+    with open(path, "rb") as f:
+        return hashlib.file_digest(f, "sha512").hexdigest()
+
+
+def get_templates(version, tpz):
+    """Installs the templates the builds use, from a templates package given or downloaded, checked either way."""
+    release = version.removesuffix(".mono")   # 4.7.2.stable
+    release = "-".join(release.rsplit(".", 1))
+    name = f"Godot_v{release}_mono_export_templates.tpz"
+    folder = templates_folder(version)
+    os.makedirs(folder, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix=".downloading-", dir=folder) as scratch:   # not /tmp, which may be in memory
+        with urllib.request.urlopen(f"{DOWNLOADS}/{release}/SHA512-SUMS.txt") as answer:
+            sums = dict(reversed(line.split()) for line in answer.read().decode().splitlines() if line.strip())
+        if not tpz:
+            tpz = os.path.join(scratch, name)
+            print(f"Downloading {name} (1.2 GB)...", flush=True)
+            with urllib.request.urlopen(f"{DOWNLOADS}/{release}/{name}") as answer, open(tpz, "wb") as f:
+                shutil.copyfileobj(answer, f, 1 << 20)
+        if sha512(tpz) != sums.get(name):
+            raise Failed(f"{tpz} isn't the official {name} (its SHA-512 differs)")
+        with zipfile.ZipFile(tpz) as package:
+            for file in ["version.txt"] + [t for build in BUILDS.values() for t in build["templates"]]:
+                with package.open(f"templates/{file}") as source, open(os.path.join(folder, file), "wb") as f:
+                    shutil.copyfileobj(source, f)
+                os.chmod(os.path.join(folder, file), 0o644 if file == "version.txt" else 0o755)
+    print(f"The export templates are in {folder}")
+
+
+def git(*command):
+    return subprocess.run(["git", "-C", ROOT, *command], capture_output=True, text=True, check=True).stdout.strip()
+
+
+def run(command, what, **options):
+    """Runs a step, showing its output only if it fails."""
+    done = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace", **options)
+    if done.returncode:
+        raise Failed(f"{what} failed (exit code {done.returncode}):\n{done.stdout[-6000:]}")
+    return done.stdout
+
+
+def write(path, text, windows):
+    with open(path, "w", encoding="utf-8", newline="\r\n" if windows else "\n") as f:
+        f.write(text)
+
+
+def dotnet_licenses(folder, build, out):
+    """The licenses of the .NET runtime Godot put in the build, from the NuGet package it came from."""
+    deps = [os.path.join(where, f) for where, _, files in os.walk(folder) for f in files if f == "Crateris.Game.deps.json"]
+    if not deps:
+        raise Failed("Godot exported no C# assemblies")
+    with open(deps[0], encoding="utf-8") as f:
+        libraries = json.load(f)["libraries"]
+    package = f"Microsoft.NETCore.App.Runtime.{build['runtime']}"
+    version = next((name.split("/")[1] for name in libraries if name.startswith(f"runtimepack.{package}/")), None)
+    if not version:
+        raise Failed(f"the build doesn't hold the .NET runtime ({package})")
+    packages = os.environ.get("NUGET_PACKAGES") or os.path.expanduser("~/.nuget/packages")
+    for file in ("LICENSE.TXT", "THIRD-PARTY-NOTICES.TXT"):
+        shutil.copyfile(os.path.join(packages, package.lower(), version, file), os.path.join(out, f"dotnet-{file.lower()}"))
+
+
+def export(program, name, version, scratch):
+    """Exports one build into a folder ready to be zipped; the folder's path."""
+    build, windows = BUILDS[name], name == "windows"
+    folder = os.path.join(scratch, name, "Crateris")
+    os.makedirs(folder)
+    # PathMap (MSBuild reads properties from the environment): the assemblies name their sources by the path in the
+    # repository, not by where it is on this computer. The reused build servers would outlive the run.
+    env = os.environ | {"PathMap": f"{ROOT}=/crateris", "MSBUILDDISABLENODEREUSE": "1", "UseSharedCompilation": "false"}
+    said = run([program, "--headless", "--path", GAME, "--export-release", build["preset"], os.path.join(folder, build["executable"])],
+               f"Exporting for {build['preset']}", env=env)
+    if not os.path.exists(os.path.join(folder, build["executable"])):   # Godot can fail and still exit with 0
+        raise Failed(f"Godot exported nothing for {build['preset']}:\n{said[-6000:]}")
+
+    os.makedirs(os.path.join(folder, "data"))
+    for file in sorted(os.listdir(os.path.join(ROOT, "data"))):
+        if file.endswith(".json"):
+            shutil.copyfile(os.path.join(ROOT, "data", file), os.path.join(folder, "data", file))
+    with open(os.path.join(ROOT, "src", "Crateris.Core", "Net", "Protocol.cs"), encoding="utf-8") as f:
+        port = re.search(r"const int DefaultPort = (\d+);", f.read())[1]
+    write(os.path.join(folder, "README.txt"), README.format(
+        version=version, port=port, source=f"{SOURCE}/tree/{git('rev-parse', 'HEAD')}",
+        start=START[name].format(executable=build["executable"])), windows)
+    with open(os.path.join(ROOT, "COPYING"), encoding="utf-8") as f:
+        write(os.path.join(folder, "COPYING.txt"), f.read(), windows)
+    licenses = os.path.join(folder, "licenses")
+    os.makedirs(licenses)
+    dotnet_licenses(folder, build, licenses)
+    script = os.path.join(scratch, "licenses.gd")
+    write(script, LICENSES_SCRIPT, False)
+    run([program, "--headless", "--path", scratch, "--script", script, "--", os.path.join(licenses, "godot.txt")],
+        "Asking Godot for its licenses")
+    return folder
+
+
+def pack(folder, path):
+    """Zips a build's folder, keeping what may be run runnable."""
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as package:
+        for where, folders, files in os.walk(folder):
+            folders.sort()
+            for file in sorted(files):
+                full = os.path.join(where, file)
+                package.write(full, os.path.relpath(full, os.path.dirname(folder)))
+
+
+def unpack(path, folder):
+    with zipfile.ZipFile(path) as package:
+        names = package.namelist()
+        if any(name.endswith(".uqm") for name in names):
+            raise Failed(f"{path} holds UQM's content, which must never be in a build")
+        for entry in package.infolist():
+            os.chmod(package.extract(entry, folder), entry.external_attr >> 16)
+
+
+def content_package():
+    given = os.environ.get("CRATERIS_CONTENT")
+    if not given:
+        return None
+    path = os.path.join(given, CONTENT) if os.path.isdir(given) else given
+    if not os.path.isfile(path):
+        raise Failed(f"CRATERIS_CONTENT names {path}, which doesn't exist")
+    return os.path.abspath(path)
+
+
+def check(path, name, scratch, content):
+    """Starts a packed build in a folder of its own, as a player's computer would have it; what it could do."""
+    place = os.path.join(scratch, f"check-{name}")
+    unpack(path, place)
+    home = os.path.join(place, "home")
+    os.makedirs(home)
+    command = [os.path.join(place, "Crateris", BUILDS[name]["executable"])]
+    # Nothing of this computer's: no .NET or Godot on the path, none of the game's variables, no display.
+    env = {"PATH": "/usr/bin:/bin", "HOME": home, "XDG_DATA_HOME": os.path.join(home, "data")}
+    if name == "windows":
+        command.insert(0, shutil.which("wine"))
+        env |= {"WINEPREFIX": os.path.join(home, "wine"), "WINEDEBUG": "-all", "WINEDLLOVERRIDES": "mshtml="}   # no Gecko; .NET needs mscoree
+
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as free:   # not the game's own port: one may be running
+        free.bind(("", 0))
+        port = str(free.getsockname()[1])
+
+    def at(file):
+        """A file in the scratch folder as the game takes it: whole, as an exported game works in its own folder."""
+        return ("Z:" if name == "windows" else "") + os.path.join(place, file)
+
+    def play(*args):
+        process = subprocess.Popen([*command, "--headless", "--", "--host", "--no-upnp", "--id", "host", "--name", "Host",
+                                    "--port", port, "--save", at("save.json"), *args],
+                                   cwd=place, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                                   errors="replace", start_new_session=True)
+        try:
+            said, _ = process.communicate(timeout=180)
+        except subprocess.TimeoutExpired:
+            os.killpg(process.pid, signal.SIGKILL)
+            said, _ = process.communicate()
+            raise Failed(f"the {name} build didn't end by itself:\n{said[-3000:]}") from None
+        return process.returncode, said
+
+    try:
+        code, said = play()
+        if code != NO_CONTENT:
+            raise Failed(f"the {name} build, without the content, ended with code {code}, not {NO_CONTENT}:\n{said[-3000:]}")
+        if not content:
+            return "starts and finds its data (set CRATERIS_CONTENT to have it host a game too)"
+        shutil.copyfile(content, os.path.join(place, CONTENT))
+        code, said = play("--content", at(CONTENT), "--report", at("report.json"), "--quit-after", "120")
+        if code:
+            raise Failed(f"the {name} build couldn't host a game (exit code {code}):\n{said[-3000:]}")
+        with open(os.path.join(place, "report.json"), encoding="utf-8") as f:
+            report = json.load(f)
+        if report["mode"] != "host" or not report["snapshot"]:
+            raise Failed(f"the {name} build started but hosted no game:\n{said[-3000:]}")
+        return "starts and hosts a game"
+    finally:
+        if name == "windows":   # its server and services outlive the game
+            subprocess.run([command[0], "wineboot", "--kill"], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=60)
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Make the Linux and Windows builds.", epilog="See the top of this file.")
+    parser.add_argument("--only", choices=BUILDS)
+    parser.add_argument("--version")
+    parser.add_argument("--out", default=os.path.join(ROOT, "dist"), type=os.path.abspath)
+    parser.add_argument("--get-templates", nargs="?", const="", metavar="TPZ")
+    parser.add_argument("--wine", action="store_true")
+    args = parser.parse_args()
+    if args.version and not re.fullmatch(r"[\w.+-]+", args.version):
+        parser.error("--version is letters, digits, dots, pluses and dashes: it's part of the files' names")
+
+    program = godot()
+    templates_version = godot_version(program)
+    if not templates_version.startswith(project_godot_version() + "."):
+        raise Failed(f"{program} is {templates_version}; the game is made for Godot {project_godot_version()}")
+    if args.get_templates is not None:
+        get_templates(templates_version, args.get_templates)
+    names = [args.only] if args.only else list(BUILDS)
+    folder = templates_folder(templates_version)
+    if missing := [t for name in names for t in BUILDS[name]["templates"] if not os.path.exists(os.path.join(folder, t))]:
+        raise Failed(f"Godot's export templates aren't in {folder} ({', '.join(missing)}): run this with --get-templates")
+    if args.wine and "windows" in names and not shutil.which("wine"):
+        raise Failed("--wine: Wine isn't installed")
+    content = content_package()
+
+    changed = bool(git("status", "--porcelain"))
+    version = args.version or git("rev-parse", "--short", "HEAD") + ("-changed" if changed else "")
+    if changed:
+        print("Warning: there are uncommitted changes, so the source the README names isn't quite this build's. Don't give it out.")
+    elif not git("branch", "--remotes", "--contains", "HEAD"):
+        print("Warning: this commit isn't pushed, so the source the README names can't be fetched yet. Push it before giving the build out.")
+
+    os.makedirs(args.out, exist_ok=True)
+    # Beside the builds, not in /tmp, which may be in memory: Wine's folder alone takes 1.2 GB.
+    with tempfile.TemporaryDirectory(prefix=".building-", dir=args.out, ignore_cleanup_errors=True) as scratch:
+        def finish(name, made):
+            path = os.path.join(scratch, f"crateris-{version}-{name}-x86_64.zip")
+            pack(made, path)
+            if name == "windows" and not args.wine:
+                result = "not started (--wine does): try it on Windows"
+            else:
+                result = check(path, name, scratch, content)
+            final = os.path.join(args.out, os.path.basename(path))   # only a build that passed
+            shutil.move(path, final)
+            print(f"{BUILDS[name]['preset']}: {final} ({os.path.getsize(final) / 1e6:.0f} MB): {result}", flush=True)
+
+        # The exports share the project's .godot and obj folders, so they go one by one; each build is packed and
+        # checked while the next one is exported.
+        with ThreadPoolExecutor() as pool:
+            finishing = []
+            for name in names:
+                print(f"{BUILDS[name]['preset']}: exporting...", flush=True)
+                finishing.append(pool.submit(finish, name, export(program, name, version, scratch)))
+        if failures := [str(e) for e in (done.exception() for done in finishing) if isinstance(e, Failed)]:
+            raise Failed("\n".join(failures))
+        for done in finishing:
+            done.result()   # anything else that went wrong
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Failed as e:
+        sys.exit(f"build_release: {e}")

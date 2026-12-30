@@ -645,13 +645,10 @@ public partial class Main : Node2D
             AboutOnTop();
     }
 
-    private static string DataDirectory()
-    {
-        string? env = System.Environment.GetEnvironmentVariable("CRATERIS_DATA");
-        if (!string.IsNullOrEmpty(env))
-            return env;
-        return Path.GetFullPath(Path.Combine(ProjectSettings.GlobalizePath("res://"), "..", "data"));
-    }
+    // An exported game has no editor in its engine; one run from the repository (godot --path game) does.
+    private static string DataDirectory() =>
+        DataLocation.Find(System.Environment.GetEnvironmentVariable(DataLocation.EnvironmentVariable),
+            exported: !OS.HasFeature("editor"), ProjectSettings.GlobalizePath("res://"), OS.GetExecutablePath());
 
     // ------------------------------------------------------------- host
 
