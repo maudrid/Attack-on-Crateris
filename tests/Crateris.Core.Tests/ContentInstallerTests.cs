@@ -294,6 +294,34 @@ public sealed class ContentInstallerTests : IDisposable
     }
 
     [Fact]
+    public async Task CancellingACopyStopsTheRunAndLeavesNothingBehind()
+    {
+        string own = Path.Combine(_dir, "own.uqm");
+        File.WriteAllBytes(own, _package);
+        using var http = new HttpClient();
+        using var cancel = new CancellationTokenSource();
+        var steps = new[] { Step("missing", "content", required: true) with { CopyFrom = own }, Step("missing", "voice") with { CopyFrom = own },
+            Step("package", "music") };
+        DownloadStep? now = null;
+        var r = await PackageDownloads.Run(http, steps, s => now = s, new SyncProgress(p =>
+        {
+            if (now == steps[1] && p.Done > 0)
+                cancel.Cancel();   // part way through the add-on's copy
+        }), cancel.Token);
+        Assert.Equal(DownloadOutcome.Cancelled, r.Outcome);
+        Assert.Equal("content", Assert.Single(r.Installed).Title);
+        Assert.Equal(steps[1], now);   // the music wasn't started
+        Assert.False(File.Exists(steps[1].Destination));
+        Assert.False(File.Exists(steps[1].Destination + ContentInstaller.PartialSuffix));
+        Assert.Equal(_package, File.ReadAllBytes(own));
+
+        // One already in place is only checked: cancelled, it stays.
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            ContentInstaller.CopyFrom(steps[0].Destination, steps[0].Package, steps[0].Destination, cancel: cancel.Token));
+        Assert.Equal(_package, File.ReadAllBytes(steps[0].Destination));
+    }
+
+    [Fact]
     public async Task AnOwnFileThatCantBeReadIsToldAsAProblem()
     {
         string locked = Path.Combine(_dir, "locked.uqm");

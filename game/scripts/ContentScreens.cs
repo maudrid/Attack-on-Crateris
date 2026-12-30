@@ -98,9 +98,20 @@ public abstract partial class NoticeScreen : PanelContainer
             if (value && GetViewport().GuiGetFocusOwner() is { } owner && IsAncestorOf(owner))
                 _focus = owner;
             FocusBehaviorRecursive = value ? FocusBehaviorRecursiveEnum.Disabled : FocusBehaviorRecursiveEnum.Inherited;
-            if (!value && _focus is not null)
+            if (value)
+                return;
+            Uncovered();
+            if (_focus is not null)
                 Focus(_focus);
         }
+    }
+
+    /// <summary>What has the keyboard's focus, or gets it back once the screen is uncovered.</summary>
+    protected Control? Focused => _focus;
+
+    /// <summary>The screen over this one is gone, before the focus comes back: what it changed is shown here.</summary>
+    protected virtual void Uncovered()
+    {
     }
 
     /// <summary>Gives a button the keyboard's focus; before the screen is up, or covered, it's kept for later.</summary>
@@ -178,14 +189,9 @@ public partial class FirstRunScreen : NoticeScreen
         addons.AddThemeConstantOverride("separation", 24);
         foreach (var package in OfficialPackages.Addons)
         {
-            bool have = _userFolder != "" && OfficialPackages.IsInstalled(_userFolder, package);
-            var tick = new CheckBox
-            {
-                Text = have ? $"{package.Title}: already here" : $"{package.Title} ({package.SizeText})",
-            };
-            Allow(tick, !have && _userFolder != "");
+            var tick = new CheckBox();
             NoticeLabels.LightBoxes(tick);
-            tick.Toggled += _ => Offer();
+            tick.Toggled += _ => Offer(false);
             _addons.Add((package, tick));
             addons.AddChild(tick);
         }
@@ -207,7 +213,7 @@ public partial class FirstRunScreen : NoticeScreen
         AddChild(_picker);
 
         _status.Text = problem ?? "";
-        Offer();
+        Offer(true);
         Focus(_download);
         _download.Pressed += Download;
         _useFiles.Pressed += () => _picker.PopupCentered(new Vector2I(800, 500));
@@ -243,14 +249,30 @@ public partial class FirstRunScreen : NoticeScreen
     }
 
     // The two ways to get what's still wanted, the content and the ticked add-ons, with the download's size: neither
-    // once there's nothing left to get.
-    private void Offer()
+    // once there's nothing left to get. ticks: the add-ons' boxes too, those not here yet to be ticked.
+    private void Offer(bool ticks)
     {
+        foreach (var (package, tick) in ticks ? _addons : new())
+        {
+            bool have = _userFolder != "" && OfficialPackages.IsInstalled(_userFolder, package);
+            tick.Text = have ? $"{package.Title}: already here" : $"{package.Title} ({package.SizeText})";
+            Allow(tick, !have && _userFolder != "");
+        }
         long size = (_contentDone ? 0 : OfficialPackages.Content.Size) + TickedAddons().Sum(s => s.Package.Size);
         _download.Text = size > 0 ? $"Download ({size / 1e6:0.0} MB)" : "Download";
         Allow(_download, size > 0);
         Allow(_useFiles, size > 0);
         KeepInRows();
+    }
+
+    // The about screen may have fetched an add-on.
+    protected override void Uncovered()
+    {
+        if (_cancelButton.Visible)
+            return;   // a download or copy is under way: what's here is looked at as it ends
+        Offer(true);
+        if (Focused?.FocusMode == FocusModeEnum.None)
+            Focus(_continue.Visible ? _continue : _download.Disabled ? _quit : _download);
     }
 
     private void KeepInRows()
@@ -289,22 +311,15 @@ public partial class FirstRunScreen : NoticeScreen
             OfferContinue(_contentDone);
             return;
         }
-        foreach (var package in result.Installed)
-        {
-            if (package == OfficialPackages.Content)
-                _contentDone = true;
-            foreach (var (p, tick) in _addons.Where(a => a.Package == package))
-            {
-                tick.Text = $"{p.Title}: here";
-                Allow(tick, false);
-            }
-        }
+        if (result.Installed.Contains(OfficialPackages.Content))
+            _contentDone = true;
         switch (result.Outcome)
         {
             case DownloadOutcome.Done when missing is { Count: > 0 }:
                 Ask(NotThere(missing, folder) + " Download to get what's missing, or Continue without.");
                 OfferContinue(true);
-                Focus(_download);   // they were asked for
+                if (!_download.Disabled)   // else the about screen has fetched them meanwhile
+                    Focus(_download);   // they were asked for
                 break;
             case DownloadOutcome.Done:
                 Done();
@@ -421,11 +436,8 @@ public partial class FirstRunScreen : NoticeScreen
     // Nothing under way: the choices again, with what the player should know.
     private void Ask(string message)
     {
-        // The add-ons not yet here can be ticked again.
-        foreach (var (package, tick) in _addons)
-            Allow(tick, _userFolder != "" && !OfficialPackages.IsInstalled(_userFolder, package));
         _cancelButton.Visible = false;
-        Offer();
+        Offer(true);
         Focus(_download.Disabled ? _quit : _download);
         _bar.Visible = false;
         _status.Text = message;
