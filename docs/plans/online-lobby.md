@@ -45,10 +45,10 @@ Typed by the host in the chat line (T; `docs/plans/chat.md`):
 - **Their ship** goes as at a disconnect: out of a battle as a retreat, any talk's replies passed on, and it waits in the save. It's there again if they're let back in.
 - **A ban holds in every game this host hosts**, not only the one it was made in. It's kept in a file beside the settings.
 - **What's banned** is the player's id (and their key, from item 5) and, for 7 days at most, their internet address, as addresses pass to other people. An address on the host's own network is never banned. Others behind the same internet address are kept out with them meanwhile.
-- **It isn't watertight:** someone with a new id and another address counts as a new player. So a ban also changes the game's code, and if there's a password asks the host for a new one. A kick changes neither.
-- **By code or from the list,** a banned player is refused before the host's address is given to them.
+- **It isn't watertight:** someone with a new id and another address counts as a new player. So a ban also changes the game's code, the new one said in the command's answer, and if there's a password asks the host for a new one. A kick changes neither.
+- **By code or from the list,** a banned player is refused before the host's address is given to them ("How it works", step 3).
 - **Chat opens for a host who's alone** too, for `/bans` and `/unban` (today it says no one else is there).
-- **Super Melee** has no chat yet (`chat.md`'s item 3, which waits for a yes); the commands come to it with that.
+- **Super Melee** has no chat yet (`chat.md`'s item 3, which waits for a yes); the commands come to it with that, and until then a Super Melee can't be advertised, as the host couldn't put a stranger out.
 
 UQM has nothing like this, so nothing here is ported. The background is `docs/research-lobbies.md`.
 
@@ -58,7 +58,7 @@ The service only introduces players to each other. The game's traffic never goes
 
 1. The host's game finds its public address and port by asking a STUN server (`stun.cloudflare.com`, free) from the game's own UDP port, before ENet takes that port. It keeps the router's opening alive with a small packet every 20 seconds or so (`ENetConnection.SocketSend`). This is over IPv4 on both sides, so the two addresses can reach each other; an IPv6 address is an extra one to try. ENet gives no way to ask STUN again while it has the port, so if the router restarts mid-game the code would lead nowhere: the WebSocket goes over IPv4 too, and each time it connects the service tells the host's game the address it sees; the game compares it with the last one and, if it changed, tells the host to host again; after any other break the host screen says the code may no longer work.
 2. It opens a WebSocket to the service and is given a code. The code lasts as long as the host is connected; after a short break the host takes the same code back with a secret it was given.
-3. A guest's game sends the code to the service (or picks a game from the list) and is given a token, good for one join, which the host's game is sent too. If there's a password, it's asked for and checked next. Only then does the guest's game ask STUN for its own public address, so its router's opening is fresh. The service then gives each side the other's addresses.
+3. A guest's game sends the code to the service (or picks a game from the list) and is given a token, good for one join, which the host's game is sent too, with the player's id (and key, from item 5): one that's banned is refused here. If there's a password, it's asked for and checked next. Only then does the guest's game ask STUN for its own public address, so its router's opening is fresh. The service then gives the guest's address to the host's game, and the host's to the guest only once the host's game has answered that it isn't a banned one.
 4. The host sends a small packet to the guest's address several times a second, which opens the host's router for it (hole punching), until the guest's hello arrives or 30 seconds pass. The guest connects with ENet from the same local port (`CreateClient`'s `localPort`), trying in turn, about 4 seconds each (ENet's own limit is 30): the host's home-network address if both have the same public address, the STUN address, then the UPnP port if the router opened one.
 5. From then on it's a join as today, the hello carrying the token as well. The host's game checks it itself: the service introduces players, but doesn't decide who gets in.
 
@@ -89,19 +89,19 @@ So, with the password as the way to choose who gets in:
 
 ## Work, in order
 
-Codes first (items 1 to 4), then the list (5 to 7). Item 0 needs none of the others and is of use as the game is now.
+Codes first (items 1 to 4), then the list (5 to 7). Item 0 needs none of the others and is of use as the game is now; it needs question 3 answered.
 
 0. **Kick and ban in the story game (M).** The commands, Tab completing them, their answers, the list of bans and its file, the refusal at the hello and what the player's told (a protocol change). By id and address; the key, the code and the password join them in items 4 and 5. Tests; a scenario in the network test.
 
 1. **A trial between two real networks (S).** Hole punching with Godot's ENet, addresses swapped by hand, no service: does ENet take the port STUN used, does the opening stay alive for 10 minutes, does a guest get in with UPnP off? Needs a second connection, such as a phone's hotspot, and tells us whether the rest is worth building.
-2. **The service, codes only (M).** Codes, taking one back, swapping addresses, limits, its version. Tests run on this computer without Cloudflare.
+2. **The service, codes only (M).** Codes, taking one back, changing one, a guest's id and address to the host's game first and its yes or no, swapping addresses, limits, its version. Tests run on this computer without Cloudflare.
 3. **The game's side, without screens (M).** In `src/Crateris.Core/Net/`: a STUN client, a lobby client, the order addresses are tried in. Tests against a local stand-in.
 4. **Codes in the game (M).** The host screen shows the code, which a ban changes; the join screen's Host line takes a code or an address; Setup's Network page can turn it off, and so can `--no-lobby`. The host screen warns when the router's own address isn't a public one (the provider shares it, so a forwarded port won't work); today it says the port is open. The README gets the Tailscale way. **Then stop for the owner to try it with friends.**
 5. **The password, and who's who (M).** The host's choices screen with the password, opened again during a game (the game menu; Super Melee's setup screen); the service passing the password's number and answer on before addresses, and limiting wrong tries; the password typed on the join screen, for the code and the address; bans by key too, with a new password asked for; ids no longer enough to take someone's ship. The checks are the host's game's. It must also settle:
    - **Joining by address with a password.** A connection not in the game is closed after 10 seconds (`HostConnections`), so a guest told "password needed" leaves, types it and connects again; in Super Melee (`MeleeHost`) too.
    - **A ship with no key yet, or a new key** (an existing save; a player's new computer): the host is asked before the key is set or changed, so nobody claims a ship by its id alone. The guest is told, and tries again after the host's yes.
    - **Loading a save** makes every guest say hello again on the same connection: once let in, a player stays let in for the session, their token used or not.
-6. **Advertising and the list (M).** Advertise on the host's choices screen; the service's list; New Game's third choice, "Open games", with the list and refresh.
+6. **Advertising and the list (M).** Advertise on the host's choices screen, for a Super Melee only once it has chat and its commands (`chat.md`'s item 3); the service's list; New Game's third choice, "Open games", with the list and refresh.
 7. **Documents (S).** `docs/how-to-try/online.md`, the design's network rows, the README, the release notes.
 
 ## Questions for the owner
