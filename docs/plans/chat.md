@@ -23,6 +23,8 @@ Mine, each the simplest that fits "in every activity"; the owner may change any.
 6. **Not too fast:** a player's own game lets 5 go at once and one a second after that, the text kept in the line meanwhile. The host lets a guest send twice that and drops the rest, so a changed client can't flood the others.
 7. **No sound** as a message comes. To be judged by playing.
 
+**Planned on top of it:** the host's commands, lines that start with `/` (`/kick`, `/ban`, later `/set`), with Tab completing them: `docs/plans/online-lobby.md`, "Kick and ban". They change readings 1 and 3: such a line isn't sent to anyone, and the line opens for a host who's alone.
+
 ## Work
 
 1. **The core and the network (S).** `Session/ChatMessage.cs` (a message, its cleaning, the rate), `Session/PlayerChat.cs` (a player's side: the line, the messages kept and shown, those to send), `HostSession` taking and relaying them, two calls on the wire (SendChat to the host, ShowChat from it; both reliable), protocol 64. A script's `chat:TEXT` step sends one. Tests; the network test's scenario `chat`.
