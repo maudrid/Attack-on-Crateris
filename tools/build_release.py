@@ -52,7 +52,7 @@ from concurrent.futures import ThreadPoolExecutor, wait
 
 ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))   # not through a link: the compiler names the real place
 GAME = os.path.join(ROOT, "game")
-SOURCE = "https://github.com/maudrid/Sc2c"
+SOURCE = "https://github.com/maudrid/Attack-on-Crateris"
 DOWNLOADS = "https://github.com/godotengine/godot-builds/releases/download"
 CONTENT = "uqm-0.8.0-content.uqm"
 MAPPED = "/crateris"   # what the assemblies call the repository's folder

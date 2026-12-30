@@ -47,7 +47,7 @@ To release a version:
 1. Write its notes, `docs/releases/vVERSION.md` (such as `v0.1.0-alpha.1.md`), commit and push them.
 2. Tag that commit and push the tag: `git tag v0.1.0-alpha.1 && git push origin v0.1.0-alpha.1`.
 
-If both builds pass, the release appears with the zips and the notes on the repository's [Releases page](https://github.com/maudrid/Sc2c/releases). A version with a dash in it (`-alpha.1`) is marked as a pre-release. If something fails, nothing is released: fix it and release the next version.
+If both builds pass, the release appears with the zips and the notes on the repository's [Releases page](https://github.com/maudrid/Attack-on-Crateris/releases). A version with a dash in it (`-alpha.1`) is marked as a pre-release. If something fails, nothing is released: fix it and release the next version.
 
 ## If it doesn't start
 

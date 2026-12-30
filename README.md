@@ -3,8 +3,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/maudrid/Sc2c/actions/workflows/builds.yml?query=branch%3Amain"><img src="https://github.com/maudrid/Sc2c/actions/workflows/builds.yml/badge.svg?branch=main" alt="Build status"></a>
-  <a href="https://github.com/maudrid/Sc2c/releases"><img src="https://img.shields.io/github/v/release/maudrid/Sc2c?include_prereleases&label=release&color=ffb54d" alt="Latest release"></a>
+  <a href="https://github.com/maudrid/Attack-on-Crateris/actions/workflows/builds.yml?query=branch%3Amain"><img src="https://github.com/maudrid/Attack-on-Crateris/actions/workflows/builds.yml/badge.svg?branch=main" alt="Build status"></a>
+  <a href="https://github.com/maudrid/Attack-on-Crateris/releases"><img src="https://img.shields.io/github/v/release/maudrid/Attack-on-Crateris?include_prereleases&label=release&color=ffb54d" alt="Latest release"></a>
   <img src="https://img.shields.io/badge/plays%20on-Windows%20%7C%20Linux-3a6ea5" alt="Plays on Windows and Linux">
   <a href="COPYING"><img src="https://img.shields.io/badge/license-GPL--2.0--or--later-4c8a4c" alt="License: GPL 2.0 or later"></a>
 </p>
@@ -16,7 +16,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/maudrid/Sc2c/releases"><b>⬇ Download for Windows or Linux</b></a>
+  <a href="https://github.com/maudrid/Attack-on-Crateris/releases"><b>⬇ Download for Windows or Linux</b></a>
   &nbsp;·&nbsp; <a href="#play">How to play</a>
   &nbsp;·&nbsp; <a href="#play-with-friends">Play with friends</a>
   &nbsp;·&nbsp; <a href="#build-it-yourself">Build it yourself</a>
@@ -28,7 +28,7 @@
 </p>
 
 > [!NOTE]
-> **This is an early alpha.** The whole story can be played, but hardly anyone has done so yet. Expect bugs, and please [tell us about them](https://github.com/maudrid/Sc2c/issues).
+> **This is an early alpha.** The whole story can be played, but hardly anyone has done so yet. Expect bugs, and please [tell us about them](https://github.com/maudrid/Attack-on-Crateris/issues).
 
 ## What's in it
 
@@ -54,7 +54,7 @@
 
 ## Play
 
-1. Get the zip for your system from the [Releases page](https://github.com/maudrid/Sc2c/releases), and unpack it.
+1. Get the zip for your system from the [Releases page](https://github.com/maudrid/Attack-on-Crateris/releases), and unpack it.
 2. Start `Crateris.exe` (Windows) or `Crateris.x86_64` (Linux).
 3. The first time, click **Download**: the game fetches The Ur-Quan Masters' official content (11.5 MB) and keeps it. The 3DO version's voices and music are optional extras.
 
@@ -113,7 +113,7 @@ python3 tools/build_release.py                 # the zips players download
 
 ## Help out
 
-The most useful thing you can do is play it and [report what's wrong](https://github.com/maudrid/Sc2c/issues). Code is welcome too, and so are forks: you don't have to send changes back.
+The most useful thing you can do is play it and [report what's wrong](https://github.com/maudrid/Attack-on-Crateris/issues). Code is welcome too, and so are forks: you don't have to send changes back.
 
 The code is written by an AI coding assistant (Claude). The project's owner designs, reviews and playtests it.
 
