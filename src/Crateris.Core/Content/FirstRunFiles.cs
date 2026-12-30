@@ -37,10 +37,11 @@ public enum PackageState
 /// The first-run screen's files (docs/design.md, "First-run content
 /// download"): the content, which the game needs, and the optional add-ons
 /// the player ticks. "Use files I already have" gives a folder to look in:
-/// what's found there is ticked, and Download is left with the rest. The
-/// ticks are only choices: what was found is copied as the player chooses
-/// Play, which waits for the content, and an add-on that's here but not
-/// ticked is kept and not used (<see cref="Use"/>). The screen only draws this.
+/// what's found there and isn't here already is ticked, and Download is
+/// left with the rest. The ticks are only choices: what was found is copied
+/// as the player chooses Play, which waits for the content, and an add-on
+/// that's here but not ticked is kept and not used (<see cref="Use"/>). The
+/// screen only draws this.
 /// </summary>
 public sealed class FirstRunFiles
 {

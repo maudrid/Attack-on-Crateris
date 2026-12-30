@@ -420,7 +420,7 @@ public partial class FirstRunScreen : NoticeScreen
     public void Choose(string folder) => UseFolder(folder);
 
     // The player's own files, from the folder they're in (the owner, 2026-12-30): each row says whether it's found,
-    // those found are ticked, and Download is left with the rest. Play copies them.
+    // those found and not here already are ticked, and Download is left with the rest. Play copies them.
     private void UseFolder(string folder)
     {
         if (_files.Busy)
@@ -604,6 +604,8 @@ public partial class AddonRow : VBoxContainer
     {
     }
 
+    private bool _done;   // the status says the add-on was got
+
     public OfficialPackage Package => _package;
 
     /// <summary>Whether the first-run screen is still up under this one, so the add-ons aren't loaded yet.</summary>
@@ -612,11 +614,17 @@ public partial class AddonRow : VBoxContainer
     /// <summary>The add-on was put in place.</summary>
     public event Action? Fetched;
 
-    /// <summary>Shows whether the add-on is here now (the first-run screen may have fetched it since).</summary>
+    /// <summary>
+    /// Shows whether the add-on is here now (the first-run screen may have
+    /// fetched it since); what was said as one was got ("used once you
+    /// choose Play") goes, as Play may have been chosen since.
+    /// </summary>
     public void Refresh()
     {
         if (_cancelButton.Visible)
             return;   // a download or copy is under way
+        if (_done)
+            _status.Visible = _done = false;
         bool have = _userFolder != "" && OfficialPackages.IsInstalled(_userFolder, _package);
         _title.Text = have ? $"{_package.Title}: here" : $"{_package.Title}: not here";
         _download.Visible = _useFile.Visible = !have;
@@ -685,7 +693,8 @@ public partial class AddonRow : VBoxContainer
         if (problem != null)
             GD.PrintErr(problem);
         Refresh();
-        if (problem == null)
+        _done = problem == null;
+        if (_done)
             Fetched?.Invoke();
     }
 }
