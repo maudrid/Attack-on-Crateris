@@ -353,7 +353,7 @@ public class MenuSoundTests
         me.ShowBattleNotice(new BattleNotice(BattleNoticeKind.Revived, Other: "h"));
         me.Notify("Anything said");
         Assert.Equal("", ear.Hear(me));
-        // T refused: over a menu, alone in the game.
+        // G refused: over a menu, alone in the game.
         ear.Keys(me, MenuKey.Cancel);
         me.ToggleTrade();
         Assert.Equal("Failure", ear.Hear(me));

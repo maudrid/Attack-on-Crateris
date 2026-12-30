@@ -81,7 +81,7 @@ Each player's wallet, fuel, crew and landers change only for them. What another 
 
 ![Selling minerals: the hold counted down beside the communication screen](../screenshots/stage-3a-selling-minerals.png)
 
-## Giving: T
+## Giving: G
 
 G opens the giving screen (G, Esc or Backspace closes it), in the status area over whichever screen you're on, while another player is in the game. Its rows: the player you give to (left and right, or Page Up and Page Down, choose), your resource units, the eight mineral categories and the bio data, each with what you have and how much to give. Up and down choose a row, left and right change the amount by one (or the player), Page Up and Page Down the amount by more; Enter gives that row's amount. Resource units go to a player anywhere; minerals and bio data only to a player in the same solar system, minerals only up to their free storage (less what their lander that is down may still bring up). With the receiver elsewhere the cargo rows are dimmed. Both players get a notice ("You gave Guest 200 RU."); a refusal says why ("Their storage bays haven't the room.", "Cargo goes only to a player in the same system."). It doesn't open during a talk or a story pause, nor over the Manifest's cargo display or Devices list.
 
