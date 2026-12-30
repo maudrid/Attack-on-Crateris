@@ -20,7 +20,7 @@ namespace Crateris.Core.Session;
 /// the starbase's, the host's pick screen's in a battle: menuleft and
 /// menuright are the menus' left and right, as left and right are the
 /// ship's), give opens or closes the giving screen
-/// (as T does) then, pause is the host's pause key, and f10 asks "Really
+/// (as G does) then, pause is the host's pause key, and f10 asks "Really
 /// Quit?" (F10, stage 6a item 3). guests:N (the host's) waits, with no
 /// input, until the game has exactly N guests (<see cref="Guests"/>), so a
 /// test's host goes on only once its guests have joined or left. intro:N

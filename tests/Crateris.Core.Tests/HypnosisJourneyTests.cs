@@ -226,7 +226,7 @@ public class HypnosisJourneyTests
         Assert.DoesNotContain("F1: about and credits", me.StatusLines());
         me.ShowJourney(-1);
         Assert.Equal((null, (int?)2, PlayerScreen.HypnosisLog), (me.Journey, me.JourneyShown, me.Screen));
-        // Its keys still the log's meanwhile (review round 2): no giving screen, no ship's keys, no "T:".
+        // Its keys still the log's meanwhile (review round 2): no giving screen, no ship's keys, no "G:".
         me.ToggleTrade();
         Assert.Null(me.Trade);
         Assert.Equal(ShipInput.None, me.NextInput(ShipInput.Thrust));
