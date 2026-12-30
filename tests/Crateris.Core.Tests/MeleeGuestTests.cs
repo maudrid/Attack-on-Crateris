@@ -24,7 +24,7 @@ namespace Crateris.Core.Tests;
 /// and the pause, and what a guest who doesn't play fair gets.
 /// </summary>
 [Trait("Topic", "melee")]
-public sealed class MeleeGuestTests
+public sealed partial class MeleeGuestTests
 {
     private const int Bottom = MeleeBattle.Bottom, Top = MeleeBattle.Top;
     private const int Frame = MeleeSession.FrameTicks;

@@ -26,7 +26,7 @@ public partial class ChatView : Control
     private const int FontSize = 14, LineHeight = 18, Margin = 8;
     // Clear of the battle's minimap, in the space window's bottom right corner.
     private const float MostWidth = 580;
-    private static readonly Color Name = Colors.LightSkyBlue, Said = Colors.White, Back = new(0, 0, 0, 0.75f);
+    private static readonly Color Writer = Colors.LightSkyBlue, Said = Colors.White, Back = new(0, 0, 0, 0.75f);
     private IReadOnlyList<ChatLine> _lines = Array.Empty<ChatLine>();
     private float _foot;
 
@@ -64,7 +64,7 @@ public partial class ChatView : Control
             var line = _lines[i];
             var at = new Vector2(left + Margin, top + 2 + i * LineHeight + 14);
             string name = line.Text[..line.Name];
-            DrawString(font, at, name, HorizontalAlignment.Left, -1, FontSize, line.Typed ? Colors.Khaki : Name);
+            DrawString(font, at, name, HorizontalAlignment.Left, -1, FontSize, line.Typed ? Colors.Khaki : Writer);
             DrawString(font, at + new Vector2(WidthOf(name), 0), line.Text[line.Name..], HorizontalAlignment.Left, -1, FontSize, Said);
         }
     }

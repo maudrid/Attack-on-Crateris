@@ -175,7 +175,7 @@ namespace Crateris.Game;
 /// by +, tapped, or with :N held for N frames (24 a second; one the next step holds too stays down): the menu's up, down, menuleft,
 /// menuright, select, cancel, delete, pageup, pagedown, home, end, backspace, and the ship's, which the picks go by too, left, right,
 /// thrust, back, fire, special, escape; none:N, nothing for N frames; until:STATE, nothing until the melee is at its setup, a pick,
-/// the battle or its game over; f10; pause; type:TEXT (a team's name). A headless run, or one with --report, ends as the melee is
+/// the battle or its game over; f10; pause; type:TEXT (a team's name); chat:TEXT (written to the other players, no commas). A headless run, or one with --report, ends as the melee is
 /// quit, or at --quit-after's frame. With guests its states are also joined (someone else is in the melee), playing (this player has a side),
 /// alone (nobody else has) and ready (another player has one, and all but this one have confirmed the battle).
 /// --melee-script2 KEYS plays beside it, its ship's keys the second player's at this keyboard (stage 6d item 9: with both

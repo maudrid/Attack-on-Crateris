@@ -2236,6 +2236,36 @@ def scenario_melee_guests(t):
           f"({[(a.get('music'), a.get('ditties'), a.get('effects')) for a in audio.values()]})")
 
 
+@scenario("melee-chat", procs=3, seconds=14)
+def scenario_melee_chat(t):
+    # The chat in Super Melee (docs/plans/chat.md, item 3): the host and
+    # Ann, through a relay losing a fifth of the packets, write on the setup
+    # screen and in a battle, she under the host's pause; Bob, who watches,
+    # writes too. All read every message, each once, in the host's order.
+    out, PORT, RELAY_PORT, check = t.out, t.port, t.relay_port, t.check
+    relay = LossyRelay(RELAY_PORT, PORT, 0.2)
+    host = start(out, "mchat-host", "--melee", "--no-upnp", "--port", PORT, "--name", "Hal", "--id", "host",
+                 "--settings", melee_settings(out, "mchat-host", MELEE_HOST_SETUP), "--quit-after", "2400",
+                 "--melee-script", "until:ready,chat:Ready when you are,none:12,select,until:pick,fire,until:battle,none:12,pause,none:96,pause,"
+                                   "none:12," + MELEE_LEAVE + ",until:setup,none:24," + MELEE_LEAVE)
+    wait_for_log(out, "mchat-host", "Super Melee: ")
+    bob = start(out, "mchat-bob", "--join", f"127.0.0.1:{PORT}", "--name", "Bob", "--id", "bob", "--quit-after", "2400",
+                "--melee-script", "until:battle,none:30,chat:Bob  here ")
+    wait_for_log(out, "mchat-host", "Bob (bob): in the melee as player 1")
+    ann = start(out, "mchat-ann", "--join", f"127.0.0.1:{RELAY_PORT}", "--name", "Ann", "--id", "ann", "--quit-after", "2400",
+                "--settings", melee_settings(out, "mchat-ann", MELEE_GUEST_SETUP),
+                "--melee-script", f"{MELEE_TAKE_TOP},until:pick,fire,until:battle,none:40,chat:paused?")
+    for p in (host, bob, ann):
+        p.wait(timeout=90)
+    relay.close()
+    lines = {name: lines_of(report(out, f"mchat-{name}")) for name in ("host", "bob", "ann")}
+    read = {name: [l for l in of if l.startswith("Chat: ")] for name, of in lines.items()}
+    check(read["host"][:1] == ["Chat: Hal: Ready when you are"] and sorted(read["host"][1:]) == ["Chat: Ann: paused?", "Chat: Bob: Bob here"],
+          f"melee-chat: the host read what each player wrote, once, under their own names ({read['host']})")
+    check(read["ann"] == read["host"] and read["bob"] == read["host"], f"melee-chat: both guests read the same in the same order ({read})")
+    check(host.returncode == 0, "melee-chat: the host's script played to its end")
+
+
 @scenario("melee-lossy", procs=2, seconds=30)
 def scenario_melee_lossy(t):
     # The same battle with a fifth of the packets lost each way, the guest from

@@ -1,0 +1,217 @@
+// Attack on Crateris
+// Copyright (C) 2026 Attack on Crateris contributors.
+//
+// This program is free software; you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation; either version 2 of the License, or
+// (at your option) any later version.
+
+using Crateris.Core.Melee;
+using Crateris.Core.Session;
+using Crateris.Core.World;
+using Xunit;
+
+namespace Crateris.Core.Tests;
+
+// The chat in Super Melee (docs/plans/chat.md, item 3): the host's melee and its guests' together.
+public sealed partial class MeleeGuestTests
+{
+    // What the Godot layer does each frame with what's been written: how many messages went to everyone.
+    private static int Relay(Table t)
+    {
+        foreach (var g in t.Guests.Where(g => !g.Gone))
+            foreach (string text in g.Melee.Chat.TakeSent())
+                t.Host.GuestChat(g.Peer, text);
+        foreach (string text in t.Host.Chat.TakeSent())
+            t.Host.OwnChat(text);
+        var messages = t.Host.TakeChat();
+        foreach (var message in messages)
+        {
+            t.Host.ShowChat(message);
+            foreach (long peer in t.Host.GuestPeers)
+                t.Guests.Single(g => g.Peer == peer && !g.Gone).Melee.ShowChat(message);
+        }
+        return messages.Count;
+    }
+
+    private static void Write(MeleeSession melee, string text)
+    {
+        melee.OpenChat();
+        Assert.NotNull(melee.Chat.Entry);
+        melee.PressChat(null, text);
+        melee.PressChat(TextKey.Select, null);
+        Assert.Null(melee.Chat.Entry);
+    }
+
+    private static string[] Read(MeleeSession melee) => melee.Chat.Messages.Select(m => $"{m.From}: {m.Text}").ToArray();
+
+    [Fact]
+    public void EveryoneInAMeleeReadsWhatAnyoneWritesOnTheSetupScreenInABattleAndUnderThePause()
+    {
+        var (t, ann) = InPick();
+        var bob = t.Join("Bob", second: "Beth");   // watching, and nothing said to him of what was written before
+        t.Settle();
+        Write(ann.Melee, " good  luck ");
+        Assert.Equal(1, Relay(t));
+        t.Play("fire,until:battle,none:20", "right,fire,until:battle,none:20");
+        Write(t.Host, "you too");
+        Relay(t);
+        Assert.True(t.Host.TogglePause());
+        t.Settle();
+        Assert.True(ann.Melee.Paused);
+        Write(bob.Melee, "a pause?");
+        Write(ann.Melee, "yes");
+        Relay(t);
+        var said = new[] { "Ann: good luck", "Hal: you too", "Bob: a pause?", "Ann: yes" };
+        Assert.Equal(said.Order(), Read(t.Host).Order());   // (those of one frame in the order they came)
+        Assert.Equal(Read(t.Host), Read(ann.Melee));
+        Assert.Equal(Read(t.Host), Read(bob.Melee));
+        Assert.Contains("Chat: Hal: you too", ann.Log);
+        Assert.Equal(new[] { "ann", "the-host" }, ann.Melee.Chat.Messages.Take(2).Select(m => m.FromId));
+        // One who joins later doesn't get them, and one gone gets no more.
+        t.Host.TogglePause();
+        t.Leave(ann);
+        var cid = t.Join("Cid");
+        Write(t.Host, "hello Cid");
+        Relay(t);
+        Assert.Equal(new[] { "Hal: hello Cid" }, Read(cid.Melee));
+        Assert.Equal(4, ann.Melee.Chat.Messages.Count);
+    }
+
+    [Fact]
+    public void TIsTheChatsAnywhereInAMeleeButInATeamsNameAndUnderReallyQuit()
+    {
+        var t = new Table();
+        // Nobody else in it: said, once however often it's asked, and no line.
+        Assert.True(t.Host.ChatHasKey);
+        t.Host.OpenChat();
+        t.Host.OpenChat();
+        Assert.Null(t.Host.Chat.Entry);
+        Assert.Equal(PlayerChat.Alone, t.Host.Line);
+        var ann = t.Join("Ann");
+        Assert.False(ann.Melee.ChatHasKey);   // black: nothing's known of the melee yet
+        ann.Melee.OpenChat();
+        Assert.Null(ann.Melee.Chat.Entry);
+        t.Settle();
+        Assert.True(ann.Melee.ChatHasKey);
+        // A team's name being typed: a letter.
+        t.Play("cancel,down,down,down,down,down,select", (string?)null);
+        Assert.Equal(MeleeSetupState.Name, t.Host.Setup.State);
+        Assert.False(t.Host.ChatHasKey);
+        t.Host.OpenChat();
+        Assert.Null(t.Host.Chat.Entry);
+        t.Play("select,none:3", (string?)null);
+        Assert.True(t.Host.ChatHasKey);
+        // "Really Quit?".
+        t.Host.AskQuit();
+        t.Run(3);
+        Assert.NotNull(t.Host.Quit);
+        Assert.False(t.Host.ChatHasKey);
+        t.Host.Close();
+        Assert.False(t.Host.ChatHasKey);
+    }
+
+    [Fact]
+    public void ALineOpenGoesOnFromTheSetupScreenIntoTheBattleAndCanOpenAtItsGameOver()
+    {
+        var t = new Table(Opened with { Top = Opened.Top with { Team = Team("One", MeleeShip.Shofixti) } });
+        var ann = t.Join("Ann");
+        t.Play("until:ready", TakeTop + ",until:playing,select");
+        ann.Melee.OpenChat();
+        ann.Melee.PressChat(null, "wait");
+        t.Play("select,until:pick,fire", "until:pick,right,fire,until:battle");
+        Assert.Equal("wait", ann.Melee.Chat.Entry!.Text);
+        ann.Melee.PressChat(TextKey.Cancel, null);
+        Assert.Equal(0, Relay(t));
+        t.Kill(Top);
+        t.Until(() => t.Host.Pick!.State == MeleePickState.Over && ann.Melee.Pick!.State == MeleePickState.Over);
+        Write(ann.Melee, "gg");
+        Write(t.Host, "gg");
+        Assert.Equal(2, Relay(t));
+        t.Run(24);
+        Assert.Equal((MeleePickState.Over, MeleePickState.Over), (t.Host.Pick!.State, ann.Melee.Pick!.State));   // still up: what's typed is none of its keys
+    }
+
+    [Fact]
+    public void TheLineBesideTheScreenSaysTheChatsKeysWhileItIsOpenAndAnEnterTooSoonIsSaidOnce()
+    {
+        var t = new Table();
+        var ann = t.Join("Ann");
+        t.Settle();
+        string sides = ann.Melee.Line!;
+        for (int i = 0; i < PlayerChat.Burst; ++i)
+            Write(ann.Melee, $"{i}");
+        ann.Melee.OpenChat();
+        Assert.Equal(PlayerChat.Keys, ann.Melee.Line);
+        ann.Melee.PressChat(null, "more");
+        ann.Melee.Heard.Take();
+        ann.Melee.PressChat(TextKey.Select, null);
+        ann.Melee.PressChat(TextKey.Select, null);
+        Assert.Equal(PlayerChat.TooSoon, ann.Melee.Line);
+        Assert.Equal("more", ann.Melee.Chat.Entry!.Text);
+        Assert.Equal(2, ann.Melee.Heard.Take().Count(c => c.Kind == SoundCueKind.Menu));
+        t.Run(24);   // a second on, one more goes
+        ann.Melee.PressChat(TextKey.Select, null);
+        Assert.Null(ann.Melee.Chat.Entry);
+        t.Run(24 * 20);
+        Assert.Equal(sides, ann.Melee.Line);
+        Assert.Equal(PlayerChat.Burst + 1, Relay(t));
+        // Shown for as long as in a story game.
+        Assert.Equal(PlayerChat.MostShown, ann.Melee.Chat.Shown.Count);
+        t.Run(24 * 9);
+        Assert.NotEmpty(ann.Melee.Chat.Shown);
+        t.Run(24 * 2);
+        Assert.Empty(ann.Melee.Chat.Shown);
+    }
+
+    [Fact]
+    public void MessagesPassInTheHostsPauseTooAndARefusalMakesNoSoundThere()
+    {
+        var (t, ann) = InBattle();
+        Write(ann.Melee, "hi");
+        Relay(t);
+        t.Host.TogglePause();
+        t.Leave(ann);
+        t.Host.Heard.Take();
+        t.Host.OpenChat();
+        Assert.StartsWith(PlayerChat.Alone, t.Host.Line!.Split('\n')[^1]);
+        Assert.Empty(t.Host.Heard.Take());   // else it would sound as the pause ends
+        Assert.NotEmpty(t.Host.Chat.Shown);
+        t.Run(24 * 11);
+        Assert.True(t.Host.Paused);
+        Assert.Empty(t.Host.Chat.Shown);
+    }
+
+    [Fact]
+    public void TheHostTakesNothingFromStrangersNorTooMuchFromAGuest()
+    {
+        var t = new Table();
+        t.Join("\u202EAnn");
+        t.Join("Bob");
+        Assert.False(t.Host.GuestChat(999, "who?"));
+        Assert.False(t.Host.GuestChat(100, " \n "));
+        Assert.False(t.Host.GuestChat(100, null!));
+        Assert.False(t.Host.OwnChat(""));
+        Assert.True(t.Host.GuestChat(100, "one"));
+        Assert.Equal(new[] { "Ann" }, t.Host.TakeChat().Select(m => m.From));   // cleaned
+        t.Clock += 60;
+        Assert.Equal(HostChat.Burst, Enumerable.Range(0, 40).Count(i => t.Host.GuestChat(100, $"{i}")));
+        Assert.Single(t.Log, l => l.EndsWith("writes too fast: messages dropped", StringComparison.Ordinal));
+        Assert.True(t.Host.GuestChat(101, "me too"));
+        Assert.Equal(HostChat.Burst + 1, t.Host.TakeChat().Count);
+        t.Host.GuestLeft(101);
+        Assert.False(t.Host.GuestChat(101, "gone"));
+        Assert.Equal(new[] { 100L }, t.Host.GuestPeers);
+    }
+
+    [Fact]
+    public void AScriptWritesWithoutTheLine()
+    {
+        var t = new Table();
+        var ann = t.Join("Ann");
+        t.Play("until:joined,chat:hello  Ann ,none:1", "none:2,chat:hi: you");
+        Assert.Equal(2, Relay(t));
+        Assert.Equal(new[] { "Ann: hi: you", "Hal: hello Ann" }, Read(ann.Melee).Order());
+        Assert.Throws<ArgumentException>(() => MeleeScript.Parse("chat:"));
+    }
+}

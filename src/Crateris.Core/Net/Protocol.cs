@@ -335,8 +335,9 @@ public static class Protocol
     /// 64: the chat (docs/plans/chat.md): what a guest writes (SendChat, its
     /// text alone), and what anyone wrote, to everyone in a story game (ShowChat: the
     /// writer's id and name, and the text), both reliable.
+    /// 65: in Super Melee too, the same two messages.
     /// </summary>
-    public const int Version = 64;
+    public const int Version = 65;
     public const int DefaultPort = 24642;
 
     /// <summary>

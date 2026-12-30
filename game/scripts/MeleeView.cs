@@ -121,6 +121,20 @@ public partial class MeleeView : Node2D
         QueueRedraw();
     }
 
+    /// <summary>
+    /// Where the chat's lowest line ends (<see cref="ChatView"/>), in the window's pixels: over the line at the picture's foot,
+    /// or over the setup screen's own message while it's up (who is waited for).
+    /// </summary>
+    public float ChatFoot
+    {
+        get
+        {
+            var picture = Picture(GetViewportRect().Size, out float px);
+            return _melee is { OneRow: true, Setup.Status.Length: > 0 } ? picture.Position.Y + MeleeSetupDrawing.StatusTop * px
+                : _line is { Visible: true } ? _line.Position.Y : picture.End.Y;
+        }
+    }
+
     /// <summary>The melee's last picture put away.</summary>
     public void Close()
     {

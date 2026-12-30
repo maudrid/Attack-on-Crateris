@@ -38,6 +38,18 @@ public interface IHosted
 
     /// <summary>The connections to close now, each once.</summary>
     IReadOnlyList<long> TakePeersToDrop();
+
+    /// <summary>The peers of the guests in the game, who are sent what's written in the chat.</summary>
+    IEnumerable<long> GuestPeers { get; }
+
+    /// <summary>A guest wrote something to everyone in the chat (docs/plans/chat.md): whether it goes to them.</summary>
+    bool GuestChat(long peer, string text);
+
+    /// <summary>The host's own player did.</summary>
+    bool OwnChat(string text);
+
+    /// <summary>The messages written since the last call, in order, each for everyone in the game, its writer too.</summary>
+    IReadOnlyList<ChatMessage> TakeChat();
 }
 
 /// <summary>

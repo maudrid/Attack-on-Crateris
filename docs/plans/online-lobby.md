@@ -137,7 +137,7 @@ Typed by the host in the chat line (T; `docs/plans/chat.md`):
 - **By code or from the list,** a banned player is refused before the host's address is given to them ("How it works", step 3).
 - **T opens the line for a host who's alone** too, for the commands: today it says there's no one to write to, and Enter on an ordinary message then says that instead. So does a host whose only guest is still watching the intro, whom `/kick` and `/ban` can name though they aren't in the chat yet.
 - **Where T doesn't open the chat** (the save screen, "Really Quit?", the intro, the lander's report and so on) there are no commands either.
-- **Super Melee** has no chat yet (`chat.md`'s item 3, which waits for a yes); the commands come to it with that, and until then a Super Melee can't be advertised, as the host couldn't put a stranger out.
+- **Super Melee** has chat since 2026-12-30 (`chat.md`'s item 3), but not the commands; until it has them a Super Melee can't be advertised, as the host couldn't put a stranger out.
 
 **Later commands (the owner, 2026-12-30): `/set SETTING VALUES`**, the host changing a setting of the game from the chat. Not part of item 0, but item 0 is built for it: each command is an entry in one table (its name, who may use it, what each of its words may be, what it does), and the completing, `/help`, the answers and the refusals work from that table, so a command added later has them all.
 
@@ -236,7 +236,7 @@ Answered (2026-12-30): the host chooses whether to advertise and whether to set 
 3. **Bans in every game you host, and by internet address too** (for 7 days at most)? Recommended: yes to both, as an id alone is easily changed.
 4. **Names strangers see.** Recommended: no filter or reporting to begin with, only cleaned as chat's are and kept short; whoever runs the service can hide an entry.
 5. **Going public.** Answered: advertising doesn't wait.
-6. **Chat in Super Melee** (`chat.md`'s item 3) brings the commands there. Needed only before a Super Melee can be advertised.
+6. **The commands in Super Melee's chat** (`chat.md`'s item 3, built). Needed only before a Super Melee can be advertised.
 7. **Where a game is hosted from.** The further away the host, the more a battle lags. The list could show the host's part of the world ("Europe"), which Cloudflare tells the service. Recommended: yes, the continent only, beside the ping: there's room for both, and it shows when an estimate is off.
 
 For item 4, not before: the owner signs in to Cloudflare on this computer and says yes to the deploy. The service's address is a free `workers.dev` one, which shows the account's subdomain to anyone who looks, unless a domain is wanted. The default is built into each release, so a domain, which can be pointed elsewhere later, is the safer one if the service may ever move.

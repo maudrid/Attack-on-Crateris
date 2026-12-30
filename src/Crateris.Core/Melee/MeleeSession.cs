@@ -64,7 +64,7 @@ public sealed record MeleeResult(uint Seed, int Frames, MeleePickOutcome Outcome
 /// <see cref="Line"/> beside it; the client's sound gives it
 /// <see cref="SoundPlaying"/> and plays <see cref="MusicScene"/>.
 /// </summary>
-public abstract class MeleeSession
+public abstract partial class MeleeSession
 {
     /// <summary>A battle frame, and what the Godot layer advances by each physics frame: 24 a second, in ticks.</summary>
     public const int FrameTicks = MenuInput.OneSecond / 24;
@@ -270,6 +270,7 @@ public abstract class MeleeSession
     public void Advance(int ticks)
     {
         long until = Now + ticks;
+        Chat.Advance((double)ticks / MenuInput.OneSecond);
         BeforeTurns();
         while (Phase != MeleePhase.Closed && !Paused && Due <= until)
         {
@@ -433,7 +434,7 @@ public abstract class MeleeSession
 
     /// <summary>
     /// The line beside the screen while the melee has guests: the last thing
-    /// said to everyone, for a while, or else who has each side. Null for none.
+    /// said to everyone, for a while, or else the chat's keys while its line is open, or who has each side. Null for none.
     /// Only the newest thing said while there's one row for it (<see cref="OneRow"/>).
     /// </summary>
     public string? Line
@@ -441,7 +442,8 @@ public abstract class MeleeSession
         get
         {
             var said = _notices.Where(n => Now < n.Until).Select(n => n.Text).ToArray();
-            return said.Length > 0 ? OneRow ? said[^1] : string.Join("\n", said) : Hosted && Phase != MeleePhase.Closed ? SidesLine : null;
+            return said.Length > 0 ? OneRow ? said[^1] : string.Join("\n", said)
+                : Chat.Entry is not null ? PlayerChat.Keys : Hosted && Phase != MeleePhase.Closed ? SidesLine : null;
         }
     }
 

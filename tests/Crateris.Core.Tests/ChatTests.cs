@@ -362,13 +362,12 @@ public class ChatTests
         host.Hello(1, "a", "Ann", Protocol.Version);
         Assert.Equal(JoinResult.Intro, host.Hello(2, "b", "Bob", Protocol.Version, intro: true).Result);
         Assert.True(host.GuestChat(1, " Hello\nall "));
-        Assert.True(host.Chat("host", "Hi Ann"));
+        Assert.True(host.OwnChat("Hi Ann"));
         Assert.Equal(new[] { new ChatMessage("a", "Ann", "Hello all"), new ChatMessage("host", "Host", "Hi Ann") }, host.TakeChat());
         Assert.Empty(host.TakeChat());   // once
         // Not from one watching the intro, a stranger or a player gone, nor with nothing in it.
         Assert.False(host.GuestChat(2, "early"));
         Assert.False(host.GuestChat(7, "who?"));
-        Assert.False(host.Chat("nobody", "who?"));
         Assert.False(host.GuestChat(1, "\u202E "));
         Assert.False(host.GuestChat(1, null!));
         Assert.Empty(host.TakeChat());
@@ -381,7 +380,6 @@ public class ChatTests
         Assert.Equal(new[] { "paused?", "a talk" }, Texts(host.TakeChat()));
         host.GuestLeft(1);
         Assert.False(host.GuestChat(1, "gone"));
-        Assert.False(host.Chat("a", "gone"));
         Assert.Empty(host.TakeChat());
     }
 
@@ -411,11 +409,11 @@ public class ChatTests
         host.Logged += log.Add;
         host.Hello(1, "a", "Ann", Protocol.Version);
         host.Hello(2, "b", "Bob", Protocol.Version);
-        Assert.Equal(HostSession.ChatBurst, Enumerable.Range(0, 40).Count(i => host.GuestChat(1, $"{i}")));
-        Assert.Equal(HostSession.ChatBurst, host.TakeChat().Count);
+        Assert.Equal(HostChat.Burst, Enumerable.Range(0, 40).Count(i => host.GuestChat(1, $"{i}")));
+        Assert.Equal(HostChat.Burst, host.TakeChat().Count);
         Assert.Single(log, l => l == "a writes too fast: messages dropped");
         Assert.True(host.GuestChat(2, "me too"));   // each has a rate of their own
-        now += 1 / HostSession.ChatPerSecond;
+        now += 1 / HostChat.PerSecond;
         Assert.True(host.GuestChat(1, "again"));
         Assert.False(host.GuestChat(1, "and again"));
         Assert.Equal(2, log.Count(l => l == "a writes too fast: messages dropped"));

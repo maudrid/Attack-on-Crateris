@@ -1,6 +1,6 @@
 # Text chat between players
 
-**Status:** the owner's go-ahead of 2026-12-30: the plan, then items 1 and 2 (the story game), then stop so they can try it. Item 3 (Super Melee) waits for a yes. See "Progress".
+**Status:** all three items are built: the story game's (items 1 and 2), and Super Melee's (item 3, the owner's go-ahead of 2026-12-30). See "Progress".
 
 ## Goal
 
@@ -22,6 +22,7 @@ Mine, each the simplest that fits "in every activity"; the owner may change any.
 5. **What a message may be:** 200 characters, on one line. Line breaks and other control characters become spaces; invisible format characters (which could turn a line round) are dropped, but for the two joiners some scripts and emoji need. The host cleans what it's sent whatever the sender's game did; an empty one goes nowhere. The writer's name is cleaned the same way.
 6. **Not too fast:** a player's own game lets 5 go at once and one a second after that, the text kept in the line meanwhile. The host lets a guest send twice that and drops the rest, so a changed client can't flood the others.
 7. **No sound** as a message comes. To be judged by playing.
+8. **In Super Melee** the same, but for these. T opens the line anywhere in it, the game over too, which goes on only at Enter or Esc; not where a team's name is typed or under "Really Quit?". While it's open no ship at that keyboard has keys, a second player's neither, and the pick's cursor stays. The messages show over the line at the picture's foot, or over the setup screen's green message while that's up; the line at the foot says the keys (Enter, Esc) meanwhile. A guest who watches reads and writes as the others do. A script's `chat:TEXT` step (`--melee-script`) writes too.
 
 **Planned on top of it:** the host's commands, lines that start with `/` (`/kick`, `/ban`, `/help`, later `/set`), completed as they're typed: `docs/plans/online-lobby.md`, "Kick and ban". They change readings 1 to 4 and 6: such a line isn't sent to anyone; `/bans` and `/help` leave the line open; it opens for a host who's alone; the answers are lines with no writer, and a command's choices show above the line; commands aren't held to the messages' rate.
 
@@ -29,12 +30,12 @@ Mine, each the simplest that fits "in every activity"; the owner may change any.
 
 1. **The core and the network (S).** `Session/ChatMessage.cs` (a message, its cleaning, the rate), `Session/PlayerChat.cs` (a player's side: the line, the messages kept and shown, those to send), `HostSession` taking and relaying them, two calls on the wire (SendChat to the host, ShowChat from it; both reliable), protocol 64. A script's `chat:TEXT` step sends one. Tests; the network test's scenario `chat`.
 2. **Typing and reading in the story game (S).** T and the line's keys; `ChatView`, its lines laid out by `Presentation/ChatLayout.cs`; giving on G everywhere T was named (the keys no control may have, F1's list, the debug text, the documents). `docs/how-to-try/chat.md`.
-3. **Super Melee (S; waits).** The same `PlayerChat` in a melee's session, on the setup screen, the picks and the battle; the melee's own line at the picture's foot and its key handling are its own. With two at one keyboard, either types, under the first one's name.
+3. **Super Melee (S).** The same `PlayerChat` in a melee's session, on the setup screen, the picks, the battle and the game over; the melee's own line at the picture's foot and its key handling are its own. The host's side (`HostChat`) shared with the story game's. Protocol 65. With two at one keyboard, either types, under the first one's name.
 
 ## Progress
 
 | Item | State | Where |
 | --- | --- | --- |
-| 1. The core and the network | Built | `src/Crateris.Core/Session/ChatMessage.cs` (`ChatMessage.Clean`, `ChatRate`), `PlayerChat.cs`, `PlayerSession.Chat.cs` (kept by `ForLoadedGame`), `HostSession.cs` (`GuestChat`, `Chat`, `TakeChat`), `InputScript.cs` (`chat:TEXT`), `Net/Protocol.cs` (64), `game/scripts/Main.cs` (`SendChat`, `ShowChat`). Tests: `ChatTests`; the network test's `chat` |
+| 1. The core and the network | Built | `src/Crateris.Core/Session/ChatMessage.cs` (`ChatMessage.Clean`, `ChatRate`), `PlayerChat.cs`, `PlayerSession.Chat.cs` (kept by `ForLoadedGame`), `HostSession.cs` (`GuestChat`, `OwnChat`, `TakeChat`; the relay itself in `HostChat.cs` since item 3), `InputScript.cs` (`chat:TEXT`), `Net/Protocol.cs` (64), `game/scripts/Main.cs` (`SendChat`, `ShowChat`). Tests: `ChatTests`; the network test's `chat` |
 | 2. Typing and reading in the story game | Built | `PlayerSession.Chat.cs` (`OpenChat`, `ChatHasKey`, `PressChat`), `src/Crateris.Presentation/ChatLayout.cs`, `game/scripts/ChatView.cs`, `Main.cs` (T, the line's keys, G), `ClientSettings.cs` (`Reserved`). Tests: `ChatTests`, `ChatLayoutTests`. Driven with real key presses in windows, as a guest: in hyperspace, over the menu and the star map, in a talk and in a battle. `docs/how-to-try/chat.md` |
-| 3. Super Melee | Waits for the owner's yes | |
+| 3. Super Melee | Built | `src/Crateris.Core/Session/HostChat.cs`, `IHosted` (`GuestPeers`, `GuestChat`, `OwnChat`, `TakeChat`), `src/Crateris.Core/Melee/MeleeSession.Chat.cs`, `MeleeHost.Guests.cs`, `MeleeScript.cs` (`chat:TEXT`), `Net/Protocol.cs` (65), `game/scripts/Main.cs` (`SendChats`, the line's keys), `MainMelee.cs` (T), `MeleeView.cs` (`ChatFoot`). Tests: `MeleeGuestTests.Chat.cs`; the network test's `melee-chat`. Driven with real key presses in a guest's window: on the setup screen, waiting for the host, in a pick, a battle and at the game over |

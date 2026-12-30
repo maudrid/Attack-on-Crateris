@@ -325,6 +325,22 @@ public sealed partial class MeleeHost
 
     public bool InGame(long peer) => _guests.ContainsKey(peer);
 
+    public IEnumerable<long> GuestPeers => _guests.Keys;
+
+    private readonly HostChat _chat = new();
+
+    /// <summary>
+    /// A guest wrote something to everyone in the melee, whatever it's doing:
+    /// false, dropped, from a peer not in it, with nothing in it, or too soon
+    /// after its others (<see cref="HostChat"/>). Under their own name: a second player at their keyboard writes as them.
+    /// </summary>
+    public bool GuestChat(long peer, string text) =>
+        _guests.TryGetValue(peer, out var guest) && _chat.Take(peer, guest.Id, guest.Name, text, Clock(), Log);
+
+    public bool OwnChat(string text) => _chat.Say(HostId, HostName, text);
+
+    public IReadOnlyList<ChatMessage> TakeChat() => _chat.TakeAll();
+
     /// <summary>
     /// A guest's gone (rule 25): off the sides, any confirmation taken back
     /// if they were on one; and in a battle their side the next of its
@@ -335,6 +351,7 @@ public sealed partial class MeleeHost
     {
         _connections.Players.Remove(peer);
         _connections.Forget(peer);
+        _chat.Forget(peer);
         if (!_guests.Remove(peer, out var guest))
             return;
         int number = guest.Number;

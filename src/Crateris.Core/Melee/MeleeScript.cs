@@ -31,12 +31,13 @@ namespace Crateris.Core.Melee;
 /// player on the sides has confirmed the battle).</item>
 /// <item>f10, pause: the key, once.</item>
 /// <item>type:TEXT: a text typed.</item>
+/// <item>chat:TEXT: a text written to the other players (docs/plans/chat.md), without the line; no commas in it.</item>
 /// </list>
 /// </summary>
 public sealed class MeleeScript
 {
     private sealed record Step(MenuKeys Menu = 0, BattleInput Ship = 0, int Frames = 1, bool Tap = false, string? Until = null,
-        string? Typed = null, bool F10 = false, bool Pause = false);
+        string? Typed = null, bool F10 = false, bool Pause = false, string? Chat = null);
 
     private static readonly Dictionary<string, MenuKeys> MenuNames = new()
     {
@@ -93,6 +94,13 @@ public sealed class MeleeScript
                 steps.Add(new Step(Typed: typing[5..]));
                 continue;
             }
+            if (raw.TrimStart() is var writing && writing.StartsWith("chat:", StringComparison.Ordinal))
+            {
+                if (writing.Length == 5)
+                    throw new ArgumentException("--melee-script's chat: has no text");
+                steps.Add(new Step(Chat: writing[5..]));
+                continue;
+            }
             string part = raw.Trim();
             if (part.StartsWith("until:", StringComparison.Ordinal))
             {
@@ -126,7 +134,7 @@ public sealed class MeleeScript
                     ship |= flight;
                 else
                     throw new ArgumentException($"--melee-script has no step \"{name}\" ({string.Join(", ", MenuNames.Keys)}, "
-                                                + $"{string.Join(", ", ShipNames.Keys)}, none, until:STATE, f10, pause, type:TEXT)");
+                                                + $"{string.Join(", ", ShipNames.Keys)}, none, until:STATE, f10, pause, type:TEXT, chat:TEXT)");
             }
             steps.Add(new Step(menu, ship, colon >= 0 ? frames : 2, Tap: colon < 0));
         }
@@ -150,6 +158,8 @@ public sealed class MeleeScript
         Hold(melee, up ? 0 : step.Menu, up ? 0 : step.Ship);
         if (step.Typed is { } text)
             melee.Input.Type(text);
+        if (step.Chat is { } message)
+            melee.Chat.Say(message);
         if (step.F10)
             melee.AskQuit();
         if (step.Pause)

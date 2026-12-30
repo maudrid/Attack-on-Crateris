@@ -1,6 +1,6 @@
 # How to try it: chat
 
-Players in a story game can write to each other, whatever each is doing. Super Melee doesn't have it yet (`docs/plans/chat.md`, item 3).
+Players in a story game or a Super Melee can write to each other, whatever each is doing (`docs/plans/chat.md`).
 
 **The giving screen has moved:** T opens the chat now, and **G** gives. If you had bound G to a flight or battle control, that key is left out (the log says so): bind another in Setup.
 
@@ -23,6 +23,19 @@ Use the Godot 4 .NET (mono) build, and give a testing host a `--save` file of it
 5. **Limits.** A line takes 200 characters. Send more than five quickly: the sixth says to wait a second and keeps your text.
 6. **Alone.** As the host with no guest, T says there's no one to write to.
 
+## In Super Melee
+
+```
+godot --path game -- --melee --no-upnp --name Hal
+godot --path game -- --join 127.0.0.1 --name Ann --id ann --settings /tmp/ann.json
+```
+
+1. **On the setup screen.** Press T and write: the messages are just above the line at the foot, or above the green one ("Waiting for Hal to confirm.") while that's up. Hold the Enter that sends: it doesn't press Battle!.
+2. **In a pick and a battle.** The cursor stays and the ship coasts while you type. With two at one keyboard that goes for both ships, and either writes, under the first one's name.
+3. **At the game over.** Write "gg": it stays up until Enter or Esc with the line closed.
+4. **Watching.** A friend on no side writes and reads too.
+5. **A team's name.** T is a letter there. Alone in the melee, T says there's no one to write to.
+
 ## What to judge
 
 - Whether 10 seconds is long enough, and whether you miss messages with no sound as they come.
@@ -30,4 +43,4 @@ Use the Godot 4 .NET (mono) build, and give a testing host a `--save` file of it
 
 ## The tests
 
-`python3 tools/run_tests.py world drawing` has `ChatTests` and `ChatLayoutTests`; `python3 tools/test_network.py --only chat` plays a host and two guests writing to each other, one through a connection that loses a fifth of its packets.
+`python3 tools/run_tests.py world drawing` has `ChatTests` and `ChatLayoutTests`; `MeleeGuestTests` (topic `melee`) has Super Melee's. `python3 tools/test_network.py --only chat,melee-chat` plays a host and two guests writing to each other in each, one through a connection that loses a fifth of its packets.

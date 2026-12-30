@@ -222,8 +222,11 @@ public sealed class MeleeSetupDrawing
             _message = "";   // painted over: drawn again at the next turn
     }
 
+    /// <summary>Where the status message's place begins, in rows from the screen's top.</summary>
+    public const int StatusTop = 201;
+
     // MELEE_STATUS_*'s place for the status message, under the bottom fleet's name.
-    private static readonly URect StatusRect = new(1, 201, Columns * (BoxSize + BoxSpace), 38);
+    private static readonly URect StatusRect = new(1, StatusTop, Columns * (BoxSize + BoxSpace), 38);
 
     // DrawMeleeStatusMessage, when the message is another: UQM's netmelee's, the port's words (stage 6d item 8).
     private void DrawStatus()

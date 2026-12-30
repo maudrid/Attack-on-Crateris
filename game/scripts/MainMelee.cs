@@ -183,6 +183,8 @@ public partial class Main
     // What the frame has for the other computers, under the host screen too: a host's to each guest, a guest's to the host.
     private void SendMelee(MeleeSession melee)
     {
+        if (Hosting is not null || _connected)
+            SendChats(melee.Chat);
         if (melee is MeleeHost host)
         {
             foreach (var (peer, state) in host.StateUpdates())
@@ -257,7 +259,7 @@ public partial class Main
 
     /// <summary>
     /// A key going down in a melee: UQM's menu keys by its menu.key, the
-    /// player's flight keys and a second player's (one key can be both's), F10 and the pause, and the text it types. A
+    /// player's flight keys and a second player's (one key can be both's), F10, the pause and the chat's T, and the text it types. A
     /// scripted melee has none.
     /// </summary>
     private void MeleeKey(MeleeSession melee, InputEventKey k)
@@ -272,6 +274,15 @@ public partial class Main
             if (k.Keycode == Key.F10)
             {
                 melee.AskQuit();
+                return;
+            }
+            // The chat's line has every key while it's open (_UnhandledInput): those held come up now, the ships' too.
+            if (k.Keycode == Key.T && melee.ChatHasKey)
+            {
+                melee.OpenChat();
+                if (melee.Chat.Entry is not null)
+                    MeleeLetGo();
+                _taken.Take((long)k.Keycode);
                 return;
             }
             if (k.Keycode is Key.P or Key.Pause)
@@ -303,7 +314,7 @@ public partial class Main
         melee.Input.BattleKeyUp(1, bound.Second);
     }
 
-    // The window's focus gone: the keys held come up elsewhere.
+    // The keys held come up elsewhere: the window's focus gone, or the chat's line opening.
     private void MeleeLetGo()
     {
         foreach (var key in _meleeKeys.Keys.ToList())

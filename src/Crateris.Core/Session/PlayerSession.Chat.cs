@@ -17,10 +17,10 @@ public sealed partial class PlayerSession
     public PlayerChat Chat { get; private init; } = new();
 
     /// <summary>What the message strip says while the chat's line is open.</summary>
-    public const string ChatKeys = "Enter: send; Esc: close";
+    public const string ChatKeys = PlayerChat.Keys;
 
     /// <summary>What T says with no one else in the game.</summary>
-    public const string ChatAlone = "There's no one else in the game to write to.";
+    public const string ChatAlone = PlayerChat.Alone;
 
     /// <summary>
     /// Whether T is the chat's: not while a name or the star map's search is
@@ -66,7 +66,7 @@ public sealed partial class PlayerSession
                 Sound(MenuSound.Failure);
                 break;
             case PlayerChat.Pressed.TooFast:
-                Refused("Not so fast: wait a second and press Enter again.");
+                Refused(PlayerChat.TooSoon);
                 break;
         }
     }

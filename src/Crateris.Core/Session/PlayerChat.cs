@@ -27,6 +27,10 @@ public sealed class PlayerChat
     public const int Burst = 5;
     public const double PerSecond = 1;
 
+    /// <summary>What's said while the line is open, of T with no one else in the game, and of an Enter too soon after others.</summary>
+    public const string Keys = "Enter: send; Esc: close", Alone = "There's no one else in the game to write to.",
+        TooSoon = "Not so fast: wait a second and press Enter again.";
+
     private readonly List<(ChatMessage Message, double Until)> _messages = new();
     private readonly Queue<string> _toSend = new();
     private readonly ChatRate _rate = new(Burst, PerSecond);

@@ -1292,12 +1292,41 @@ public partial class Main : Node2D
     [Rpc(MultiplayerApi.RpcMode.AnyPeer, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
     private void StarMap(int game, byte[] message) => _host?.GuestStarMap(Multiplayer.GetRemoteSenderId(), message, game);
 
-    // The chat (docs/plans/chat.md, protocol 64): what a guest writes, and what anyone wrote, sent to all in the game.
+    // The chat (docs/plans/chat.md, protocols 64 and 65), a story game's or a melee's: what a guest writes, and what
+    // anyone wrote, sent to all in the game.
     [Rpc(MultiplayerApi.RpcMode.AnyPeer, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
-    private void SendChat(string text) => _host?.GuestChat(Multiplayer.GetRemoteSenderId(), text);
+    private void SendChat(string text) => Hosting?.GuestChat(Multiplayer.GetRemoteSenderId(), text);
 
     [Rpc(MultiplayerApi.RpcMode.Authority, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
-    private void ShowChat(string fromId, string from, string text) => _player?.ShowChat(new ChatMessage(fromId, from, text));
+    private void ShowChat(string fromId, string from, string text) => ShowChat(new ChatMessage(fromId, from, text));
+
+    private void ShowChat(ChatMessage message)
+    {
+        if (_melee is not null)
+            _melee.ShowChat(message);
+        else
+            _player?.ShowChat(message);
+    }
+
+    // What this player has written goes to the host; the host's own and its guests' to everyone in the game.
+    private void SendChats(PlayerChat chat)
+    {
+        if (Hosting is not { } hosting)
+        {
+            foreach (var text in chat.TakeSent())
+                RpcId(1, MethodName.SendChat, text);
+            return;
+        }
+        foreach (var text in chat.TakeSent())
+            hosting.OwnChat(text);
+        foreach (var message in hosting.TakeChat())
+        {
+            ShowChat(message);
+            if (Multiplayer.MultiplayerPeer is ENetMultiplayerPeer)
+                foreach (long peer in hosting.GuestPeers)
+                    RpcId(peer, MethodName.ShowChat, message.FromId, message.From, message.Text);
+        }
+    }
 
     [Rpc(MultiplayerApi.RpcMode.AnyPeer, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
     private void StarbaseRedraw() => _host?.GuestStarbaseRedraw(Multiplayer.GetRemoteSenderId());
@@ -1695,15 +1724,7 @@ public partial class Main : Node2D
                     foreach (var (peer, gift) in guestGifts)
                         RpcId(peer, MethodName.ShowGift, gift.Encode());
                 }
-                foreach (var text in _player.Chat.TakeSent())
-                    _host.Chat(_host.HostId, text);
-                foreach (var message in _host.TakeChat())
-                {
-                    _player.ShowChat(message);
-                    if (Multiplayer.MultiplayerPeer is ENetMultiplayerPeer)
-                        foreach (long peer in _host.GuestPeers)
-                            RpcId(peer, MethodName.ShowChat, message.FromId, message.From, message.Text);
-                }
+                SendChats(_player.Chat);
                 var (ownReports, guestReports) = _host.TakeReports();
                 foreach (var report in ownReports)
                     _player.ShowReport(report);
@@ -1739,8 +1760,7 @@ public partial class Main : Node2D
                     RpcId(1, MethodName.RenameShip, _player.Game, captain, name);
                 foreach (var message in _player.TakeStarMapMessages())
                     RpcId(1, MethodName.StarMap, _player.Game, message.Encode());
-                foreach (var text in _player.Chat.TakeSent())
-                    RpcId(1, MethodName.SendChat, text);
+                SendChats(_player.Chat);
                 if (_player.TakeRevive() is var (wreck, crew))
                     RpcId(1, MethodName.Revive, wreck, crew);
                 foreach (var thing in _player.TakePlaceChoices())
@@ -1929,14 +1949,18 @@ public partial class Main : Node2D
         // The chat's line (docs/plans/chat.md), open, takes every other key, over whatever is under it: typed as UQM's
         // text entry takes them. The T that opened it types nothing, held; the keys held as it closes aren't the game's
         // till they've come up, as when the giving screen closes.
-        if (e is InputEventKey { Pressed: true } tk && _player is { Scripted: false, Chat.Entry: not null } writer
+        var chat = _melee is not null ? _melee.Chat : _player is { Scripted: false } ? _player.Chat : null;
+        if (e is InputEventKey { Pressed: true } tk && chat?.Entry is not null
                 && _menu is null && !_about.Visible && _saveError is null && _contentError is null)
         {
             if (_taken.Pass((long)tk.Keycode, tk.Echo)
                     && _chatKeys.Down(SaveInput(tk.Keycode), (int)tk.Unicode, tk.Echo, SaveScreenState.Naming) is var (chatKey, written))
             {
-                writer.PressChat(TextKeyOf(chatKey), written);
-                if (writer.Chat.Entry is null)
+                if (_melee is not null)
+                    _melee.PressChat(TextKeyOf(chatKey), written);
+                else
+                    _player!.PressChat(TextKeyOf(chatKey), written);
+                if (chat.Entry is null)
                     TradeClosed();
             }
             GetViewport().SetInputAsHandled();
@@ -2524,8 +2548,12 @@ public partial class Main : Node2D
                 .Concat(_player.MessageLines(holdStatus: _host is null && !_connected))
                 .Append(Undrawn(_player.Screen) ? "This screen couldn't be drawn. F3: what's on it, in words." : "").ToList());
         if (!Headless)
-            _chatView.Show(alone || _menu is not null ? null : _player?.Chat,
-                _player?.Screen == PlayerScreen.Comm ? CommPictureFoot : SisScreen.Window.Y - _strip.Height);
+        {
+            bool covered = _firstRun != null || _contentError != null || _saveError != null || _menu is not null;
+            _chatView.Show(covered ? null : _melee is not null ? _melee.Chat : _player?.Chat,
+                _melee is not null ? _meleeView.ChatFoot
+                : _player?.Screen == PlayerScreen.Comm ? CommPictureFoot : SisScreen.Window.Y - _strip.Height);
+        }
     }
 
     // ---------------------------------------------------- quit / report

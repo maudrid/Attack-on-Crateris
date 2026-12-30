@@ -13,6 +13,7 @@ It's built: the teams and their files (item 1), the battle (item 2), the setup s
 | The battle | Your flight keys: turn, thrust, weapon, special |
 | The game over | **Enter** or **Esc** |
 | Anywhere in it | **F10** asks "Really Quit?" (the arrows and Enter answer) |
+| Anywhere in it, with friends | **T** writes to them ([chat](chat.md)) |
 | A pick, the battle, the game over | **P** or **Pause** pauses and goes on (the host's alone) |
 
 The flight keys to begin with are the arrows, **Enter**, **Space** or **Ctrl** for the weapon and **Shift** for the special. A second player at the same keyboard has **W** thrust, **S** down, **A** and **D** turn, **V** weapon, **B** special. Both are changed in Setup, on the Controls page and its Player 2 page (`docs/how-to-try/menus.md`).
@@ -86,6 +87,7 @@ One player opens Super Melee and gives the others the address and port on the fi
 - **Battle!** starts once everyone on the sides has chosen it. The green line under the teams says who's still waited for. Any change takes the confirmations back, and each battle is confirmed anew.
 - **The battle.** You see each other's cursors in the picks, and everyone sees the same battle. The line at the picture's foot, beside the status area, says who has each side and whose turn it is (on the setup screen too, one row while its green message is up). At the end each player on a side presses a key; ten seconds after the first it goes on without the rest.
 - **The pause** is the host's alone.
+- **Writing.** T opens a line to write to everyone, those watching too; Enter sends it, Esc closes it. Your ship takes no keys meanwhile.
 - **Leaving: F10.** In a battle, its Yes from the host or anyone on a side ends the battle for everyone, back to the setup screen. A friend who's watching, or anyone but the host at the game over or on the setup screen, goes alone to their main menu. If a friend drops out in a battle, the next player on their side flies on, or the computer (Good). The host leaving ends it for all.
 
 **On one computer, two windows:** start `godot --path game -- --melee --name Hal`, then `godot --path game -- --join 127.0.0.1 --name Ann --id ann --settings /tmp/ann.json` (a settings file of its own, so the two don't share one).
@@ -152,7 +154,7 @@ Ann takes the top side and confirms, Hal starts the battle, they fight for two s
 
 ```
 CRATERIS_CONTENT=~/Downloads/uqm-0.8.0-content.uqm python3 tools/run_tests.py melee
-CRATERIS_CONTENT=~/Downloads/uqm-0.8.0-content.uqm python3 tools/test_network.py --only melee,melee-menu,melee-guests,melee-lossy
+CRATERIS_CONTENT=~/Downloads/uqm-0.8.0-content.uqm python3 tools/test_network.py --only melee,melee-menu,melee-guests,melee-chat,melee-lossy
 ```
 
 By item:
@@ -165,7 +167,7 @@ By item:
 - **Friends** (item 8): `MeleeCodecTests` and `MeleeGuestTests`.
 - **Two at one keyboard** (item 9): in `MeleeHostTests` and `MeleeGuestTests`; the keys and Setup's page in `ClientSettingsTests` and `SetupScreenTests` (topic `world`).
 
-The network test plays whole melees headless: `melee` (a host alone, two at one keyboard, damaged settings), `melee-menu` (from the main menu and back, twice), `melee-guests` (a player and a watcher, the player's program killed in the second battle) and `melee-lossy` (a fifth of the packets lost).
+The network test plays whole melees headless: `melee` (a host alone, two at one keyboard, damaged settings), `melee-menu` (from the main menu and back, twice), `melee-guests` (a player and a watcher, the player's program killed in the second battle), `melee-chat` (the host, a player and a watcher writing to each other) and `melee-lossy` (a fifth of the packets lost).
 
 ## Not tried yet
 
