@@ -15,7 +15,7 @@ dotnet build game/Crateris.Game.csproj
 godot --headless --import --path game
 ```
 
-The UQM content alone has all the music and the sounds. The 3DO version's music and voices are optional add-ons: get them on the first-run screen or from the about screen (**F1**); one got there is used from the game's next start.
+The UQM content alone has all the music and the sounds. The 3DO version's music and voices are optional add-ons: get them on the first-run screen or from the about screen (**F1**); one got there once the game is running is used from its next start.
 
 ## Setup's Sound page (item 9)
 

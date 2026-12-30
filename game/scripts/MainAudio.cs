@@ -60,7 +60,7 @@ public partial class Main
         foreach (var addon in new[] { OfficialPackages.Music, OfficialPackages.Voice })   // LoadKernel's order
         {
             bool music = addon == OfficialPackages.Music;
-            bool wanted = music ? _settings.Music3do : _settings.Speech, failed = false;
+            bool wanted = AddonOn(addon), failed = false;
             var file = OfficialPackages.StampOf(userFolder, addon);
             try
             {
@@ -82,6 +82,28 @@ public partial class Main
             bool here = OfficialPackages.IsInstalled(userFolder, addon);
             Log($"{addon.Title}: {((music ? _addons.Music : _addons.Speech) ? "loaded" : failed ? "here, not loaded" : !here ? "not here" : "here, turned off in Setup")}");
         }
+    }
+
+    /// <summary>Whether the settings have an add-on used when it's here (Setup's Sound page).</summary>
+    private bool AddonOn(OfficialPackage addon) => addon == OfficialPackages.Music ? _settings.Music3do : _settings.Speech;
+
+    /// <summary>
+    /// The first-run screen's ticks taken into the settings (the owner,
+    /// 2026-12-30): an add-on that's here is used if it was ticked, and
+    /// turned off on Setup's Sound page if not, its file kept. One that isn't
+    /// here leaves its setting as it is.
+    /// </summary>
+    private void KeepAddonChoices(FirstRunScreen screen)
+    {
+        var kept = _settings with
+        {
+            Music3do = screen.Use(OfficialPackages.Music) ?? _settings.Music3do,
+            Speech = screen.Use(OfficialPackages.Voice) ?? _settings.Speech,
+        };
+        if (kept == _settings)
+            return;
+        _settings = kept;
+        KeepSettings("the first-run screen's ticks");
     }
 
     /// <summary>Where a Sound line's add-on stands in this run (Setup's notes: a change waits for the next start).</summary>

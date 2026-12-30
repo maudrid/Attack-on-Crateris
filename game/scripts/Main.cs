@@ -369,7 +369,8 @@ public partial class Main : Node2D
         AddChild(_screens);
         _about = new AboutScreen(ProjectSettings.GlobalizePath("user://")) { Visible = _options.ShowAbout };
         _screens.AddChild(_about);
-        _about.AddonFetched += () => _firstRun?.AddonFetched();
+        _about.AddonFetched += addon => _firstRun?.AddonFetched(addon);
+        _about.BeforePlay = () => _firstRun is not null;
 
         // The client's settings (stage 6a item 7): the window, the keys, the name, id, port and UPnP, the command line's
         // --name, --id, --port and --no-upnp holding over them for the run.
@@ -426,7 +427,7 @@ public partial class Main : Node2D
             return;
         }
         Log(why);
-        _firstRun = new FirstRunScreen(stored, problem, userFolder);
+        _firstRun = new FirstRunScreen(stored, problem, userFolder, addon => !AddonOn(addon));
         _firstRun.Installed += path =>
         {
             if (_firstRun is null)
@@ -444,6 +445,7 @@ public partial class Main : Node2D
                 return;
             }
             Log($"Content installed: {path}");
+            KeepAddonChoices(_firstRun!);
             LoadAddons(installed, userFolder);
             _firstRun!.QueueFree();
             _firstRun = null;
