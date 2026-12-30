@@ -242,8 +242,8 @@ Bugs found in play go back to the code session with the error text, a screenshot
 
 To do:
 
-- [ ] **Contact the UQM community.** Meant to come before going public; the first alpha went out without it (the owner's decision, 2026-12-30)
-- [ ] **Consult a lawyer**, on the content notice, and on the license of the builds: Godot includes parts under Apache-2.0, which goes with GPLv3 but not GPLv2, while the zips' README says "version 2 or later" (see Licensing). Also meant to come before a public release
+- [ ] **Contact the UQM community.** Meant to come before going public; the first alpha went out without it, and the list of open games won't wait for it either (the owner's decisions, 2026-12-30)
+- [ ] **Consult a lawyer**, on the content notice, and on the license of the builds: Godot includes parts under Apache-2.0, which goes with GPLv3 but not GPLv2, while the zips' README says "version 2 or later" (see Licensing). Also meant to come before a public release; the list of open games won't wait for it (the owner's decision, 2026-12-30)
 - [ ] **The name:** search the USPTO and EUIPO trademark registers for Attack on Crateris, and register a domain. The name itself was checked for collisions on 2026-10-31
 - [ ] **Text chat between players:** built in the story game; Super Melee's is planned (`docs/plans/chat.md`, item 3)
 - [ ] **The undocking scene** a joining player sees: a message stands in for it

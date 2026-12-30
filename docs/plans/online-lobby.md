@@ -1,6 +1,6 @@
 # Online lobby: join codes, then a list of open games
 
-**Status:** a plan, waiting for the owner's answers (see "Questions for the owner"). Nothing is built. The owner chose on 2026-12-30: codes through a Cloudflare Durable Object, the game staying on ENet; and asked for a list of open games from the same service, with two choices for the host: advertise the game or not, protect it with a password or not; and for the host to kick or ban a player, with `/kick` and `/ban` in the chat, a ban for good or for a time. They have a Cloudflare account for it.
+**Status:** a plan, waiting for the owner's answers (see "Questions for the owner"). Nothing is built. The owner chose on 2026-12-30: codes through a Cloudflare Durable Object, the game staying on ENet; and asked for a list of open games from the same service, with two choices for the host: advertise the game or not, protect it with a password or not; and for the host to kick or ban a player, with `/kick` and `/ban` in the chat, a ban for good or for a time. They have a Cloudflare account for it. The same day they added: the service's address can be set by the player, the list shows a ping, and advertising doesn't wait for the UQM community or a lawyer.
 
 ## Goal
 
@@ -22,7 +22,7 @@ Made on the host screen ("The screens"), which shows whenever a game is hosted f
 - **The password is for every way in**: the list, the code and the address. It's asked for again at each join, but not when the host loads a save with players connected.
 - **The host can change both during a game**: on the same screen, opened again. A new password holds for those who join from then on; it puts no one out.
 - **Neither is remembered**: each hosting starts not advertised and without a password, so no game is opened to strangers by an old choice.
-- **The password is checked by the host's game**, and is never sent, to the host or to the service. Each join starts with its token from the service; the host's game sends a random number, and the guest's answers with a slow hash (PBKDF2) of the password, that number and the token. From the list or by code this goes through the service before any address is given out. The host takes only tokens given out for its own game, so an answer drawn out by a lookalike game is no use at the real one; by address, where there's no token, a dishonest host could still pass one on live.
+- **The password is checked by the host's game**, and is never sent, to the host or to the service. Each join starts with its token from the service; the host's game sends a random number, and the guest's answers with a slow hash (PBKDF2) of the password, that number, the token and the address of the service the guest's game is using. From the list or by code this goes through the service before any address is given out. The host takes only tokens given out for its own game, and only answers made for its own service, so an answer drawn out by a lookalike game, on this service or another, is no use at the real one; by address, where there's no token, a dishonest host could still pass one on live.
 - **A short password can be guessed** by whoever runs the service or a lookalike game a player answers: they have the number and the answer, and can try words at leisure. The slow hash makes that costly, not impossible, so the game asks for at least 8 characters and says not to use a password from elsewhere.
 - **Wrong tries:** the service limits them by the guest's address, the host's game by address for those who connect to it. Many wrong tries in all only slow the answers down, so a stranger can't lock friends out.
 
@@ -55,6 +55,7 @@ It's today's host screen with lines to choose on, so hosting takes no more key p
 - **The last lines say what the two choices come to**, as they're changed: "Only friends with the code or your address can join."; "Anyone can see and join your game, and those who do can learn your internet address."; and so on for the four.
 - **The choices take effect with Play** (or "Back to the game"), both at once, so a game is never in the list before its password holds. During a game Esc leaves them as they were.
 - **No one joins before the first Play.** The game listens under the screen, as today, so a friend may already have the code; until Play they're told "Waiting for the host to start...", and their game tries again by itself till the host has, or they press Esc. So no one slips in while a password is being typed. Esc on this first showing only moves the light to Play (today it starts the game), so nothing chosen is lost.
+- **With a lobby service of one's own** ("The service's address") the code has it too: `K7M 2QX@lobby.example.org`.
 - **On the internet** is the address the router said, once it opened the port; else the line says what the router answered, as today's screen does.
 - **The port couldn't be opened:** as today, that friends can't join and the game is played alone; no code, Advertise or Password then.
 - **Password:** Enter types in it, an empty one is none. While it's typed the last lines say "At least 8 characters. Don't use one you use elsewhere."; a shorter one is refused, the line still open. It's shown in full while its line is lit, so the host can read it out, and as stars otherwise.
@@ -72,21 +73,23 @@ New Game, then Join, opens this first. It has both ways in: a code or address at
 |   Enter a code or an address                       |
 |   Your name     Gus                                |
 |                                                    |
-|   Host         Game          Players  From         |
-|   Hayes        Story, 2155   1 of 4   N. America   |
-|   Zelnick      Story, 2156   2 of 4   Europe     * |
-|   Burton       Story, 2158   1 of 4   Asia         |
-|   Talana       Story, 2155   4 of 4   Europe       |
+|   Host      Game         Players  Ping  From       |
+|   Zelnick   Story, 2156  2 of 4   ~30   Europe    *|
+|   Hayes     Story, 2155  1 of 4   ~110  N. America |
+|   Talana    Story, 2155  4 of 4   ~40   Europe     |
+|   Burton    Story, 2158  1 of 4   ~210  Asia       |
 |   * needs a password                               |
 |               REFRESH      CANCEL                  |
 +----------------------------------------------------+
 ```
 
-Burton's (another version) and Talana's (full) are dimmed.
+Talana's (full) and Burton's (another version) are dimmed.
 
-- **Enter a code or an address** opens today's join screen, its Host line called "Code or address"; Port is only for an address.
+- **Enter a code or an address** opens today's join screen, its Host line called "Code or address"; Port is only for an address. A code with `@` and a service's address after it is looked up there, whatever the player's own setting.
 - **Room:** the join screen's lines, 16 pixels apart, would be too tall for UQM's 240, so the list's are 10 apart, in a wider box; a long name is cut to its column, and shown whole in the last line while it's lit.
-- **The list** has six games to a page, moving on with the light. Those that can be joined come first, by the host's name; full ones and those of another version come after, dimmed, and Enter on one says why it can't be joined. From is the host's continent (question 7). A story game shows its year in the game, so one can see how far it is.
+- **The list** has six games to a page, moving on with the light. Those that can be joined come first, the lowest ping at the top; full ones and those of another version come after, dimmed, and Enter on one says why it can't be joined. From is the host's continent (question 7). A story game shows its year in the game, so one can see how far it is.
+- **Ping** is an estimate of the round trip to the host, in milliseconds, to the nearest 10 ("Ping in the list"); `?` where the service can't tell. The last line, with the light on a game, says "About 110 ms away." and, from 150 up, that battles will lag.
+- **With a lobby service of the player's own** its address is under the title, so it's plain whose list this is.
 - **It's fetched as the screen opens and every 15 seconds while it's up**, or at once with Refresh; after 2 minutes without a key it stops until the next one, so a screen left open doesn't use up the service's requests for the day; the light stays on its game.
 - **Empty:** "No open games right now." **Not reached:** "Couldn't get the list. A code or an address may still work."
 - **Enter on a game** joins it: the password's box if it has one, then "Joining Zelnick's game..." with Esc giving it up, then the game, as a join by address shows it.
@@ -156,19 +159,43 @@ The service only introduces players to each other. The game's traffic never goes
 
 **What it can't do:** there's no relay. Where the routers' port numbers can't be known beforehand (symmetric NAT: some mobile and shared provider connections) and UPnP doesn't help, the join fails, and the game says so and names the ways round it (another player hosting, Tailscale or ZeroTier). If that turns out to be common, WebRTC with Cloudflare's TURN relay is the next step, and this service would be kept for it.
 
+## The service's address
+
+The default is the project's own service, once it's up; whoever runs their own puts its address in instead.
+
+- **In Setup, on the Network page**, two lines: "Online codes and games" (Yes or No) and "Lobby service", a text entry like the Port's. Empty is the default, shown as "the game's own"; only an address the player typed is kept in the settings, so a later version can bring another default. For one run: `--lobby ADDRESS`, or `--no-lobby`.
+- **Until the default exists** the line is empty and there are no codes or list: Code on the host screen says no lobby service is set.
+- **What's typed** is a name, with a port or path if need be (`lobby.example.org`), reached over https. Plain `http://` is taken only for this computer or the home network, for trying one out; anywhere else, someone on the way could swap the players' addresses.
+- **It's tried as it's typed in:** the game asks the service who it is, and the line says "Works.", "Nothing answers there.", "That isn't a lobby service." or "That service is for another version of the game." It's kept either way, as it may only be down.
+- **Players meet only on the same service.** A list shows one service's games. For a code it needs no setting: the host screen shows it with the service's address (`K7M 2QX@lobby.example.org`), and a friend types it whole. The default's codes stay short. The join screen's line holds 48 characters today and is made longer for it.
+- **Setup opens from the main menu only**, so the address never changes under a game being hosted.
+- **The one address is enough:** the service's greeting names the STUN server to ask (Cloudflare's, unless its owner sets another).
+- **Trust:** whoever runs a service sees what "The service" says it sees, and could pass on a password's answer or a signature made for a game on it. So the setting's note says to use one run by someone you trust. It can't be done to a game on another service, as both have the service's address in them.
+- **Running one:** `server/lobby/README.md` says how, in the owner's own Cloudflare account (free) or, for a home network, on a computer with Cloudflare's own tools (`wrangler dev`), without ping and continent if Cloudflare doesn't fill them in there.
+
+## Ping in the list
+
+**An estimate, not a measurement.** To measure it, the game of everyone looking at the list would have to exchange packets with every host's, so each host's internet address would go to anyone who looks, joined or not, and each host's router would have to be opened for each of them. The list never shows an address, and this would undo it.
+
+- **How:** Cloudflare tells the service, with each connection, roughly where it's from (latitude and longitude) and how long its round trip to Cloudflare takes (`request.cf`, on every plan). The service adds the host's round trip, the looker's, and the time for the distance between them (to begin with 1 ms for each 60 km, there and back), and sends only the sum, rounded to 10.
+- **How good:** enough to tell near from far, which is what it's for. It's wrong for someone on a VPN or whose place Cloudflare has wrong, and it can't see a bad Wi-Fi link that comes and goes. Hence the `~`.
+- **Checked against the real thing:** once connected, ENet measures the round trip itself. The game writes both in its log from item 6 on, and the 60 km is put right from those.
+- **What it gives away:** how far off a host is, about as much as the continent already says; someone asking from many places could narrow it to a region. The places themselves stay in the service, the host's kept while it's connected, a looker's not at all.
+- **Refreshing it** costs nothing extra: it comes with the list. The order doesn't jump about, as a change in the looker's own part moves every game's alike.
+
 ## The service
 
-- A Cloudflare Worker with one Durable Object, in `server/lobby/` (TypeScript), under the project's licence. The game's address for it is a setting, so anyone can run their own.
+- A Cloudflare Worker with one Durable Object, in `server/lobby/` (TypeScript), under the project's licence. Anyone can run their own ("The service's address").
 - **The list looks after itself.** Each host's entry is kept with its WebSocket and goes when that closes. A host that crashes may never close it, so each host pings every 30 seconds and one silent for 90 is hidden; the Durable Object answers pings without waking (`setWebSocketAutoResponse`). A host taking its code back replaces its old connection. Durable Objects sleep between messages (WebSocket hibernation), so an idle host costs next to nothing.
 - **Cost:** nothing expected. The free plan has 100,000 requests a day; a join takes a handful and each look at the list takes one. If the allowance runs out, codes and the list stop until the next day and joining by address goes on working.
-- **What it sees:** players' internet addresses, while a host is connected or a join is being made. It passes on hashed ids, which it can't turn back (unless the player typed a short id of their own in Setup, which can be guessed), and stores neither: only a code and its secret's hash, until an hour after the host's connection ends. Limits on tries per address stop codes being guessed. The README says all this.
+- **What it sees:** players' internet addresses and rough places, while a host is connected or a join is being made. It passes on hashed ids, which it can't turn back (unless the player typed a short id of their own in Setup, which can be guessed), and stores neither: only a code and its secret's hash, until an hour after the host's connection ends. Limits on tries per address stop codes being guessed. The README says all this.
 
 ## What an open list changes
 
 The game has been built for friends: `docs/design.md` has clients trusted, with no anti-cheat. Four things matter once strangers can join:
 
 1. **The host can't remove a player** today. Kick and ban (above) come first.
-2. **A player's id is all that proves who they are.** It's the same in every game they join, and it goes to the host and to every other guest (`ShipSnapshot.Id` and other messages). So a stranger, as a guest or as the host of a listed game, could learn a friend's id and take their ship in another game while they're away. Hiding ids from guests isn't enough, as the host still sees them. Instead each player's game makes a key pair once and keeps the private half to itself: the host's game sends a random number, the joining game signs it with the host's game's id and its join token (or that it has none, joining by address), and the host checks it against the public key kept with the ship since its first join. A host takes only tokens given out for its own game, so a dishonest host can't pass a friend's signature on to another game's code. With no token it still could, live, while the friend joins it: what's left open for joins by address.
+2. **A player's id is all that proves who they are.** It's the same in every game they join, and it goes to the host and to every other guest (`ShipSnapshot.Id` and other messages). So a stranger, as a guest or as the host of a listed game, could learn a friend's id and take their ship in another game while they're away. Hiding ids from guests isn't enough, as the host still sees them. Instead each player's game makes a key pair once and keeps the private half to itself: the host's game sends a random number, the joining game signs it with the host's game's id, its join token and the service's address (or that it has none, joining by address), and the host checks it against the public key kept with the ship since its first join. A host takes only tokens given out for its own game, and only signatures made for its own service, so a dishonest host can't pass a friend's signature on to another game's code, not even with a service of their own. With no token it still could, live, while the friend joins it: what's left open for joins by address.
 3. **A guest matters.** Any player can start story talks, whose choices hold for everyone, and each one's ship stays in the host's save.
 4. **The player's name is their computer's user name unless they change it** (`MainSettings.cs`). The list would publish it.
 
@@ -177,7 +204,7 @@ So, with the password as the way to choose who gets in:
 - **The host can kick and ban** (above). In a game without a password a banned player can come back as someone new, and the game says so as a ban is made.
 - **Ships are safe from strangers** by the signatures above, password or not.
 - **A name is asked for** before a game is first advertised, if the player never chose one.
-- **Advertising without a password gives the host's internet address to anyone who joins from the list.** The host is told so as they choose it. The list itself never shows an address: it shows the host's name and continent, story game (and its year) or Super Melee, players and seats, whether there's a password, and whether the version matches yours.
+- **Advertising without a password gives the host's internet address to anyone who joins from the list.** The host is told so as they choose it. The list itself never shows an address: it shows the host's name, continent and estimated ping, story game (and its year) or Super Melee, players and seats, whether there's a password, and whether the version matches yours.
 
 ## Work, in order
 
@@ -186,27 +213,27 @@ Codes first (items 1 to 4), then the list (5 and 6), then `/set` and the documen
 0. **Kick and ban in the story game (M).** The table of commands (made for `/set` to join later), the commands and `/help`, completing them, their answers, the list of bans and its file, the refusal at the hello and what the player's told (a protocol change). By id and address; the key, the code and the password join them in items 4 and 5. Tests; a scenario in the network test.
 
 1. **A trial between two real networks (S).** Hole punching with Godot's ENet, addresses swapped by hand, no service: does ENet take the port STUN used, does the opening stay alive for 10 minutes, does a guest get in with UPnP off? Needs a second connection, such as a phone's hotspot, and tells us whether the rest is worth building.
-2. **The service, codes only (M).** Codes, taking one back, changing one, a guest's hashed id and address to the host's game first and its yes or no, swapping addresses, limits, its version. Tests run on this computer without Cloudflare.
-3. **The game's side, without screens (M).** In `src/Crateris.Core/Net/`: a STUN client, a lobby client, the order addresses are tried in. Tests against a local stand-in.
-4. **Codes in the game (M).** The host screen shows the code, which a ban changes; the join screen's Host line takes a code or an address; Setup's Network page can turn it off, and so can `--no-lobby`. The host screen warns when the router's own address isn't a public one (the provider shares it, so a forwarded port won't work); today it says the port is open. The README gets the Tailscale way. **Then stop for the owner to try it with friends.**
+2. **The service, codes only (M).** Codes, taking one back, changing one, a guest's hashed id and address to the host's game first and its yes or no, swapping addresses, limits, its greeting (what it is, its version, the STUN server to ask), the guide to running one's own. Tests run on this computer without Cloudflare.
+3. **The game's side, without screens (M).** In `src/Crateris.Core/Net/`: a STUN client, a lobby client for whatever service address it's given (http only close to home), the order addresses are tried in. Tests against a local stand-in.
+4. **Codes in the game (M).** The host screen shows the code, which a ban changes; the join screen's Host line takes a code or an address; Setup's Network page has the two lines, on or off and the service's address, tried as it's typed; `--lobby` and `--no-lobby`; a code with `@` and a service's address, shown and taken. The project's service is put up and its address made the default. The host screen warns when the router's own address isn't a public one (the provider shares it, so a forwarded port won't work); today it says the port is open. The README gets the Tailscale way. **Then stop for the owner to try it with friends.**
 5. **The password, and who's who (M).** The host screen with its lines and the password, opened again during a game (the game menu's Settings; Super Melee's setup screen); the service passing the password's number and answer on before addresses, and limiting wrong tries; the password's box for whoever joins by code or address; bans by key too, with a new password asked for; ids no longer enough to take someone's ship. The checks are the host's game's. It must also settle:
    - **Joining by address with a password.** A connection not in the game is closed after 10 seconds (`HostConnections`), so a guest told "password needed" leaves, types it and connects again; in Super Melee (`MeleeHost`) too.
    - **A ship with no key yet, or a new key** (an existing save; a player's new computer): the host is asked before the key is set or changed, so nobody claims a ship by its id alone. The guest is told, and tries again after the host's yes.
    - **Loading a save** makes every guest say hello again on the same connection: once let in, a player stays let in for the session, their token used or not.
-6. **Advertising and the list (M).** The host screen's Advertise line, for a Super Melee only once it has chat and its commands (`chat.md`'s item 3); the service's list; the Join a game screen with the list, before today's join screen.
+6. **Advertising and the list (M).** The host screen's Advertise line, for a Super Melee only once it has chat and its commands (`chat.md`'s item 3); the service's list, with the ping estimated; the Join a game screen with the list, before today's join screen; the real ping logged beside the estimate.
 7. **`/set` (S to M).** After item 6; which settings, the owner says then.
 8. **Documents (S).** `docs/how-to-try/online.md`, the design's network rows, the README, the release notes.
 
 ## Questions for the owner
 
-Answered (2026-12-30): the host chooses whether to advertise and whether to set a password, which replaces the host saying yes to each stranger; the host kicks and bans from the chat; the owner has a Cloudflare account.
+Answered (2026-12-30): the host chooses whether to advertise and whether to set a password, which replaces the host saying yes to each stranger; the host kicks and bans from the chat; the owner has a Cloudflare account; the service's address is a setting; the list shows a ping; and advertising doesn't wait for the UQM community and a lawyer to be asked (question 5), which stay in `design.md`'s open items.
 
 1. **The trial (item 1)** needs the owner for a few minutes, with a second internet connection.
 2. **Codes for every hosted game?** Recommended: yes, with a setting to turn them off. It means the game contacts Cloudflare whenever you host.
 3. **Bans in every game you host, and by internet address too** (for 7 days at most)? Recommended: yes to both, as an id alone is easily changed.
 4. **Names strangers see.** Recommended: no filter or reporting to begin with, only cleaned as chat's are and kept short; whoever runs the service can hide an entry.
-5. **Going public.** `design.md`'s open items want the UQM community and a lawyer asked before a public release. Does advertising wait for them? Recommended: yes, but not codes between friends.
+5. **Going public.** Answered: advertising doesn't wait.
 6. **Chat in Super Melee** (`chat.md`'s item 3) brings the commands there. Needed only before a Super Melee can be advertised.
-7. **Where a game is hosted from.** The further away the host, the more a battle lags. The list could show the host's part of the world ("Europe"), which Cloudflare tells the service. Recommended: yes, the continent only.
+7. **Where a game is hosted from.** The further away the host, the more a battle lags. The list could show the host's part of the world ("Europe"), which Cloudflare tells the service. Recommended: yes, the continent only, beside the ping: there's room for both, and it shows when an estimate is off.
 
-For item 4, not before: the owner signs in to Cloudflare on this computer and says yes to the deploy. The service's address is a free `workers.dev` one, which shows the account's subdomain to anyone who looks, unless a domain is wanted.
+For item 4, not before: the owner signs in to Cloudflare on this computer and says yes to the deploy. The service's address is a free `workers.dev` one, which shows the account's subdomain to anyone who looks, unless a domain is wanted. The default is built into each release, so a domain, which can be pointed elsewhere later, is the safer one if the service may ever move.
