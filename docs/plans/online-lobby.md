@@ -74,7 +74,7 @@ The service only introduces players to each other. The game's traffic never goes
 - A Cloudflare Worker with one Durable Object, in `server/lobby/` (TypeScript), under the project's licence. The game's address for it is a setting, so anyone can run their own.
 - **The list looks after itself.** Each host's entry is kept with its WebSocket and goes when that closes. A host that crashes may never close it, so each host pings every 30 seconds and one silent for 90 is hidden; the Durable Object answers pings without waking (`setWebSocketAutoResponse`). A host taking its code back replaces its old connection. Durable Objects sleep between messages (WebSocket hibernation), so an idle host costs next to nothing.
 - **Cost:** nothing expected. The free plan has 100,000 requests a day; a join takes a handful and each look at the list takes one. If the allowance runs out, codes and the list stop until the next day and joining by address goes on working.
-- **What it sees:** players' internet addresses, while a host is connected or a join is being made. It passes on hashed ids, which it can't turn back, and stores neither: only a code and its secret's hash, until an hour after the host's connection ends. Limits on tries per address stop codes being guessed. The README says all this.
+- **What it sees:** players' internet addresses, while a host is connected or a join is being made. It passes on hashed ids, which it can't turn back (unless the player typed a short id of their own in Setup, which can be guessed), and stores neither: only a code and its secret's hash, until an hour after the host's connection ends. Limits on tries per address stop codes being guessed. The README says all this.
 
 ## What an open list changes
 
