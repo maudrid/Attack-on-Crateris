@@ -26,16 +26,13 @@ public sealed partial class HostSession : ICommandHost
         public string Name { get; set; } = "";
         public string? Address { get; set; }
         public long? Peer { get; set; }
-        /// <summary>Tells them from others of the same name, once there have been any (0 till then).</summary>
-        public int Number { get; set; }
-        public string Label => Labelled(Name, Number);
     }
 
     /// <summary>How many of those who have left a command can still name: the latest.</summary>
     public const int MostGone = 100;
 
     private readonly List<Known> _known = new();   // those who've left among them by when they last did
-    private readonly Dictionary<string, int> _numbers = new(StringComparer.OrdinalIgnoreCase);   // the last one given, by name
+    private readonly PlayerNames _names = new();   // theirs, and those of the players banned
     private readonly List<PutOutGuest> _putOut = new();
     private readonly HashSet<long> _closing = new();   // the connections of those put out, till they've closed
 
@@ -54,25 +51,9 @@ public sealed partial class HostSession : ICommandHost
             _known.Add(known = new Known(id));
         known.Address = _connections.AddressOf(peer) ?? known.Address;
         known.Peer = peer;
-        if (known.Name == name)
-            return;
-        // Under a new name: one that another has gives each of them a number, theirs from then on, so that what the
-        // host has typed never comes to mean another. One that looks numbered gets one too, and so is no one else's.
         known.Name = name;
-        known.Number = 0;
-        var same = _known.Where(k => k != known && k.Name.Equals(name, StringComparison.OrdinalIgnoreCase)).ToList();
-        foreach (var other in same.Where(k => k.Number == 0))
-            other.Number = NextNumber(other.Name);
-        if (same.Count > 0 || _numbers.ContainsKey(name) || LooksNumbered(name))
-            known.Number = NextNumber(name);
+        _names.Name(id, name);
     }
-
-    private int NextNumber(string name) => _numbers[name] = _numbers.GetValueOrDefault(name) + 1;
-
-    private static string Labelled(string name, int number) => number == 0 ? name : $"{name} #{number}";
-
-    private static bool LooksNumbered(string name) =>
-        name.LastIndexOf(" #", StringComparison.Ordinal) is >= 0 and var at && at + 2 < name.Length && name.AsSpan(at + 2).IndexOfAnyExceptInRange('0', '9') < 0;
 
     // The connection isn't a player's any more; the longest gone is forgotten past so many.
     private void Parted(long peer)
@@ -86,26 +67,30 @@ public sealed partial class HostSession : ICommandHost
             return;
         var oldest = _known.First(k => k.Peer is null);
         _known.Remove(oldest);
-        if (!_known.Any(k => k.Name.Equals(oldest.Name, StringComparison.OrdinalIgnoreCase)))
-            _numbers.Remove(oldest.Name);
+        if (Bans.All.All(b => b.Id != oldest.Id))
+            _names.Forget(oldest.Id);
     }
 
     public IReadOnlyList<NamedPlayer> Players(bool gone) =>
         _known.Where(k => k.Peer is not null).Concat(gone ? _known.Where(k => k.Peer is null).Reverse() : Array.Empty<Known>())
-            .Select(k => new NamedPlayer(k.Label, k.Id, k.Peer is not { } peer ? "has left"
+            .Select(k => new NamedPlayer(_names.Name(k.Id, k.Name), k.Id, k.Peer is not { } peer ? "has left"
                 : _watching.ContainsKey(peer) ? "watching the intro" : null)).ToList();
 
     public IReadOnlyList<NamedPlayer> Banned
     {
         get
         {
-            var all = Bans.All.Select(b => (Ban: b, Name: ChatMessage.NameOf(b.Name))).ToList();
-            var several = all.GroupBy(b => b.Name, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1).Select(g => g.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            var numbers = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-            return all.Select(b => new NamedPlayer(Labelled(b.Name, several.Contains(b.Name) || LooksNumbered(b.Name)
-                ? numbers[b.Name] = numbers.GetValueOrDefault(b.Name) + 1 : 0), b.Ban.Id, Lasting(b.Ban))).ToList();
+            var all = Bans.All;
+            foreach (var ban in all)
+                NameOf(ban);   // (all named first: a second of a name gives the first a number)
+            return all.Select(b => new NamedPlayer(NameOf(b), b.Id, Lasting(b))).ToList();
         }
     }
+
+    // As the player's called if they've been in the game, or else by the name they were banned under.
+    private string NameOf(Ban ban) => _names.Called(ban.Id) ?? _names.Name(ban.Id, ChatMessage.NameOf(ban.Name));
+
+    public IReadOnlyList<string>? Called(string name) => _names.Whose(name);
 
     public string? BansProblem => Bans.Problem is null ? null : $"{Bans.FileName} couldn't be read, so no one banned before is kept out. The log says why.";
 
@@ -132,7 +117,7 @@ public sealed partial class HostSession : ICommandHost
             PutOut(known, peer, ban);
         var said = new List<string>
         {
-            $"{known.Label} is banned {Lasting(ban)}.",
+            $"{_names.Name(id, known.Name)} is banned {Lasting(ban)}.",
             address is not null ? "Their internet address is kept out too, for 7 days at most. As someone new, from another address, they could still join."
                 : "Their address isn't kept out, as it's on your own network or not known. As someone new they could still join.",
         };
@@ -143,15 +128,17 @@ public sealed partial class HostSession : ICommandHost
     public IReadOnlyList<string> Unban(string id)
     {
         var ban = Bans.All.FirstOrDefault(b => b.Id == id);
-        string name = Banned.FirstOrDefault(b => b.Id == id)?.Name ?? "They";
-        if (!Bans.Remove(id, out string? error))
+        if (!Bans.Remove(id, out string? error) || ban is null)
             return new[] { "They aren't banned any more." };
+        string name = NameOf(ban);
+        if (!_known.Any(k => k.Id == id))
+            _names.Forget(id);
         Logged?.Invoke($"{id} unbanned");
         // Their address may still be kept out with another player.
         var said = new List<string>
         {
-            Bans.Of("", ban?.Address) is var (other, _)
-                ? $"{name} isn't banned any more, but their internet address still is, with {Banned.First(b => b.Id == other.Id).Name}'s ban, until {Bans.When(other.AddressUntil!.Value)}."
+            Bans.Holding(ban.Address) is { } other
+                ? $"{name} isn't banned any more, but their internet address still is, with {NameOf(other)}'s ban, until {Bans.When(other.AddressUntil!.Value)}."
                 : $"{name} may join again.",
         };
         AddUnsaved(said, error);
@@ -171,7 +158,7 @@ public sealed partial class HostSession : ICommandHost
         _connections.Await(peer);   // (closed by its time at the latest)
         _closing.Add(peer);
         _putOut.Add(new PutOutGuest(peer, ban is not null, ban?.Until));
-        _chat.Tell($"{known.Label} was removed by the host.");
+        _chat.Tell($"{_names.Name(known.Id, known.Name)} was removed by the host.");
     }
 
     /// <summary>The guests put out since the last call, each to be told, and its connection then closed.</summary>

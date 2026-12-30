@@ -45,6 +45,9 @@ public class CommandTests : IDisposable
 
         public IReadOnlyList<NamedPlayer> Banned => Out.Select(n => new NamedPlayer(n, n, "for good")).ToList();
         public string? BansProblem { get; set; }
+        public Dictionary<string, string[]> Were { get; } = new(StringComparer.OrdinalIgnoreCase);   // names that are no one's any more
+        public IReadOnlyList<string>? Called(string name) => Were.TryGetValue(name, out var were) ? were
+            : Here.Concat(Gone).Concat(Out).Where(n => n.Equals(name, StringComparison.OrdinalIgnoreCase)).ToList() is { Count: > 0 } now ? now : null;
         public IReadOnlyList<string> BanLines => Out.Select(n => $"{n}: for good").ToList();
 
         public IReadOnlyList<string> Kick(string id) => Note($"kick {id}");
@@ -85,7 +88,7 @@ public class CommandTests : IDisposable
     [InlineData("/kcik Ann", "There's no command /kcik.")]
     [InlineData("/kick", "It's written /kick NAME.")]
     [InlineData("/kick Zed", "No player called \"Zed\" is in the game.")]
-    [InlineData("/kick Dee", "Dee has left the game.")]
+    [InlineData("/kick Dee", "No player called \"Dee\" is in the game.")]
     [InlineData("/kick De", "No player called \"De\" is in the game.")]
     [InlineData("/kick big", "More than one fits \"big\": Big Bob, Big Bobby")]
     [InlineData("/kick Ann now", "No player called \"Ann now\"")]
@@ -496,7 +499,7 @@ public class CommandTests : IDisposable
         Assert.Empty(Names(host));
         Assert.Equal("has left", Assert.Single(host.Players(gone: true)).About);
         var commands = new ChatCommands(host);
-        Assert.Equal("big bob has left the game.", commands.Run("/kick big bob").Lines[0]);
+        Assert.Equal("No player called \"big bob\" is in the game.", commands.Run("/kick big bob").Lines[0]);
         Assert.Equal("Big Bob is banned for good.", commands.Run("/ban big bob").Lines[0]);
         Assert.Empty(host.TakePutOut());
         Assert.Empty(Said(host));   // the others saw them leave
@@ -528,7 +531,7 @@ public class CommandTests : IDisposable
         // One who takes a number for a name doesn't move anyone else's.
         Join(host, 3, "b3", "Bob #1");
         Assert.Equal(new[] { "Bob #1", "bob #2", "Bob #1 #1" }, Names(host));
-        Assert.StartsWith("More than one fits", new ChatCommands(host).Run("/kick bob").Lines[0]);
+        Assert.Equal("\"bob\" has been the name of Bob #1, bob #2. Write which.", new ChatCommands(host).Run("/kick bob").Lines[0]);
         // Nor does one leaving, nor coming back under another name; whose number that was is no one's then.
         host.GuestLeft(1);
         Assert.Equal(new[] { "bob #2", "Bob #1 #1" }, Names(host));
@@ -630,11 +633,13 @@ public class CommandTests : IDisposable
         Assert.Equal(5, me.ForLoadedGame(1).Chat.Commands.Look("/").Choices.Count);
     }
 
-    [ContentFact]
-    public void OneLetBackInWhoseAddressIsStillKeptOutWithAnotherIsSaid()
+    [ContentTheory]
+    [InlineData("203.0.113.5")]
+    [InlineData("2001:db8:1:2::5")]
+    public void OneLetBackInWhoseAddressIsStillKeptOutWithAnotherIsSaid(string address)
     {
         var host = NewHost();
-        host.Connections.AddressOf = _ => "203.0.113.5";   // both behind one address
+        host.Connections.AddressOf = _ => address;   // both behind one
         Join(host, 1, "a", "Ann");
         Join(host, 2, "b", "Bob");
         var commands = new ChatCommands(host);
@@ -680,5 +685,101 @@ public class CommandTests : IDisposable
         File.WriteAllText(File_, "?");
         host.Connections.Bans = new Bans(File_);
         Assert.StartsWith("bans.json couldn't be read", Assert.Single(new ChatCommands(host).Run("/bans").Lines));
+    }
+
+    [Fact]
+    public void AWholeNameThatWasAnothersIsNeverTakenForTheStartOfOne()
+    {
+        var game = new Game();
+        game.Here.Add("Deena");   // Dee has left
+        game.Were["Bob"] = new[] { "Rob", "Bob #2" };
+        game.Here.Add("Bob #2");
+        var commands = new ChatCommands(game);
+        Assert.StartsWith("No player called", commands.Run("/kick Dee").Lines[0]);
+        foreach (string line in new[] { "/kick Bob", "/ban Bob", "/ban Bob 2h", "/unban bob" })
+            Assert.Equal($"\"{(line.EndsWith("bob") ? "bob" : "Bob")}\" has been the name of Rob, Bob #2. Write which.", commands.Run(line).Lines[0]);
+        Assert.Empty(game.Done);
+        Assert.Equal(("Bob #2", null), (Choices(commands.Look("/kick Bob")), commands.Look("/kick Bob").Wrong));   // still offered
+        commands.Run("/kick Bo");   // a start isn't a name
+        commands.Run("/ban Bob #2 2h");
+        Assert.Equal(new[] { "kick Bob #2", "ban Bob #2 120" }, game.Done);
+    }
+
+    [ContentFact]
+    public void ANameTypedNeverComesToMeanAnotherPlayer()
+    {
+        // One leaves, of two.
+        var host = NewHost();
+        var commands = new ChatCommands(host);
+        Join(host, 1, "b1", "Bob");
+        Join(host, 2, "b2", "Bob");
+        host.GuestLeft(1);
+        Assert.StartsWith("\"Bob\" has been the name of", commands.Run("/kick Bob").Lines[0]);
+        Assert.True(host.InGame(2));
+        // One comes back under another name; another then takes theirs.
+        host = NewHost();
+        commands = new ChatCommands(host);
+        Join(host, 1, "b1", "Bob");
+        Join(host, 2, "x", "Bobby");
+        host.GuestLeft(1);
+        Join(host, 1, "b1", "Rob");
+        Assert.Equal("\"Bob\" has been the name of Rob. Write which.", commands.Run("/kick Bob").Lines[0]);
+        Join(host, 3, "b3", "Bob");
+        Assert.Equal(new[] { "Bob #1", "Bobby", "Rob" }, Names(host).Order(StringComparer.Ordinal));
+        commands.Run("/ban Bob");
+        Assert.Equal(3, host.GuestPeers.Count());
+        // Back under the first again, it's still not theirs alone.
+        host.GuestLeft(1);
+        Join(host, 1, "b1", "Bob");
+        Assert.Contains("Bob #2", Names(host));
+        // One whose name ends as a time does.
+        host = NewHost();
+        host.Connections.Bans.Clock = () => Noon;
+        Join(host, 1, "b1", "Bob");
+        Join(host, 2, "x", "Bob 2h");
+        Assert.Equal(new[] { "Bob", "Bob 2h #1" }, Names(host));
+        new ChatCommands(host).Run("/ban Bob 2h");
+        Assert.Equal(("b1", Noon.AddHours(2)), (Assert.Single(host.Connections.Bans.All).Id, host.Connections.Bans.All[0].Until));
+    }
+
+    [ContentFact]
+    public void ABanIsCalledAsItsPlayerIsAndStaysSo()
+    {
+        var host = NewHost();
+        var now = Noon;
+        host.Connections.Bans.Clock = () => now;
+        host.Connections.Bans.Add("old", "Bob", null, null, out _);   // from another day
+        var commands = new ChatCommands(host);
+        for (int i = 1; i <= 3; ++i)
+            Join(host, i, $"b{i}", "Bob");
+        commands.Run("/ban Bob #2 2h");
+        commands.Run("/ban Bob #1");
+        commands.Run("/ban Bob #3");
+        Assert.Equal(new[] { "old Bob #4", "b2 Bob #2", "b1 Bob #1", "b3 Bob #3" }, host.Banned.Select(b => $"{b.Id} {b.Name}"));
+        now = Noon.AddHours(2);   // one runs out
+        Assert.Equal(new[] { "Bob #1 may join again." }, commands.Run("/unban Bob #1").Lines);
+        Assert.StartsWith("No player called \"Bob #1\" is banned", commands.Run("/unban Bob #1").Lines[0]);
+        Assert.Equal(new[] { "old", "b3" }, host.Banned.Select(b => b.Id));
+    }
+
+    [Fact]
+    public void TheNamesGivenAreKeptToSoMany()
+    {
+        var names = new PlayerNames();
+        Assert.Equal("Bob", names.Name("b1", "Bob"));
+        Assert.Equal("bob #2", names.Name("b2", "bob"));
+        Assert.Equal("Bob #1", names.Called("b1"));
+        for (int i = 0; i < 3 * PlayerNames.MostKept; ++i)   // one player over and over, as someone else each time
+            names.Name("x", $"X{i}");
+        Assert.Null(names.Whose("X0"));
+        Assert.Equal(new[] { $"X{3 * PlayerNames.MostKept - 1}" }, names.Whose($"X{3 * PlayerNames.MostKept - 2}"));
+        // Those of the players there stay, the name they share too.
+        Assert.Equal(new[] { "Bob #1", "bob #2" }, names.Whose("BOB"));
+        Assert.Equal("Bob #3", names.Name("b3", "Bob"));
+        names.Forget("b2");
+        Assert.Equal(new[] { "Bob #1", "Bob #3" }, names.Whose("Bob"));
+        Assert.Empty(names.Whose("Bob #2")!);
+        Assert.Equal("Bob #4", names.Name("b4", "Bob"));
+        Assert.Equal("Bob #2", names.Name("b2", "Bob"));   // their own again
     }
 }

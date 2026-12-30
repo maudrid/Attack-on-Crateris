@@ -10,7 +10,7 @@ using System.Globalization;
 
 namespace Crateris.Core.Session;
 
-/// <summary>A player as a command names them: their name in the chat, numbered if another has the same (<c>Bob #2</c>), and what else to say of them.</summary>
+/// <summary>A player as a command names them: their name in the chat, numbered if another has had the same (<see cref="PlayerNames"/>), and what else to say of them.</summary>
 public sealed record NamedPlayer(string Name, string Id, string? About = null);
 
 /// <summary>What the host's commands act on: the game this program hosts.</summary>
@@ -21,6 +21,9 @@ public interface ICommandHost
 
     /// <summary>The players banned.</summary>
     IReadOnlyList<NamedPlayer> Banned { get; }
+
+    /// <summary>Those who have been called this since hosting began, as they're called now, in the game or not; null if no one has.</summary>
+    IReadOnlyList<string>? Called(string name);
 
     /// <summary>Puts a player out: what to answer.</summary>
     IReadOnlyList<string> Kick(string id);
@@ -80,9 +83,9 @@ public sealed class ChatCommands
     private ChatCommands(ICommandHost? host, string? none)
     {
         (_host, _none) = (host, none);
-        var here = new NameWord("NAME", () => _host!.Players(gone: false), "No player called \"{0}\" is in the game.", () => _host!.Players(gone: true));
-        var known = new NameWord("NAME", () => _host!.Players(gone: true), "No player called \"{0}\" has been in the game.");
-        var banned = new NameWord("NAME", () => _host!.Banned, "No player called \"{0}\" is banned.");
+        var here = new NameWord("NAME", () => _host!.Players(gone: false), n => _host!.Called(n), "No player called \"{0}\" is in the game.");
+        var known = new NameWord("NAME", () => _host!.Players(gone: true), n => _host!.Called(n), "No player called \"{0}\" has been in the game.");
+        var banned = new NameWord("NAME", () => _host!.Banned, n => _host!.Called(n), "No player called \"{0}\" is banned.");
         _table = new Command[]
         {
             new("kick", "puts a player out of the game. They may join again at once.", "/kick Bob", false, new Word[] { here },
@@ -101,6 +104,9 @@ public sealed class ChatCommands
 
     /// <summary>Whether a text is a command's line, not a message.</summary>
     public static bool Is(string? text) => text?.TrimStart().StartsWith(Mark) == true;
+
+    /// <summary>Whether a word is a ban's time, <c>2h</c> say.</summary>
+    public static bool IsTime(string word) => !word.Contains(' ') && new TimeWord().Take(word, last: true) is not null;
 
     private bool Allowed(Command c) => _host is not null || c.ForGuests;
 
@@ -134,8 +140,9 @@ public sealed class ChatCommands
                 values.Add(null);
                 continue;
             }
-            if (word.Take(rest, last: i == command.Words.Count - 1) is not { } taken)
-                return Say(word.Problem(rest));
+            bool last = i == command.Words.Count - 1;
+            if (word.Take(rest, last) is not { } taken)
+                return Say(word.Problem(rest, last));
             values.Add(taken.Value);
             rest = rest[taken.Length..].TrimStart();
         }
@@ -233,47 +240,59 @@ public sealed class ChatCommands
         public abstract (object Value, int Length)? Take(string rest, bool last);
 
         /// <summary>What to say of what isn't one.</summary>
-        public abstract string Problem(string rest);
+        public abstract string Problem(string rest, bool last);
 
         protected static string First(string rest) => rest.Split(' ')[0];
     }
 
-    // A player's name, which may have spaces: the longest one known that's there, else as much of a name's start as only one has.
-    // (One of <paramref name="Before"/>, if given, who isn't among them now is still who's meant by their whole name, not another whose name starts so.)
-    private sealed record NameWord(string Label, Func<IReadOnlyList<NamedPlayer>> Known, string Unknown, Func<IReadOnlyList<NamedPlayer>>? Before = null) : Word(Label)
+    // A player's name, which may have spaces: the longest whole one that's there, else as much of a name's start as only
+    // one has. A whole name that was someone's, but is none of these players' now, is never taken for the start of another's.
+    private sealed record NameWord(string Label, Func<IReadOnlyList<NamedPlayer>> Known, Func<string, IReadOnlyList<string>?> Called, string Unknown) : Word(Label)
     {
-        private bool Left(string name) => Before?.Invoke().Any(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) == true;
-
         private IEnumerable<NamedPlayer> Fit(string typed) => Known().Where(p => p.Name.StartsWith(typed, StringComparison.OrdinalIgnoreCase));
 
         public override IEnumerable<(string, string?)> Offers(string typed) => Fit(typed).Select(p => (p.Name, p.About));
 
+        // The ends the name could have: all that's there, and, if words may follow it, each space before.
+        private static IEnumerable<int> Cuts(string rest, bool last)
+        {
+            for (int cut = rest.Length; cut > 0; cut = last ? 0 : rest.LastIndexOf(' ', cut - 1))
+                yield return cut;
+        }
+
+        private static bool Same(string a, string b) => a.Equals(b, StringComparison.OrdinalIgnoreCase);
+
         public override (object, int)? Take(string rest, bool last)
         {
-            var whole = Known().Where(p => rest.StartsWith(p.Name, StringComparison.OrdinalIgnoreCase)
-                && (rest.Length == p.Name.Length || !last && rest[p.Name.Length] == ' ')).MaxBy(p => p.Name.Length);
-            if (whole is not null)
-                return (whole.Id, whole.Name.Length);
-            if (Left(rest))
-                return null;
-            for (int cut = rest.Length; cut > 0; cut = last ? 0 : rest.LastIndexOf(' ', cut - 1))
+            var known = Known();
+            foreach (int cut in Cuts(rest, last))
             {
-                var fit = Fit(rest[..cut]).ToList();
-                if (fit.Count > 0)
-                    return fit.Count == 1 ? (fit[0].Id, cut) : null;
+                if (known.FirstOrDefault(p => Same(p.Name, rest[..cut])) is { } whole)
+                    return (whole.Id, cut);
+                if (Called(rest[..cut]) is not null)
+                    return null;
             }
+            foreach (int cut in Cuts(rest, last))
+                if (Fit(rest[..cut]).ToList() is { Count: > 0 } fit)
+                    return fit.Count == 1 ? (fit[0].Id, cut) : null;
             return null;
         }
 
-        public override string Problem(string rest)
+        public override string Problem(string rest, bool last)
         {
-            if (Left(rest))
-                return $"{Quoted(rest)} has left the game.";
-            for (int cut = rest.Length; cut > 0; cut = rest.LastIndexOf(' ', cut - 1))
+            foreach (int cut in Cuts(rest, last))
+                if (Called(rest[..cut]) is { } now)
+                    return now.Count == 0 || now.Any(n => Same(n, rest[..cut])) ? Say(rest[..cut])
+                        : $"\"{Quoted(rest[..cut])}\" has been the name of {Listed(now)}. Write which.";
+            foreach (int cut in Cuts(rest, last))
                 if (Fit(rest[..cut]).ToList() is { Count: > 1 } fit)
-                    return $"More than one fits \"{Quoted(rest[..cut])}\": {string.Join(", ", fit.Take(4).Select(p => Quoted(p.Name)))}{(fit.Count > 4 ? "…" : "")}";
-            return string.Format(CultureInfo.InvariantCulture, Unknown, Quoted(rest));
+                    return $"More than one fits \"{Quoted(rest[..cut])}\": {Listed(fit.Select(p => p.Name).ToList())}";
+            return Say(rest);
         }
+
+        private string Say(string name) => string.Format(CultureInfo.InvariantCulture, Unknown, Quoted(name));
+
+        private static string Listed(IReadOnlyList<string> names) => string.Join(", ", names.Take(4).Select(Quoted)) + (names.Count > 4 ? "…" : "");
     }
 
     // How long a ban is: minutes, hours or days.
@@ -303,7 +322,7 @@ public sealed class ChatCommands
             return time is { } t ? (t, word.Length) : null;
         }
 
-        public override string Problem(string rest) => $"\"{Quoted(rest)}\" isn't a time: 30m, 2h or 7d. Without one a ban is for good.";
+        public override string Problem(string rest, bool last) => $"\"{Quoted(rest)}\" isn't a time: 30m, 2h or 7d. Without one a ban is for good.";
     }
 
     // A part of a long list.
@@ -314,7 +333,7 @@ public sealed class ChatCommands
         public override (object, int)? Take(string rest, bool last) =>
             int.TryParse(First(rest), NumberStyles.None, CultureInfo.InvariantCulture, out int n) && n > 0 ? (n, First(rest).Length) : null;
 
-        public override string Problem(string rest) => $"\"{Quoted(rest)}\" isn't a page's number.";
+        public override string Problem(string rest, bool last) => $"\"{Quoted(rest)}\" isn't a page's number.";
     }
 
     // A command's name, for /help, with its mark or without.
@@ -326,7 +345,7 @@ public sealed class ChatCommands
         public override (object, int)? Take(string rest, bool last) =>
             First(rest) is var word && Of.Mine.Any(c => c.Name.Equals(word.TrimStart(Mark), StringComparison.OrdinalIgnoreCase)) ? (word.TrimStart(Mark), word.Length) : null;
 
-        public override string Problem(string rest) =>
+        public override string Problem(string rest, bool last) =>
             Of.Find(First(rest).TrimStart(Mark)) is { } other ? $"Only the host can use {Mark}{other.Name}."
             : $"There's no command {Mark}{Quoted(First(rest).TrimStart(Mark))}. {Mark}help lists them.";
     }

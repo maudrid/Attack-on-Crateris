@@ -115,16 +115,18 @@ public sealed class Bans
 
     private bool Holds(DateTimeOffset? until) => until is not { } end || Clock() < end;
 
-    /// <summary>The ban that keeps this player out, by their id ("" not to look at it) or else by the address they come from; null if none does.</summary>
+    /// <summary>The ban that keeps this player out, by their id or else by the address they come from; null if none does.</summary>
     /// <param name="address">Where they come from, or null not to look at it.</param>
     public (Ban Ban, bool ByAddress)? Of(string id, string? address)
     {
-        if (id.Length > 0 && All.FirstOrDefault(b => b.Id == id) is { } named)
+        if (All.FirstOrDefault(b => b.Id == id) is { } named)
             return (named, false);
-        return BanAddress.Of(address) is { } form
-                && All.Where(b => b.Address == form && b.AddressUntil is not null && Holds(b.AddressUntil)).MaxBy(b => b.AddressUntil) is { } there
-            ? (there, true) : null;
+        return Holding(BanAddress.Of(address)) is { } there ? (there, true) : null;
     }
+
+    /// <summary>The ban that keeps an address out the longest, in the form a ban holds it (<see cref="BanAddress.Of"/>); null if none does.</summary>
+    public Ban? Holding(string? form) =>
+        form is null ? null : All.Where(b => b.Address == form && b.AddressUntil is not null && Holds(b.AddressUntil)).MaxBy(b => b.AddressUntil);
 
     /// <summary>
     /// Bans a player, for good or for <paramref name="time"/>, in place of any ban they had.
