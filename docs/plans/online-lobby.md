@@ -37,13 +37,19 @@ Typed by the host in the chat line (T; `docs/plans/chat.md`):
 | `/ban NAME 2h` | The same for a time: minutes, hours or days (`30m`, `2h`, `7d`), by the clock on the wall, whether or not the game runs |
 | `/bans` | Lists who's banned, and until when |
 | `/unban NAME` | Lets them back in |
+| `/help` | Lists the commands, each with what it does; `/help ban` says how one is written, with an example. For guests too, listing those they may use |
 
 - **Only the host's work.** A line that starts with `/` is a command and never a message, so a mistyped one isn't read by all. The chat as built sends such a line to everyone, so the player's own game has to take it out before it's sent (in `PlayerChat.Say`, which a script's `chat:TEXT` uses too, and once the text is cleaned, as spaces before the `/` go then), and the host's game passes none on from a guest. A guest is told the commands are the host's.
 - **The answer** ("No player called...", "Banned until...") shows among the messages, to whoever typed the command alone, with no writer's name. The chat has only messages with a writer so far (`ChatMessage`), so this is a new kind of line; "NAME was removed by the host." is one too, sent to everyone.
-- **Enter closes the line** after a command as after a message, so the host has their ship back at once, but `/bans` leaves it open: closed, only the newest few messages show, and for 10 seconds. A long list comes in parts (`/bans 2`).
+- **Enter closes the line** after a command as after a message, so the host has their ship back at once, but `/bans` and `/help` leave it open, empty: closed, only the newest few messages show, and for 10 seconds. A long list comes in parts (`/bans 2`).
 - **No waiting:** the limit on how fast messages go doesn't count commands.
 - **NAME** is the player's name as the chat shows it, in any case, or as much of its start as only one player has. `/ban` takes those who've left since the host started the game too, so quitting first doesn't save anyone from it. With two of the same name the game answers with a number for each to use instead.
-- **Tab completes** a line that starts with `/` (the owner): the command first (`/k` to `/kick `), then the name, for `/kick` and `/ban` of the players in the game (for `/ban` those who've left after them), for `/unban` of those banned. With several that fit, each further Tab goes to the next and Shift+Tab back, and the choices show between the messages and the line meanwhile; any other key keeps the one shown. `/` alone and Tab goes through the commands, so none need be remembered. After `/ban NAME ` it goes through 30m, 2h, 1d and 7d. In any other line Tab does nothing, as now. The chat's line gets the keys of UQM's text entry, which has no Tab, so it's a key of the chat's own.
+- **Completing as Minecraft does** (the owner), in a line that starts with `/`:
+  - **The choices show as it's typed**, between the messages and the line, without a key pressed: those that fit what's typed so far, at most 8 at once, one of them lit, the first to begin with. `/` alone shows every command the player may use.
+  - **Tab** puts the lit choice in the line, and again goes on to the next; Shift+Tab goes back. Up and Down move the light without changing the line. Any other key keeps what's there. Enter sends the line as it's typed, never a choice not taken.
+  - **What's still to come** shows after the cursor, dimmed: `/ban ` is followed by `NAME [TIME]`. A word that can't be right (no such command, player, setting or value) is red before Enter is pressed.
+  - **Each word has its own choices:** the command; the player to act on, for `/kick` those in the game, for `/ban` those and then those who've left, for `/unban` those banned; a ban's time, 30m, 2h, 1d and 7d, though any other can be typed; for `/help` a command; for `/set` the setting, then its values.
+  - In any other line Tab does nothing, as now. The chat's line gets the keys of UQM's text entry, which has no Tab, so it's a key of the chat's own; Up and Down it has, and they do nothing there today.
 - **What the player sees:** back at the main menu, that the host removed them, or banned them and until when. The others are told "NAME was removed by the host."
 - **Their ship** goes as at a disconnect: out of a battle as a retreat, a story talk's replies passed on, any other talk dropped; and it waits in the save (a wreck stays where it is). It's there again if they're let back in.
 - **A ban holds in every game this host hosts**, not only the one it was made in. It's kept in a file beside the settings.
@@ -54,8 +60,9 @@ Typed by the host in the chat line (T; `docs/plans/chat.md`):
 - **Where T doesn't open the chat** (the save screen, "Really Quit?", the intro, the lander's report and so on) there are no commands either.
 - **Super Melee** has no chat yet (`chat.md`'s item 3, which waits for a yes); the commands come to it with that, and until then a Super Melee can't be advertised, as the host couldn't put a stranger out.
 
-**Later commands (the owner, 2026-12-30): `/set SETTING VALUES`**, the host changing a setting of the game from the chat. Not part of item 0, but item 0 is built for it: each command is an entry in one table (its name, who may use it, what each of its words may be, what it does), and Tab, the answers and the refusals work from that table, so a command added later has them all.
+**Later commands (the owner, 2026-12-30): `/set SETTING VALUES`**, the host changing a setting of the game from the chat. Not part of item 0, but item 0 is built for it: each command is an entry in one table (its name, who may use it, what each of its words may be, what it does), and the completing, `/help`, the answers and the refusals work from that table, so a command added later has them all.
 
+- **Completing it:** `/set ` shows the settings, each with its value now and what it does; after one, its values: `on` and `off`, or for a number the range it may have and the value it starts with. `/help set` lists them too.
 - **First settings that fit:** `advertise on` or `off`, `password WORD` or `none` (another way to what the host's choices screen does, from items 5 and 6; a password shows as it's typed), `players 3`, `day 60` (the seconds a game day takes). `/set` alone would list the settings with their values.
 - **What it needs:** the game's settings (`GameSettings`) are fixed today once a game starts, so each one offered has to be made safe to change while playing: the number of players sets how many connections ENet takes, and the input delay is agreed with each guest as they join. Those kept in the save stay changed.
 
@@ -100,7 +107,7 @@ So, with the password as the way to choose who gets in:
 
 Codes first (items 1 to 4), then the list (5 and 6), then `/set` and the documents. Item 0 needs none of the others and is of use as the game is now; it needs question 3 answered.
 
-0. **Kick and ban in the story game (M).** The table of commands (made for `/set` to join later), the commands, Tab completing them, their answers, the list of bans and its file, the refusal at the hello and what the player's told (a protocol change). By id and address; the key, the code and the password join them in items 4 and 5. Tests; a scenario in the network test.
+0. **Kick and ban in the story game (M).** The table of commands (made for `/set` to join later), the commands and `/help`, completing them, their answers, the list of bans and its file, the refusal at the hello and what the player's told (a protocol change). By id and address; the key, the code and the password join them in items 4 and 5. Tests; a scenario in the network test.
 
 1. **A trial between two real networks (S).** Hole punching with Godot's ENet, addresses swapped by hand, no service: does ENet take the port STUN used, does the opening stay alive for 10 minutes, does a guest get in with UPnP off? Needs a second connection, such as a phone's hotspot, and tells us whether the rest is worth building.
 2. **The service, codes only (M).** Codes, taking one back, changing one, a guest's hashed id and address to the host's game first and its yes or no, swapping addresses, limits, its version. Tests run on this computer without Cloudflare.
