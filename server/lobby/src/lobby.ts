@@ -123,14 +123,17 @@ export class LobbyObject extends DurableObject<Env> {
 
 	override alarm(): void {
 		this.#alarm = 0; // (not to be set again before all that's due is done)
-		const now = this.now();
-		for (const ws of this.ctx.getWebSockets()) {
-			const who = this.#who(ws);
-			if (!open(ws)) continue;
-			if (who.until !== undefined ? who.until <= now : who.is === "host" && this.#silent(ws, who)) this.#refuse(ws, "late");
+		try {
+			const now = this.now();
+			for (const ws of this.ctx.getWebSockets()) {
+				const who = this.#who(ws);
+				if (!open(ws)) continue;
+				if (who.until !== undefined ? who.until <= now : who.is === "host" && this.#silent(ws, who)) this.#refuse(ws, "late");
+			}
+			this.ctx.storage.sql.exec("DELETE FROM codes WHERE until <= ?", now);
+		} finally {
+			this.#alarm = null; // (though it failed: whatever comes next then sets it)
 		}
-		this.ctx.storage.sql.exec("DELETE FROM codes WHERE until <= ?", now);
-		this.#alarm = null;
 		this.#wake();
 	}
 

@@ -432,6 +432,22 @@ describe("the alarm", () => {
 		expect(await next()).toBeGreaterThan(0);
 	});
 
+	it("is set again by what comes next, though it failed and was given up on", async () => {
+		await host();
+		await runInDurableObject(lobby(), async (it: LobbyObject, state) => {
+			const now = it.now;
+			it.now = () => {
+				throw new Error("failing");
+			};
+			expect(() => it.alarm()).toThrow("failing");
+			it.now = now;
+			await state.storage.deleteAlarm();
+		});
+		await open("/join");
+		expect(await next()).toBeLessThanOrEqual(FIRST);
+		expect(await next()).toBeGreaterThan(0);
+	});
+
 	it("isn't put off by the lobby's sleep", async () => {
 		const set = () => runInDurableObject(lobby(), (_, state) => state.storage.getAlarm());
 		ahead = 0; // (the clock is the real one again)
