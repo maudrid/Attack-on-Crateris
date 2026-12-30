@@ -340,7 +340,7 @@ public sealed partial class GameWorld
             var now = systems[star];
             if (ip.System.Planets.Select(w => w.DataIndex).SequenceEqual(now.Planets.Select(w => w.DataIndex)))
                 continue;   // its worlds the same: the flight stands
-            var remade = IpFlight.Restore(now, ip.Save(), ship.Modules.Thrusters, ship.Modules.Jets, Shapes!);
+            var remade = IpFlight.Restore(now, ip.Save(), ship.Modules.Thrusters, ship.Modules.Jets, Shapes!, ship.Kind);
             remade.PetsWorldOpen = ip.PetsWorldOpen;
             remade.EscapeCounter = ip.EscapeCounter;
             if (remade.Orbit is { } orbit && ip.System.Planets[orbit.Planet].DataIndex != now.Planets[orbit.Planet].DataIndex)
@@ -547,7 +547,7 @@ public sealed partial class GameWorld
         if (hostShip.Ip is { } hostIp)
         {
             ship.SystemStar = hostShip.SystemStar;
-            ship.Ip = hostIp.JoinAt(ship.Modules.Thrusters, ship.Modules.Jets);
+            ship.Ip = hostIp.JoinAt(ship.Modules.Thrusters, ship.Modules.Jets, ship.Kind);
             // While the flagship's entry into the star plays, the escort
             // goes in with it: it waits, following the flagship's entry
             // (only the flagship's is drawn), and both arrive when it ends.
@@ -1539,7 +1539,8 @@ public sealed partial class GameWorld
             story.Rules.ModuleCostScale,
             // The host's fleet, which every player's hangar and status area show (stage 4b item 10).
             Fleet.Count == 0 ? null
-                : Fleet.Ships.Select(s => new Starbase.HangarShip(s.Slot, story.Rules.RaceIndex(s.Race), s.Crew)).ToArray());
+                : Fleet.Ships.Select(s => new Starbase.HangarShip(s.Slot, story.Rules.RaceIndex(s.Race), s.Crew)).ToArray(),
+            flagship ? null : Settings.EscortCaps);
     }
 
     /// <summary>A docked player's starbase screen, as their client is shown it; null if not docked.</summary>
@@ -1785,7 +1786,7 @@ public sealed partial class GameWorld
         // A system is hyperspace's (stage 3c item 9): off any portal it was on (side 1).
         ship.ArilouSpaceSide = 0;
         ship.Ip = new IpFlight(Systems![star.Number], SystemTransition.Arrive(star),
-            ship.Modules.Thrusters, ship.Modules.Jets, Shapes!)
+            ship.Modules.Thrusters, ship.Modules.Jets, Shapes!, ship.Kind)
         {
             PetsWorldOpen = PetsWorldOpenNow,
         };

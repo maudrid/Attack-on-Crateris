@@ -771,7 +771,7 @@ def scenario_landing(t):
           "F saw both ships on the surface")
     back_f = next((l for l in fl if l.startswith("Back in orbit")), "")
     back_h = next((l for l in hl if l.startswith("Back in orbit")), "")
-    check("crew 10, landers 1" in back_f and "crew 50, landers 1" in back_h,
+    check("crew 20, landers 1" in back_f and "crew 50, landers 1" in back_h,
           "both came back with their crew and lander")
     f_ship, f_host = ship(rf["snapshot"], "guest-f"), ship(rf["snapshot"], "host")
     check(f_ship is not None and f_ship["Activity"] == ORBIT and f_host is not None and f_host["Activity"] == ORBIT,

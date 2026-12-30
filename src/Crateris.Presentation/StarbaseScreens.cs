@@ -23,6 +23,7 @@
 
 using System.Globalization;
 using Crateris.Core.Content;
+using Crateris.Core.Hyperspace;
 using Crateris.Core.Starbase;
 using Crateris.Core.Systems;
 using Crateris.Core.World;
@@ -38,7 +39,7 @@ namespace Crateris.Presentation;
 /// </summary>
 public sealed record SisState(byte[] Modules, byte[] Drives, byte[] Jets, int Crew, uint Fuel, int Landers, uint ResUnits,
     int MineralMass, string ShipName, string Captain, int BombState, int LanderShields, int FuelCost, int CrewCost,
-    Func<int, int> ModuleCost, int ModuleCostScale = 50, IReadOnlyList<HangarShip>? Fleet = null)
+    Func<int, int> ModuleCost, int ModuleCostScale = 50, IReadOnlyList<HangarShip>? Fleet = null, EscortCaps? Caps = null)
 {
     /// <summary>
     /// The ship as the host sent it with a drawing, its names null for
@@ -48,7 +49,10 @@ public sealed record SisState(byte[] Modules, byte[] Drives, byte[] Jets, int Cr
     public static SisState Of(StarbaseShip s, string flagshipName, string commanderName) =>
         new(s.Modules, s.Drives, s.Jets, s.Crew, s.Fuel, s.Landers, s.ResourceUnits, s.MineralMass,
             s.ShipName ?? flagshipName, s.Captain ?? commanderName, s.BombState, s.LanderShields, s.FuelCost, s.CrewCost,
-            m => m >= 0 && m < s.ModuleCosts.Length ? s.ModuleCosts[m] : 0, s.ModuleCostScale, s.Fleet);
+            m => m >= 0 && m < s.ModuleCosts.Length ? s.ModuleCosts[m] : 0, s.ModuleCostScale, s.Fleet, s.Caps);
+
+    /// <summary>Whose ship it is: an escort's comes with the most it may hold.</summary>
+    public ShipKind Kind => Caps is null ? ShipKind.Flagship : ShipKind.Escort;
 }
 
 /// <summary>
@@ -271,6 +275,8 @@ public sealed class StarbaseScreens
             case ScreenOpKind.ShipPiece:
                 _c.SetContext(_c.Space);
                 ShipPiece(ModuleSheet, op.A, op.B, false);
+                if (op.A is ShipModules.FusionThruster or ShipModules.TurningJets or EmptySlot + 0 or EmptySlot + 1)
+                    ClosedSlots(opened: true);
                 break;
             case ScreenOpKind.RedistributeFuel:
                 RedistributeFuel();
@@ -457,6 +463,7 @@ public sealed class StarbaseScreens
         for (int i = 0; i < NumModuleSlots; ++i)
             if (_s.Modules[i] < EmptySlot)
                 ShipPiece(ModuleSheet, _s.Modules[i], i, false);
+        ClosedSlots(opened: false);
         RedistributeFuel();
         DisplayLanders();
         if (_s.BombState < 3)
@@ -1170,7 +1177,8 @@ public sealed class StarbaseScreens
             oldFont = _c.SetFont("micro");
             r = new URect(0, 1, UqmCanvas.SisScreenWidth, ShipNameHeight);
             // strupr: ASCII letters only ("this will not work with UTF-8 strings").
-            text = new string($"{GameString(GameStrings.NamingBase + 1)} {_s.ShipName}"
+            // An escort's isn't the flagship (ours: the content has no word for it).
+            text = new string($"{(_s.Kind == ShipKind.Escort ? "Escort" : GameString(GameStrings.NamingBase + 1))} {_s.ShipName}"
                 .Select(ch => ch is >= 'a' and <= 'z' ? (char)(ch - 32) : ch).ToArray());
         }
         int oldEffect = _c.SetFontEffect(-1);
@@ -1305,7 +1313,7 @@ public sealed class StarbaseScreens
     // sis.c's DrawFlagshipStats.
     private void FlagshipStats()
     {
-        int energyRegeneration = 1, energyWait = 10, maxThrust = 10, turnWait = 17;
+        int energyRegeneration = 1, energyWait = 10, maxThrust = 10;
         int fuel = 10 * FuelTankScale;
         foreach (var m in _s.Modules)
         {
@@ -1328,7 +1336,7 @@ public sealed class StarbaseScreens
             }
         }
         maxThrust += 2 * _s.Drives.Count(d => d == ShipModules.FusionThruster);
-        turnWait -= 2 * _s.Jets.Count(j => j == ShipModules.TurningJets);
+        int turnWait = ShipDrive.TurnWaitOf(_s.Kind, _s.Jets.Count(j => j == ShipModules.TurningJets));
 
         var old = _c.SetContext(_c.Space);
         var oldFont = _c.SetFont("starcon");
@@ -1365,10 +1373,84 @@ public sealed class StarbaseScreens
         _c.Text(x, y, TextAlign.Right, $"{energyPer10 / 10,2}.{energyPer10 % 10}");
         y += leading;
         _c.Text(x, y, TextAlign.Right, $"{fuel / FuelTankScale,4}");
+        _c.SetFontEffect(-1);
+        EscortCounts();
         _c.SetFontEffect(oldEffect);
         _c.SetForeground(oldColor);
         _c.SetFont(oldFont);
         _c.SetContext(old);
+    }
+
+    // Ours (the owner, 2026-12-30): what an escort holds of the modules it may hold fewer of than the flagship, and the
+    // most, in the black right of the landers, two over the lander shields and two under; amber once it's full.
+    private void EscortCounts()
+    {
+        if (_s.Caps is not { } caps)
+            return;
+        _c.SetFont("tiny");
+        var rows = new[]
+        {
+            ("THRUST", _s.Drives.Count(d => d == ShipModules.FusionThruster), caps.Thrusters, 59),
+            ("JETS", _s.Jets.Count(j => j == ShipModules.TurningJets), caps.Jets, 67),
+            ("TANKS", _s.Modules.Count(m => m == ShipModules.FuelTank), caps.FuelTanks, 87),
+            ("PODS", _s.Modules.Count(m => m == ShipModules.CrewPod), caps.CrewPods, 95),
+        };
+        foreach (var (name, held, most, y) in rows)
+        {
+            _c.SetForeground(Black);
+            _c.FillRect(new URect(CountsX, y - 6, CountsRight - CountsX + 1, 7));
+            _c.SetForeground(held < most ? C(0x00, 0x1F, 0x00) : C(0x1F, 0x15, 0x00));
+            _c.Text(CountsX, y, TextAlign.Left, name);
+            _c.Text(CountsRight, y, TextAlign.Right, string.Create(CultureInfo.InvariantCulture, $"{held}/{most}"));
+        }
+    }
+
+    private const int CountsX = 184, CountsRight = 238;
+
+    // Ours: plates over the drive and jet slots an escort goes without (EscortCaps.IsClosed), on both views of the ship.
+    // `opened`: a piece bought or sold may have opened another slot, so the empty ones are drawn again first.
+    private void ClosedSlots(bool opened)
+    {
+        if (_s.Caps is not { } caps)
+            return;
+        for (int i = 0; i < NumDriveSlots; ++i)
+        {
+            if (opened && _s.Drives[i] >= EmptySlot)
+                ShipPiece(ModuleSheet, EmptySlot + 0, i, false);
+            if (caps.IsClosed(true, _s.Drives, i))
+            {
+                int x = i * ShipPieceOffset;
+                Plate(DriveSideX + x + 1, DriveSideY, 8, 3);
+                Plate(DriveTopX + x, DriveTopY, 6, 4);
+                Plate(DriveTopX + x, DriveTopY + 90, 6, 4);
+            }
+        }
+        for (int i = 0; i < NumJetSlots; ++i)
+        {
+            if (opened && _s.Jets[i] >= EmptySlot)
+                ShipPiece(ModuleSheet, EmptySlot + 1, i, false);
+            if (caps.IsClosed(false, _s.Jets, i))
+            {
+                int x = i * ShipPieceOffset;
+                Plate(JetSideX + x, JetSideY, 5, 2);
+                Plate(JetTopX + x, JetTopY, 7, 8);
+                Plate(JetTopX + x, JetTopY + 70, 7, 8);
+            }
+        }
+    }
+
+    // A plate in the pods' own greys: a light top and left edge, a dark bottom and right.
+    private void Plate(int x, int y, int w, int h)
+    {
+        _c.SetForeground(C(0x0B, 0x0B, 0x0B));
+        _c.FillRect(new URect(x, y, w, h));
+        _c.SetForeground(C(0x15, 0x15, 0x15));
+        _c.FillRect(new URect(x, y, w - 1, h - 1));
+        if (w > 2 && h > 2)
+        {
+            _c.SetForeground(C(0x0F, 0x0F, 0x0F));
+            _c.FillRect(new URect(x + 1, y + 1, w - 2, h - 2));
+        }
     }
 
     // "%-7.7s": padded to 7 bytes, cut at 7.

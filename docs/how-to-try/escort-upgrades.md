@@ -1,6 +1,6 @@
 # How to try it: escorts' upgrades
 
-A guest's escort can now buy crew pods, fuel tanks, fusion thrusters and turning jets at the starbase, as the flagship can, each up to a cap the host sets below the flagship: 8 thrusters, 6 turning jets, 4 fuel tanks and 2 crew pods for now (placeholders, to be tuned in playtesting), the escort's kit's own counted. They cost what the flagship's cost, sell back as the flagship's do (the kit's too), and do what the flagship's do: 50 crew a crew pod, 50 units of fuel a tank, and more thrust and quicker turning in flight and in battle. The flagship keeps only the high-efficiency fuel system and the bomb's parts. The plan, with the readings it chose, is `docs/plans/escort-upgrades.md`; what differs from UQM is in `docs/differences.md` (row 9).
+A guest's escort can now buy crew pods, fuel tanks, fusion thrusters and turning jets at the starbase, as the flagship can, each up to a cap the host sets below the flagship: 8 thrusters, 6 turning jets, 4 fuel tanks and 2 crew pods for now (placeholders, to be tuned in playtesting), the escort's kit's own counted. Since 2026-12-30 its screen shows them: "ESCORT" and its name on top, grey plates over the thruster and jet slots it goes without, and at the right what it holds over the most it may (`2/8`), amber when full. They cost what the flagship's cost, sell back as the flagship's do (the kit's too), and do what the flagship's do: 50 crew a crew pod, 50 units of fuel a tank, and more thrust and quicker turning in flight and in battle (an escort turns quicker than the flagship to start with). The flagship keeps only the high-efficiency fuel system and the bomb's parts. The plan, with the readings it chose, is `docs/plans/escort-upgrades.md`; what differs from UQM is in `docs/differences.md` (row 9).
 
 **The clock's rate in these runs:** the runs below were tried at 5 s a game day, the default until 2026-11-29 (now 45 s), unless the command names another rate. To repeat one as it was tried, give the host's new game `--seconds-per-day 5` where its command names no rate; a run that loads a save keeps the rate the save was made with.
 
@@ -33,15 +33,17 @@ godot --path game -- --join 127.0.0.1 --name Guest --id guest-1
 
 The host gives the guest some resource units (T opens the giving screen; Page Up gives 100 more; Enter gives them). The guest flies into the starbase by Earth (left from where it undocks, a touch of thrust) and docks, then Outfit Starship, Modules:
 
-1. **Thrusters and jets.** Up to the drive row (the top), or the jets under it: Enter on an empty slot offers the fusion thruster (or the turning jets), as the flagship's screen does, and Enter buys it for 500. The escort's kit has two of each; it may hold 8 thrusters and 6 jets.
+1. **Thrusters and jets.** Up to the drive row (the top), or the jets under it: Enter on an empty slot offers the fusion thruster (or the turning jets), as the flagship's screen does, and Enter buys it for 500. The escort's kit has two of each; it may hold 8 thrusters and 6 jets, and Left and Right pass the plated slots.
 2. **Crew pods and fuel tanks.** In the module row Enter on an empty slot opens the choice on the crew pod (2,000), then the storage bay, the fuel tank (500) and the combat modules; never the high-efficiency fuel system. The kit has one fuel tank; it may hold 4 tanks and 2 crew pods.
-3. **The caps.** Past a cap the choice still opens, and buying is refused as a module too dear is: "That can't be done."
+3. **The caps.** Past the fuel tanks' or crew pods' cap the choice still opens (thrusters and jets at theirs have no empty slot left), and buying is refused as a module too dear is: "That can't be done."
 4. **Selling.** Enter on a full slot sells it at its price, the kit's thrusters, jets and fuel tank too, as the flagship's; a crew pod the crew needs and a fuel tank the fuel needs are refused, as UQM refuses them.
-5. **What they do.** A crew pod makes room for 50 more crew, hired at the shipyard's Crew at the group's crew price (the kit holds 10: with both pods 110). A tank makes room for 50 more units of fuel. More thrusters and jets fly faster and turn quicker in hyperspace, in systems and in battle, where the escort is the flagship's ship with its own slots.
+5. **What they do.** A crew pod makes room for 50 more crew, hired at the shipyard's Crew at the group's crew price (the kit holds 20: with both pods 120). A tank makes room for 50 more units of fuel. More thrusters and jets fly faster and turn quicker in hyperspace, in systems and in battle, where the escort is the flagship's ship with its own slots and quicker turning: 8 frames between turns with the kit's two jets, 1 with six (the flagship's 13 and 5).
 
 The caps are host settings, saved with the game (`settings.escort_caps` in the save: `thrusters`, `jets`, `fuel_tanks`, `crew_pods`); there is no option for them yet. To change one, edit it in the save and load it; each is from 0 to one less than the flagship's slots for it (at most 10 thrusters, 7 jets, 15 fuel tanks, 15 crew pods: below the flagship), and a save with one outside that isn't loaded.
 
 ## What was run
+
+*[from before 2026-12-30: an escort then held 10 crew and turned slower; `left:8` turned it once, and now nearly twice]*
 
 Each run this way, headless, with `--save` and `--report` files in a scratch folder (`/tmp/escorts` here).
 

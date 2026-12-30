@@ -16,8 +16,8 @@ namespace Crateris.Core.Data;
 /// (STORAGE_BAY modules, 500 units of minerals each). Landers and storage
 /// bays default to 1 each, what both a new flagship and an escort get.
 /// CrewCapacity is the crew it
-/// can hold (GetCrewPodCapacity: 50 a crew pod; an escort's kit holds 10,
-/// stage 3, decision 10); 50, a new flagship's one pod, if not given.
+/// can hold (GetCrewPodCapacity: 50 a crew pod; an escort's kit holds 20,
+/// <see cref="World.GameSettings.EscortLoadout"/>); 50, a new flagship's one pod, if not given.
 /// Guns is an escort's kit's guns (GUN_WEAPON, stage 4, decision 3), in
 /// the weapon slots in the order UQM's flagship fires from them (module
 /// slots 15, 14, 13, then 0; at most 4); none if not given. A flagship's one gun is UQM's own

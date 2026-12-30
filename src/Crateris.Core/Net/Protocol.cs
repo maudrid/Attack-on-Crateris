@@ -328,8 +328,10 @@ public static class Protocol
     /// what there is to choose from (<see cref="Session.BattleNotice.Things"/>),
     /// and the player's choice other than a wreck is sent (ChoosePlace,
     /// reliable), refused as a revival is (RescueRefusal.Moved, new).
+    /// 62: an escort's starbase drawing says the most it may hold
+    /// (<see cref="Starbase.StarbaseShip.Caps"/>).
     /// </summary>
-    public const int Version = 61;
+    public const int Version = 62;
     public const int DefaultPort = 24642;
 
     /// <summary>

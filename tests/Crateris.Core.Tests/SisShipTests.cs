@@ -56,10 +56,10 @@ public class SisShipTests
         var modules = EscortWithGun();
         var (rd, blasters, trackers) = SisShip.Describe(Sis, SisLoadout.From(ShipKind.Escort, modules, settings.EscortLoadout.Crew));
 
-        // Its crew: the kit's 10, all aboard, and the captain.
-        Assert.Equal((11, 11), (rd.CrewLevel, rd.MaxCrew));
+        // Its crew: the kit's 20, all aboard, and the captain.
+        Assert.Equal((21, 21), (rd.CrewLevel, rd.MaxCrew));
         Assert.Equal(ShipFlags.FiresFore | ShipFlags.PlayerCaptain, rd.ShipFlags);
-        var drive = ShipDrive.ForBattle(settings.EscortLoadout.Thrusters, settings.EscortLoadout.Jets);
+        var drive = ShipDrive.ForBattle(settings.EscortLoadout.Thrusters, settings.EscortLoadout.Jets, ShipKind.Escort);
         var c = rd.Characteristics;
         Assert.Equal((drive.MaxThrust, drive.ThrustWait, drive.TurnWait), (c.MaxThrust, c.ThrustWait, c.TurnWait));
         Assert.Equal((Sis.MaxEnergy, Sis.MaxEnergy), (rd.EnergyLevel, rd.MaxEnergy));
@@ -77,14 +77,14 @@ public class SisShipTests
         var ship = battle.Fleet(0)[0];
         for (int i = 0; i < 30; ++i)
             battle.Step(new[] { BattleInput.Weapon, BattleInput.None });
-        Assert.Equal(11, ship.RaceDesc!.CrewLevel);
+        Assert.Equal(21, ship.RaceDesc!.CrewLevel);
         Assert.Contains(battle.List.Elements, e => e.Parent == ship && (e.StateFlags & ElementFlags.FiniteLife) != 0
                                                    && e.MassPoints == Sis.Define("BLASTER_DAMAGE"));
         Assert.True(ship.RaceDesc.EnergyLevel < Sis.MaxEnergy);
         Assert.Null(escort.Result);
 
         // Destroyed: the crew left is none, and it says so; no sentinel.
-        battle.DoDamage(ship.Ship!, 11);
+        battle.DoDamage(ship.Ship!, 21);
         for (int i = 0; i < 200 && battle.InBattle; ++i)
             battle.Step(new[] { BattleInput.None, BattleInput.None });
         Assert.False(battle.InBattle);
@@ -156,7 +156,7 @@ public class SisShipTests
             SisLoadout.From(ShipKind.Flagship, flagshipModules, start.Crew));
         var battle = NewBattle(escort, flagship);
         var (first, second) = (battle.Fleet(0)[0], battle.Fleet(0)[1]);
-        Assert.Equal((11, 11), (first.RaceDesc!.CrewLevel, first.RaceDesc.MaxCrew));
+        Assert.Equal((11, 21), (first.RaceDesc!.CrewLevel, first.RaceDesc.MaxCrew));
         Assert.Null(second.RaceDesc);
 
         for (int i = 0; i < 30; ++i)   // warped in

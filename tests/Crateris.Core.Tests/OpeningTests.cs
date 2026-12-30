@@ -399,9 +399,9 @@ public class OpeningTests
     {
         var world = WithTalks();
         var hold = world.Host.Ship.Hold;
-        // A new flagship's one crew pod holds 50; an escort's kit 10.
+        // A new flagship's one crew pod holds 50; an escort's kit 20.
         Assert.Equal(50, hold.CrewCapacity);
-        Assert.Equal(10, new GameSettings().EscortLoadout.CrewCapacity);
+        Assert.Equal(20, new GameSettings().EscortLoadout.CrewCapacity);
         hold.LanderLeaves();
         hold.LanderReturns(0, new int[8], 0);   // the lander lost, and its crew
         Assert.Equal(0, hold.Landers);
@@ -988,12 +988,12 @@ public class OpeningTests
     }
 
     [ContentFact]
-    public void ASavedEscortHoldsItsKitsTenCrew()
+    public void ASavedEscortHoldsItsKitsCrew()
     {
         var world = WithTalks(guest: true);
         var loaded = HostSave.FromJson(HostSave.ToJson(world), Systems, TestContent.Shapes);
-        Assert.Equal((50, 10), (loaded.Host.Ship.Hold.CrewCapacity, loaded.Find("guest")!.Ship.Hold.CrewCapacity));
-        Assert.Equal(10, loaded.Settings.EscortLoadout.CrewCapacity);
+        Assert.Equal((50, 20), (loaded.Host.Ship.Hold.CrewCapacity, loaded.Find("guest")!.Ship.Hold.CrewCapacity));
+        Assert.Equal(20, loaded.Settings.EscortLoadout.CrewCapacity);
     }
 
     [ContentFact]

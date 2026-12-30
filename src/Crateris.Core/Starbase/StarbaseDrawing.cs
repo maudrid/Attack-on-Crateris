@@ -23,11 +23,14 @@ namespace Crateris.Core.Starbase;
 /// a module's by its number, before
 /// <see cref="ModuleCostScale"/>); and the host's fleet (stage 4b item
 /// 10: built_ship_q, which the shipyard's hangar and the status area's
-/// support ships show, every player's screen the host's; null for none).
+/// support ships show, every player's screen the host's; null for none);
+/// and the most an escort may hold (<see cref="EscortCaps"/>), which its
+/// outfitting shows; null for the flagship.
 /// </summary>
 public sealed record StarbaseShip(byte[] Modules, byte[] Drives, byte[] Jets, int Crew, uint Fuel, int Landers,
     uint ResourceUnits, int MineralMass, string? ShipName, string? Captain, int BombState, int LanderShields,
-    int FuelCost, int CrewCost, int[] ModuleCosts, int ModuleCostScale, IReadOnlyList<HangarShip>? Fleet = null)
+    int FuelCost, int CrewCost, int[] ModuleCosts, int ModuleCostScale, IReadOnlyList<HangarShip>? Fleet = null,
+    EscortCaps? Caps = null)
 {
     // Bounds a message from the host is held to (the screens loop over the crew, the minerals, the landers and the fuel).
     private const int MostCrew = 10_000, MostMass = 100_000, MostCost = byte.MaxValue, MostScale = 10_000;
@@ -63,6 +66,10 @@ public sealed record StarbaseShip(byte[] Modules, byte[] Drives, byte[] Jets, in
             w.UInt((ulong)fleet[i].Race);
             w.UInt((ulong)fleet[i].Crew);
         }
+        w.UInt(Caps is null ? 0u : 1u);
+        if (Caps is { } caps)
+            foreach (int cap in new[] { caps.Thrusters, caps.Jets, caps.FuelTanks, caps.CrewPods })
+                w.UInt((ulong)cap);
     }
 
     internal static StarbaseShip Read(ref WireReader r)
@@ -103,8 +110,22 @@ public sealed record StarbaseShip(byte[] Modules, byte[] Drives, byte[] Jets, in
             if (i > 0 && fleet[i].Slot <= fleet[i - 1].Slot)
                 throw new InvalidDataException("Bad starbase fleet.");
         }
+        EscortCaps? caps = null;
+        if (Upto(r.UInt(), 1) == 1)
+        {
+            const int most = ShipModules.ModuleSlotCount;
+            caps = new EscortCaps(Upto(r.UInt(), most), Upto(r.UInt(), most), Upto(r.UInt(), most), Upto(r.UInt(), most));
+            try
+            {
+                caps.Check();
+            }
+            catch (ArgumentOutOfRangeException e)
+            {
+                throw new InvalidDataException("Bad starbase ship.", e);
+            }
+        }
         return new StarbaseShip(modules, drives, jets, crew, (uint)fuel, landers, (uint)ru, mass, ship, captain, bomb,
-            shields, fuelCost, crewCost, costs, scale, ships == 0 ? null : fleet);
+            shields, fuelCost, crewCost, costs, scale, ships == 0 ? null : fleet, caps);
     }
 }
 

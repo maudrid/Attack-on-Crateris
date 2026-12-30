@@ -47,15 +47,16 @@ public sealed record GameSettings
 
     /// <summary>
     /// A new guest's escort, its kit. Placeholder: the flagship's starting
-    /// drives, one fuel tank, 10 fuel, 10 crew, and for landing one lander
-    /// and one storage bay (stage 2b, decision 6); it holds 10 crew of its
+    /// drives, one fuel tank, 10 fuel, 20 crew (10 until the owner's
+    /// word, 2026-12-30), and for landing one lander
+    /// and one storage bay (stage 2b, decision 6); it holds 20 crew of its
     /// own (stage 3, decision 10; more with the crew pods it buys,
     /// <see cref="EscortCaps"/>); and for battle a gun in the nose, as a new
     /// flagship has (stage 4, decision 3: <see cref="ShipLoadout.Guns"/>,
     /// in the weapon slots in UQM's firing order).
     /// </summary>
     public ShipLoadout EscortLoadout { get; init; } = new(Thrusters: 2, Jets: 2, FuelTanks: 1,
-        HighEfficiencyTanks: 0, Crew: 10, Fuel: 1000, Landers: 1, StorageBays: 1, CrewCapacity: 10, Guns: 1);
+        HighEfficiencyTanks: 0, Crew: 20, Fuel: 1000, Landers: 1, StorageBays: 1, CrewCapacity: 20, Guns: 1);
 
     /// <summary>
     /// The most of the flagship's crew pods, fuel tanks, thrusters and
@@ -200,6 +201,25 @@ public sealed record EscortCaps(int Thrusters = 8, int Jets = 6, int FuelTanks =
         ShipModules.CrewPod => CrewPods,
         _ => int.MaxValue,
     };
+
+    // The drive and jet slots in the order an escort goes without them: from the front of the pods back, its kit's own
+    // (ShipModules.FromLoadout's 5 and 6; 0 and 6) last.
+    private static readonly int[] DrivesClosed = { 10, 9, 8, 7, 4, 3, 2, 1, 0, 6, 5 }, JetsClosed = { 7, 5, 4, 3, 2, 1, 6, 0 };
+
+    /// <summary>
+    /// Whether an escort goes without a drive or jet slot (ours, the owner,
+    /// 2026-12-30: its outfitting looks its size): as many empty slots of
+    /// its row as leave it those it may still fill (<see cref="Thrusters"/>,
+    /// <see cref="Jets"/>), from the front back. A slot with something in
+    /// it never is, so a ship outfitted before, or past a cap the host
+    /// lowered, keeps what it has. <paramref name="slots"/> are the row's.
+    /// </summary>
+    public bool IsClosed(bool drive, IReadOnlyList<byte> slots, int slot)
+    {
+        int cap = drive ? Thrusters : Jets, held = slots.Count(s => s < ShipModules.EmptySlot);
+        return (drive ? DrivesClosed : JetsClosed).Where(i => slots[i] >= ShipModules.EmptySlot)
+            .Take(slots.Count - Math.Max(cap, held)).Contains(slot);
+    }
 
     /// <summary>Refuses caps out of range: each from 0 to one less than the slots its module goes in (below the flagship, which may fill them).</summary>
     public void Check()

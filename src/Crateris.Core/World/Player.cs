@@ -334,7 +334,7 @@ public sealed class PlayerShip
         if (kind == ShipKind.Flagship && Modules.KitCrew != 0)
             throw new ArgumentException($"a flagship holds crew in crew pods only, not {Modules.KitCrew} beside them");
         Hold = new ShipHold(loadout, Modules);
-        Flight = new HyperFlight(ShipDrive.ForHyperspace(Modules.Thrusters, Modules.Jets), Modules.FuelCapacity)
+        Flight = new HyperFlight(ShipDrive.ForHyperspace(Modules.Thrusters, Modules.Jets, Kind), Modules.FuelCapacity)
         {
             Fuel = loadout.Fuel,
         };
@@ -343,7 +343,7 @@ public sealed class PlayerShip
     /// <summary>The slots changed (outfitting): the drive in hyperspace and in a system, and the capacities, follow.</summary>
     internal void Refit()
     {
-        Flight.Drive = ShipDrive.ForHyperspace(Modules.Thrusters, Modules.Jets);
+        Flight.Drive = ShipDrive.ForHyperspace(Modules.Thrusters, Modules.Jets, Kind);
         Flight.FuelCapacity = Modules.FuelCapacity;
         Ip?.Refit(Modules.Thrusters, Modules.Jets);
         Hold.Refitted();

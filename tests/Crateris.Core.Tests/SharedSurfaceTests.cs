@@ -184,7 +184,7 @@ public class SharedSurfaceTests
         world.Leave("guest");
         Assert.Null(guest.Ship.Lander);
         Assert.Equal(Activity.Orbit, guest.Ship.Activity);
-        Assert.Equal((10, 1, carried), (guest.Ship.Hold.Crew, guest.Ship.Hold.Landers, guest.Ship.Hold.MineralMass));
+        Assert.Equal((20, 1, carried), (guest.Ship.Hold.Crew, guest.Ship.Hold.Landers, guest.Ship.Hold.MineralMass));
         Assert.Equal(new[] { LanderOf(world, "host") }, surface.Landers);
         Run(world, 5);   // the surface goes on without it
 
@@ -227,11 +227,11 @@ public class SharedSurfaceTests
         Run(world, 24 * 4);
         var ship = world.Find("guest")!.Ship;
         Assert.Equal(Activity.Orbit, ship.Activity);
-        Assert.Equal((0, 0), (ship.Hold.Landers, ship.Hold.Crew));
+        Assert.Equal((0, 8), (ship.Hold.Landers, ship.Hold.Crew));   // 12 of its 20 were in it
         Assert.Empty(world.Surfaces);
         Assert.Equal(DispatchRefusal.NoLander, world.Dispatch("guest", 484, 148));
         var saved = HostSave.FromJson(json, Systems, TestContent.Shapes).Find("guest")!.Ship.Hold;
-        Assert.Equal((0, 0), (saved.Landers, saved.Crew));
+        Assert.Equal((0, 8), (saved.Landers, saved.Crew));
     }
 
     [ContentFact]

@@ -26,7 +26,7 @@ namespace Crateris.Core.World;
 /// and fuel tanks, as sis.c counts them.
 /// <para>
 /// An escort's kit holds crew of its own beside its modules (stage 3,
-/// decision 10: <see cref="KitCrew"/>, 10); a flagship's none.
+/// decision 10: <see cref="KitCrew"/>, 20); a flagship's none.
 /// </para>
 /// </summary>
 public sealed class ShipModules

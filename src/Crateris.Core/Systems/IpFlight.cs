@@ -12,6 +12,7 @@ using Crateris.Core.Content;
 using Crateris.Core.Data;
 using Crateris.Core.Hyperspace;
 using Crateris.Core.Uqm;
+using Crateris.Core.World;
 
 namespace Crateris.Core.Systems;
 
@@ -46,8 +47,6 @@ public sealed class IpFlight
 {
     public const int FrameRate = 30;    // ONE_SECOND / IP_FRAME_RATE
     private const int ThrustIncrement = 8;   // IP_SHIP_THRUST_INCREMENT
-    private const int TurnWaitBase = 17;     // IP_SHIP_TURN_WAIT
-    private const int TurnDecrement = 2;     // IP_SHIP_TURN_DECREMENT
     private const int ThrustWait = 1;
     private const int InnerEntryDistance = WorldTypes.MinMoonRadius
         + (WorldTypes.MaxMoons - 1) * WorldTypes.MoonDelta + WorldTypes.MoonDelta / 4;
@@ -146,7 +145,7 @@ public sealed class IpFlight
     public void Refit(int thrusters, int jets)
     {
         MaxSpeed = (byte)((thrusters + 5) * ThrustIncrement);
-        TurnWait = (byte)(TurnWaitBase - TurnDecrement * jets);
+        TurnWait = Hyperspace.ShipDrive.TurnWaitOf(_kind, jets);   // IP_SHIP_TURN_WAIT and IP_SHIP_TURN_DECREMENT, or an escort's
     }
 
     /// <summary>After <see cref="IpEvent.EnteredOrbit"/>: the world orbited (moon null for the planet itself).</summary>
@@ -186,8 +185,9 @@ public sealed class IpFlight
     public IReadOnlyList<IpPoint> MoonScreen => _moonImage;
 
     /// <summary>Arrives from hyperspace (InitSolarSys).</summary>
-    public IpFlight(SolarSystem system, SystemArrival arrival, int thrusters, int jets, ContactShapes shapes)
-        : this(system, thrusters, jets, shapes)
+    public IpFlight(SolarSystem system, SystemArrival arrival, int thrusters, int jets, ContactShapes shapes,
+        ShipKind kind = ShipKind.Flagship)
+        : this(system, thrusters, jets, shapes, kind)
     {
         Facing = arrival.Facing;
         Screen = arrival.ScreenPosition;
@@ -199,14 +199,18 @@ public sealed class IpFlight
         Appear();
     }
 
-    private IpFlight(SolarSystem system, int thrusters, int jets, ContactShapes shapes)
+    // Whose ship: an escort turns quicker.
+    private readonly ShipKind _kind;
+
+    private IpFlight(SolarSystem system, int thrusters, int jets, ContactShapes shapes, ShipKind kind)
     {
         System = system;
         _shapes = shapes;
         _planetImage = new IpPoint[system.Planets.Count];
         _planetFrame = new IntersectFrame[system.Planets.Count];
         MaxSpeed = (byte)((thrusters + 5) * ThrustIncrement);
-        TurnWait = (byte)(TurnWaitBase - TurnDecrement * jets);
+        _kind = kind;
+        TurnWait = Hyperspace.ShipDrive.TurnWaitOf(kind, jets);
     }
 
     /// <summary>The state to save (see <see cref="Restore"/>).</summary>
@@ -216,7 +220,8 @@ public sealed class IpFlight
         Orbit?.Planet, Orbit?.Moon);
 
     /// <summary>Puts a flight back as it was saved. Throws InvalidDataException if the state can't be.</summary>
-    public static IpFlight Restore(SolarSystem system, IpFlightState s, int thrusters, int jets, ContactShapes shapes)
+    public static IpFlight Restore(SolarSystem system, IpFlightState s, int thrusters, int jets, ContactShapes shapes,
+        ShipKind kind = ShipKind.Flagship)
     {
         static void Require(bool ok, string what)
         {
@@ -240,7 +245,7 @@ public sealed class IpFlight
         Require(s.WaitIntersect is >= 0 and <= ushort.MaxValue && s.TurnCounter is >= 0 and <= byte.MaxValue
             && s.ThrustCounter is >= 0 and <= byte.MaxValue, "a counter out of range");
 
-        var f = new IpFlight(system, thrusters, jets, shapes)
+        var f = new IpFlight(system, thrusters, jets, shapes, kind)
         {
             Facing = (ushort)s.Facing,
             Velocity = Velocity.FromArray(s.Velocity!),   // checked above
@@ -271,9 +276,9 @@ public sealed class IpFlight
     /// undocking from the host in a system. It keeps this ship's contact,
     /// so it doesn't drop into the world the host is touching.
     /// </summary>
-    public IpFlight JoinAt(int thrusters, int jets)
+    public IpFlight JoinAt(int thrusters, int jets, ShipKind kind)
     {
-        var joined = Restore(System, AtRest(Save()), thrusters, jets, _shapes);
+        var joined = Restore(System, AtRest(Save()), thrusters, jets, _shapes, kind);
         joined.PetsWorldOpen = PetsWorldOpen;
         return joined;
     }

@@ -302,6 +302,8 @@ public sealed class OutfitMenu
                         return OutfitOutcome.Refused;
                     acted = true;
                 }
+                else if (_rules.IsClosed(row, Item))
+                    return OutfitOutcome.Refused;   // the one just sold, plated over as it went
                 else
                 {
                     // An empty slot: the modules that may go there.
@@ -377,6 +379,8 @@ public sealed class OutfitMenu
                     if (newState == ShipModules.EmptyModule)
                         newItem = ShipModules.BombModules;
                 }
+                // An escort's row starts at the first slot it has (the flagship's at its first).
+                newItem = FirstOpen(newState, newItem);
                 Item = newItem;
             }
             else if (left || up)
@@ -389,7 +393,8 @@ public sealed class OutfitMenu
                 if (newItem++ == lastItem)
                     newItem = firstItem;
             }
-            bool skip = newState < ShipModules.EmptySlot && !Offered((byte)newItem);
+            bool skip = newState < ShipModules.EmptySlot ? !Offered((byte)newItem)
+                : (left || right) && _rules.IsClosed(row, newItem);
             if (!skip || turns > ShipModules.Modules)
                 break;
         }
@@ -411,5 +416,15 @@ public sealed class OutfitMenu
             Draw(ScreenOpKind.ModuleStrings, _rules.Piece(Row, Item));
         }
         return outcome;
+    }
+
+    // The first slot from `from` on the ship has in a row (an escort goes without some), or `from` if none.
+    private int FirstOpen(byte state, int from)
+    {
+        var row = RowOf(state);
+        for (int i = from; i < Outfitting.Slots(row); ++i)
+            if (!_rules.IsClosed(row, i))
+                return i;
+        return from;
     }
 }

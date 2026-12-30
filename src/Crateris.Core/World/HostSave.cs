@@ -702,7 +702,7 @@ public static class HostSave
                 if (systemStar < 0 || systemStar >= StarMap.SolarSystemCount || ps.System is null)
                     throw new InvalidDataException($"Player {ps.Id}: bad system {systemStar}.");
                 ship.SystemStar = systemStar;
-                ship.Ip = IpFlight.Restore(systems[systemStar], ps.System, ship.Modules.Thrusters, ship.Modules.Jets, shapes!);
+                ship.Ip = IpFlight.Restore(systems[systemStar], ps.System, ship.Modules.Thrusters, ship.Modules.Jets, shapes!, ship.Kind);
                 ship.Ip.Stop();
                 // Whether its world can be orbited is asked once the story is loaded (the Umgah's world: below).
                 ship.Ip.PetsWorldOpen = world.PetsWorldOpenNow;

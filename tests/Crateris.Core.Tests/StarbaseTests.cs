@@ -245,15 +245,15 @@ public class StarbaseTests
         var world = Allied(guest: true);
         var guest = Docked(world, "guest");
         guest.Ship.Hold.ResourceUnits = 100;
-        guest.Ship.Hold.SetCrew(5);
+        guest.Ship.Hold.SetCrew(15);
         Keys(world, "guest", MenuKey.Down, MenuKey.Down, MenuKey.Select, MenuKey.Select, MenuKey.Select, MenuKey.Up, MenuKey.Up);
-        Assert.Equal((7, 94u), (guest.Ship.Hold.Crew, guest.Ship.Hold.ResourceUnits));
+        Assert.Equal((17, 94u), (guest.Ship.Hold.Crew, guest.Ship.Hold.ResourceUnits));
         Assert.Equal(2, world.Story!.CrewPurchased);
-        // The escort's kit holds 10: the sixth more is refused.
+        // The escort's kit holds 20: the sixth is refused.
         Keys(world, "guest", MenuKey.Up, MenuKey.Up, MenuKey.Up);
         int refusals = world.StarbaseFor("guest")!.Refusals;
         Keys(world, "guest", MenuKey.Up);
-        Assert.Equal((10, refusals + 1), (guest.Ship.Hold.Crew, world.StarbaseFor("guest")!.Refusals));
+        Assert.Equal((20, refusals + 1), (guest.Ship.Hold.Crew, world.StarbaseFor("guest")!.Refusals));
     }
 
     [ContentFact]
@@ -272,11 +272,11 @@ public class StarbaseTests
         Assert.True(world.Outfit("guest", new Install(SlotKind.Module, 14, ShipModules.GunWeapon)));
         Assert.True(world.Outfit("guest", new Install(SlotKind.Module, 5, ShipModules.DynamoUnit)));
         Assert.Equal(100000u - 750 - 500 + 750 - 2000 - 2000, guest.Ship.Hold.ResourceUnits);
-        // The escorts' upgrades: a crew pod (2,000) and a thruster (500), the ship refitted: 60 crew, three thrusters in flight.
+        // The escorts' upgrades: a crew pod (2,000) and a thruster (500), the ship refitted: 70 crew, three thrusters in flight.
         Assert.True(world.Outfit("guest", new Install(SlotKind.Module, 6, ShipModules.CrewPod)));
         Assert.True(world.Outfit("guest", new Install(SlotKind.Drive, 0, ShipModules.FusionThruster)));
-        Assert.Equal((60, 3), (guest.Ship.Hold.CrewCapacity, guest.Ship.Modules.Thrusters));
-        Assert.Equal(ShipDrive.ForHyperspace(3, 2), guest.Ship.Flight.Drive);
+        Assert.Equal((70, 3), (guest.Ship.Hold.CrewCapacity, guest.Ship.Modules.Thrusters));
+        Assert.Equal(ShipDrive.ForHyperspace(3, 2, ShipKind.Escort), guest.Ship.Flight.Drive);
         Assert.Equal(100000u - 4500 - 2500, guest.Ship.Hold.ResourceUnits);
         Assert.Equal(guest.Ship.Modules.Save(), world.Snapshot().Ships.Single(s => s.Id == "guest").Modules);
         // Not the flagship's high-efficiency fuel system; the flagship may buy it.
@@ -298,9 +298,9 @@ public class StarbaseTests
         Assert.False(world.Outfit("guest", new Install(SlotKind.Drive, 1, ShipModules.FusionThruster)));
         Assert.True(world.Outfit("guest", new Install(SlotKind.Module, 2, ShipModules.CrewPod)));
         Assert.False(world.Outfit("guest", new Install(SlotKind.Module, 3, ShipModules.CrewPod)));
-        // Through the menu's keys too: Modules, up to the drives, right to slot 1, Enter opens the choice, Enter is refused.
-        Keys(world, "guest", MenuKey.Down, MenuKey.Select, MenuKey.Down, MenuKey.Select, MenuKey.Up, MenuKey.Up, MenuKey.Right);
-        Assert.Equal(ShipModules.EmptyDrive, guest.Ship.Modules.DriveSlots[1]);
+        // Through the menu's keys too: Modules, right to slot 3, Enter opens the choice on the crew pod, Enter is refused.
+        Keys(world, "guest", MenuKey.Down, MenuKey.Select, MenuKey.Down, MenuKey.Select, MenuKey.Right, MenuKey.Right, MenuKey.Right);
+        Assert.Equal(ShipModules.EmptyModule, guest.Ship.Modules.ModuleSlots[3]);
         Keys(world, "guest", MenuKey.Select);
         int refusals = world.StarbaseFor("guest")!.Refusals;
         Keys(world, "guest", MenuKey.Select);
@@ -397,7 +397,7 @@ public class StarbaseTests
         Assert.Equal(new[] { 22, 5, 3, 22, 22, 22, 22, 22, 4, 22, 22, 22, 22, 22, 22, 9 }, m.ModuleSlots.Select(x => (int)x));
         Assert.Equal((50, 500, 6000u), (m.CrewCapacity, m.StorageCapacity, m.FuelCapacity));
         var escort = ShipModules.FromLoadout(ShipKind.Escort, new GameSettings().EscortLoadout);
-        Assert.Equal((10, 1, ShipModules.GunWeapon), (escort.CrewCapacity, escort.Count(ShipModules.GunWeapon), escort.ModuleSlots[15]));
+        Assert.Equal((20, 1, ShipModules.GunWeapon), (escort.CrewCapacity, escort.Count(ShipModules.GunWeapon), escort.ModuleSlots[15]));
         Assert.Throws<InvalidDataException>(() => ShipModules.Restore(m.Save() with { Modules = new byte[3] }));
         Assert.Throws<InvalidDataException>(() => ShipModules.Restore(m.Save() with { Drives = Enumerable.Repeat((byte)2, 11).ToArray() }));
     }

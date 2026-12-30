@@ -288,19 +288,31 @@ public sealed class Outfitting
     public bool AtEscortCap(byte piece) => Ship.Kind == ShipKind.Escort && Held(piece) >= EscortCaps.For(piece);
 
     /// <summary>
+    /// Whether an escort goes without a slot (<see cref="EscortCaps.IsClosed"/>):
+    /// plated over on its screen, and passed by the cursor. Never a flagship's.
+    /// </summary>
+    public bool IsClosed(SlotKind kind, int slot) => Ship.Kind == ShipKind.Escort && kind switch
+    {
+        SlotKind.Drive => EscortCaps.IsClosed(true, Ship.Modules.DriveSlots, slot),
+        SlotKind.Jet => EscortCaps.IsClosed(false, Ship.Modules.JetSlots, slot),
+        _ => false,
+    };
+
+    /// <summary>
     /// Whether a module may go in a slot, as DoInstallModule's choices
     /// allow: a lander, a thruster or jets in their own rows; a module
     /// (CREW_POD to ANTIMISSILE_DEFENSE) in a module slot, weapons only in
     /// the front and back slots (0 and 13 to 15); one that's for sale; not
     /// in the bomb's slots, and no landers, once the bomb is in. An
     /// escort's only those it may hold (<see cref="EscortMayHold"/>), and
-    /// not past its caps (<see cref="AtEscortCap"/>).
+    /// not past its caps (<see cref="AtEscortCap"/>), nor in a slot it goes
+    /// without (<see cref="IsClosed"/>).
     /// </summary>
     public bool CanHold(SlotKind kind, int slot, byte piece)
     {
         if (slot < 0 || slot >= Slots(kind) || piece >= ShipModules.EmptySlot || Cost(piece) == 0)
             return false;
-        if (Ship.Kind == ShipKind.Escort && (!EscortMayHold(piece) || AtEscortCap(piece)))
+        if (Ship.Kind == ShipKind.Escort && (!EscortMayHold(piece) || AtEscortCap(piece) || IsClosed(kind, slot)))
             return false;
         return kind switch
         {

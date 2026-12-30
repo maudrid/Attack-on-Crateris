@@ -226,7 +226,7 @@ public sealed partial class GameWorld
         }
         else
         {
-            ship.Ip = IpFlight.Restore(Systems![wb.Place.Star!.Value], wb.PlaceIp!, ship.Modules.Thrusters, ship.Modules.Jets, Shapes!);
+            ship.Ip = IpFlight.Restore(Systems![wb.Place.Star!.Value], wb.PlaceIp!, ship.Modules.Thrusters, ship.Modules.Jets, Shapes!, ship.Kind);
             ship.Ip.PetsWorldOpen = PetsWorldOpenNow;
         }
     }

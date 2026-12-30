@@ -28,6 +28,7 @@ namespace Crateris.Core.Tests;
 /// too); what they hold follows the flagship's code (the most crew, the
 /// fuel's room, the drive in flight and in battle); the caps are saved with
 /// the settings, and caps given as null or out of range are refused; the screens draw an escort's crew in its pods.
+/// And what sets it apart (the owner, 2026-12-30): its quicker turning, the slots it goes without, and its outfitting.
 /// </summary>
 [Trait("Topic", "starbase")]
 public class EscortUpgradeTests
@@ -39,7 +40,7 @@ public class EscortUpgradeTests
     {
         Kind = ShipKind.Escort,
         Modules = ShipModules.FromLoadout(ShipKind.Escort, new GameSettings().EscortLoadout),
-        Crew = 10,
+        Crew = 20,
         Fuel = 1000,
         Landers = 1,
         ResourceUnits = ru,
@@ -125,8 +126,8 @@ public class EscortUpgradeTests
         }
         // 500 a thruster, jets or tank, 2,000 a crew pod.
         Assert.Equal(100000u - 6 * 500 - 4 * 500 - 3 * 500 - 2 * 2000, ship.ResourceUnits);
-        // What it holds: its kit's 10 crew and 50 a pod; the reserve and 50 units a tank.
-        Assert.Equal(110, ship.Modules.CrewCapacity);
+        // What it holds: its kit's 20 crew and 50 a pod; the reserve and 50 units a tank.
+        Assert.Equal(120, ship.Modules.CrewCapacity);
         Assert.Equal(Fuel.Reserve + 4 * Fuel.TankSize, ship.Modules.FuelCapacity);
         // The flagship buys past them, to its slots.
         for (int i = 0; i < 9; ++i)
@@ -165,13 +166,13 @@ public class EscortUpgradeTests
         Assert.True(rules.Apply(new Remove(SlotKind.Jet, Free(ship.Modules.JetSlots, ShipModules.TurningJets))));
         Assert.Equal(ru + 1000, ship.ResourceUnits);
 
-        // A crew pod the crew needs is refused (CREW_POD_CAPACITY by the pods left, and the kit's 10).
+        // A crew pod the crew needs is refused (CREW_POD_CAPACITY by the pods left, and the kit's 20).
         Assert.True(Buy(rules, ShipModules.CrewPod));
         int pod = Free(ship.Modules.ModuleSlots, ShipModules.CrewPod);
-        ship.Crew = 11;
+        ship.Crew = 21;
         Assert.False(rules.CanRemove(SlotKind.Module, pod));
         Assert.False(rules.Apply(new Remove(SlotKind.Module, pod)));
-        ship.Crew = 10;
+        ship.Crew = 20;
         ru = ship.ResourceUnits;
         Assert.True(rules.Apply(new Remove(SlotKind.Module, pod)));
         Assert.Equal(ru + 2000, ship.ResourceUnits);
@@ -195,14 +196,14 @@ public class EscortUpgradeTests
         var story = NewGame();
         var ship = Escort();
         var rules = new Outfitting(ship, story);
-        // The kit's 10 crew full: hiring refused until a pod is bought, then up to 60 at the group's price.
+        // The kit's 20 crew full: hiring refused until a pod is bought, then up to 70 at the group's price.
         Assert.False(rules.Apply(new HireCrew()));
         Assert.True(Buy(rules, ShipModules.CrewPod));
         int bought = story.CrewPurchased;
         for (int i = 0; i < 50; ++i)
             Assert.True(rules.Apply(new HireCrew()));
         Assert.False(rules.Apply(new HireCrew()));
-        Assert.Equal((60, bought + 50), (ship.Crew, story.CrewPurchased));
+        Assert.Equal((70, bought + 50), (ship.Crew, story.CrewPurchased));
         // Fuel: the kit's tank holds 60 units with the reserve; a second, 110.
         ship.Fuel = 0;
         while (rules.Apply(new ChangeFuel(Outfitting.FuelBar)))
@@ -247,7 +248,7 @@ public class EscortUpgradeTests
     public void InBattleAnEscortsUpgradesAreTheFlagshipsCode()
     {
         // Eight thrusters, six jets and two crew pods: the drive as a flagship's with the same slots, the most crew
-        // its pods' 100 and its kit's 10, and the captain.
+        // its pods' 100 and its kit's 20, and the captain; but its turning, quicker.
         var ship = Escort();
         var rules = new Outfitting(ship, NewGame());
         foreach (var (piece, n) in new[] { (ShipModules.FusionThruster, 6), (ShipModules.TurningJets, 4), (ShipModules.CrewPod, 2) })
@@ -257,14 +258,14 @@ public class EscortUpgradeTests
         var (rd, _, _) = SisShip.Describe(Sis, SisLoadout.From(ShipKind.Escort, ship.Modules, ship.Crew));
         var flagshipSlots = new ShipModules(ship.Modules.DriveSlots, ship.Modules.JetSlots, ship.Modules.ModuleSlots);
         var (flag, _, _) = SisShip.Describe(Sis, SisLoadout.From(ShipKind.Flagship, flagshipSlots, ship.Crew));
-        Assert.Equal((81, 111), (rd.CrewLevel, rd.MaxCrew));
+        Assert.Equal((81, 121), (rd.CrewLevel, rd.MaxCrew));
         Assert.Equal((81, 101), (flag.CrewLevel, flag.MaxCrew));
-        var drive = ShipDrive.ForBattle(8, 6);
+        var drive = ShipDrive.ForBattle(8, 6, ShipKind.Escort);
         Assert.Equal((drive.MaxThrust, drive.ThrustIncrement, drive.ThrustWait),
             (rd.Characteristics.MaxThrust, rd.Characteristics.ThrustIncrement, rd.Characteristics.ThrustWait));
-        Assert.Equal((flag.Characteristics.MaxThrust, flag.Characteristics.ThrustIncrement, flag.Characteristics.ThrustWait,
-                flag.Characteristics.TurnWait),
-            (rd.Characteristics.MaxThrust, rd.Characteristics.ThrustIncrement, rd.Characteristics.ThrustWait, rd.Characteristics.TurnWait));
+        Assert.Equal((flag.Characteristics.MaxThrust, flag.Characteristics.ThrustIncrement, flag.Characteristics.ThrustWait),
+            (rd.Characteristics.MaxThrust, rd.Characteristics.ThrustIncrement, rd.Characteristics.ThrustWait));
+        Assert.Equal((1, 5), (rd.Characteristics.TurnWait, flag.Characteristics.TurnWait));
         // Faster than the kit's two and two.
         var (kit, _, _) = SisShip.Describe(Sis, SisLoadout.From(ShipKind.Escort, Escort().Modules, 10));
         Assert.True(rd.Characteristics.MaxThrust > kit.Characteristics.MaxThrust);
@@ -282,15 +283,15 @@ public class EscortUpgradeTests
         guest.Modules.SetModule(2, ShipModules.CrewPod);
         guest.Modules.SetModule(3, ShipModules.FuelTank);
         guest.Refit();
-        // In flight: the flagship's drive for its thrusters and jets, its tanks' room, its pod's crew.
-        Assert.Equal(ShipDrive.ForHyperspace(3, 3), guest.Flight.Drive);
+        // In flight: an escort's drive for its thrusters and jets, its tanks' room, its pod's crew.
+        Assert.Equal(ShipDrive.ForHyperspace(3, 3, ShipKind.Escort), guest.Flight.Drive);
         Assert.Equal(Fuel.Reserve + 2 * Fuel.TankSize, guest.Flight.FuelCapacity);
-        Assert.Equal(60, guest.Hold.CrewCapacity);
+        Assert.Equal(70, guest.Hold.CrewCapacity);
         // Sent with the ship (its slots) and saved.
         Assert.Equal(guest.Modules.Save(), world.Snapshot().Ships.Single(s => s.Id == "guest").Modules);
         var loaded = HostSave.FromJson(HostSave.ToJson(world));
         Assert.Equal(guest.Modules.Save(), loaded.Find("guest")!.Ship.Modules.Save());
-        Assert.Equal(60, loaded.Find("guest")!.Ship.Hold.CrewCapacity);
+        Assert.Equal(70, loaded.Find("guest")!.Ship.Hold.CrewCapacity);
     }
 
     [Fact]
@@ -340,36 +341,201 @@ public class EscortUpgradeTests
             Assert.Throws<ArgumentOutOfRangeException>(() => (most with { Thrusters = 11 }).Check()).Message);
     }
 
+    // Outfitting's menu with the cursor in Modules, on slot 0 of the module row.
+    private static OutfitMenu InModules(Outfitting rules)
+    {
+        var menu = new OutfitMenu(rules, rules.Apply);
+        menu.Open();
+        menu.Key(MenuKey.Down);
+        menu.Key(MenuKey.Select);
+        return menu;
+    }
+
     [Fact]
     public void TheMenuOffersTheUpgradesAndRefusesThemPastTheCaps()
     {
-        // A thruster at its cap: the drive row's choice opens on it, as the flagship's, and buying it is refused,
-        // as one too dear is.
+        // A crew pod at its cap: an empty module slot's choice opens on it, as the flagship's, and buying it is
+        // refused, as one too dear is.
         var ship = Escort();
-        var rules = new Outfitting(ship, NewGame(), escortCaps: new EscortCaps(Thrusters: 2));
-        var menu = new OutfitMenu(rules, rules.Apply);
-        menu.Open();
-        menu.Key(MenuKey.Down);                       // Modules
-        menu.Key(MenuKey.Select);
-        menu.Key(MenuKey.Up);                         // the jets
-        menu.Key(MenuKey.Up);                         // the drives, slot 0
-        Assert.Equal(ShipModules.EmptyDrive, menu.State);
+        var rules = new Outfitting(ship, NewGame(), escortCaps: new EscortCaps(CrewPods: 0));
+        var menu = InModules(rules);
+        Assert.Equal((ShipModules.EmptyModule, 0), (menu.State, menu.Item));
         Assert.Equal(OutfitOutcome.None, menu.Key(MenuKey.Select));
-        Assert.Equal((true, ShipModules.FusionThruster), (menu.Choosing, menu.State));
+        Assert.Equal((true, ShipModules.CrewPod), (menu.Choosing, menu.State));
         menu.TakeOps();
         Assert.Equal(OutfitOutcome.Refused, menu.Key(MenuKey.Select));
         Assert.Empty(menu.TakeOps());
-        Assert.Equal((true, 2, 100000u), (menu.Choosing, ship.Modules.Thrusters, ship.ResourceUnits));
-        // Sold one, it buys one again.
-        menu.Key(MenuKey.Cancel);
-        for (int i = 0; i < 5; ++i)
-            menu.Key(MenuKey.Right);                  // slot 5: the kit's
-        Assert.Equal(ShipModules.FusionThruster, ship.Modules.DriveSlots[5]);
+        Assert.Equal((true, 0, 100000u), (menu.Choosing, ship.Modules.Count(ShipModules.CrewPod), ship.ResourceUnits));
+    }
+
+    // The slots of a row an escort goes without.
+    private static int[] Closed(Outfitting rules, SlotKind row) =>
+        Enumerable.Range(0, Outfitting.Slots(row)).Where(i => rules.IsClosed(row, i)).ToArray();
+
+    [Fact]
+    public void AnEscortGoesWithoutTheSlotsPastItsCaps()
+    {
+        // The kit: 8 of the 11 drive slots and 6 of the 8 jet slots, from the front of the pods back.
+        var ship = Escort();
+        var rules = new Outfitting(ship, NewGame());
+        Assert.Equal(new[] { 8, 9, 10 }, Closed(rules, SlotKind.Drive));
+        Assert.Equal(new[] { 5, 7 }, Closed(rules, SlotKind.Jet));   // 6 is the kit's
+        Assert.Empty(Closed(rules, SlotKind.Module));
+        Assert.Empty(Closed(rules, SlotKind.Lander));
+        Assert.False(rules.Apply(new Install(SlotKind.Drive, 9, ShipModules.FusionThruster)));
+        Assert.False(rules.Apply(new Install(SlotKind.Jet, 5, ShipModules.TurningJets)));
+        Assert.True(rules.Apply(new Install(SlotKind.Drive, 7, ShipModules.FusionThruster)));
+        // Buying and selling leaves the same ones out, the kit's too.
+        Assert.True(rules.Apply(new Remove(SlotKind.Jet, 6)));
+        Assert.True(rules.Apply(new Remove(SlotKind.Drive, 5)));
+        Assert.Equal(new[] { 8, 9, 10 }, Closed(rules, SlotKind.Drive));
+        Assert.Equal(new[] { 5, 7 }, Closed(rules, SlotKind.Jet));
+        // A ship outfitted before there were any: what's in them stays, others go instead, and one sold is closed.
+        ship.Modules.SetDrive(9, ShipModules.FusionThruster);
+        Assert.Equal(new[] { 4, 8, 10 }, Closed(rules, SlotKind.Drive));
+        Assert.True(rules.Apply(new Remove(SlotKind.Drive, 9)));
+        Assert.Equal(new[] { 8, 9, 10 }, Closed(rules, SlotKind.Drive));
+        // Past a cap the host lowered: every empty slot, none of those held.
+        ship = Escort();
+        rules = new Outfitting(ship, NewGame(), escortCaps: new EscortCaps(Thrusters: 1));
+        Assert.Equal(new[] { 0, 1, 2, 3, 4, 7, 8, 9, 10 }, Closed(rules, SlotKind.Drive));
+        // Whatever it holds and wherever, it may fill as many slots as its cap says.
+        for (int cap = 0; cap < ShipModules.DriveSlotCount; ++cap)
+            for (int held = 0; held < 1 << ShipModules.DriveSlotCount; held += 7)
+            {
+                var slots = Enumerable.Range(0, ShipModules.DriveSlotCount)
+                    .Select(i => (held >> i & 1) != 0 ? ShipModules.FusionThruster : ShipModules.EmptyDrive).ToArray();
+                var closed = Enumerable.Range(0, slots.Length).Where(i => new EscortCaps(Thrusters: cap).IsClosed(true, slots, i)).ToArray();
+                Assert.All(closed, i => Assert.Equal(ShipModules.EmptyDrive, slots[i]));
+                Assert.Equal(Math.Max(cap, slots.Count(d => d == ShipModules.FusionThruster)), slots.Length - closed.Length);
+            }
+        // The flagship has them all.
+        var flagship = new Outfitting(new TestShip { Modules = ship.Modules, ResourceUnits = 100000 }, NewGame());
+        Assert.Empty(Closed(flagship, SlotKind.Drive));
+        Assert.Empty(Closed(flagship, SlotKind.Jet));
+    }
+
+    [Fact]
+    public void TheCursorPassesTheSlotsAnEscortGoesWithout()
+    {
+        var ship = Escort();
+        var rules = new Outfitting(ship, NewGame());
+        var menu = InModules(rules);
+        int[] Around(MenuKey key, int n) => Enumerable.Range(0, n).Select(_ =>
+        {
+            menu.Key(key);
+            return menu.Item;
+        }).ToArray();
+        menu.Key(MenuKey.Up);                         // the jets
+        Assert.Equal((ShipModules.EmptyJet, 0), (menu.State, menu.Item));
+        Assert.Equal(new[] { 1, 2, 3, 4, 6, 0 }, Around(MenuKey.Right, 6));
+        Assert.Equal(new[] { 6, 4, 3, 2, 1, 0 }, Around(MenuKey.Left, 6));
+        menu.Key(MenuKey.Up);                         // the drives
+        Assert.Equal(new[] { 1, 2, 3, 4, 5, 6, 7, 0 }, Around(MenuKey.Right, 8));
+
+        // At a low cap a row starts at the first slot the ship has; one sold there may be bought again.
+        rules = new Outfitting(ship, NewGame(), escortCaps: new EscortCaps(Thrusters: 2));
+        menu = InModules(rules);
+        menu.Key(MenuKey.Up);
+        menu.Key(MenuKey.Up);
+        Assert.Equal((ShipModules.EmptyDrive, 5), (menu.State, menu.Item));
         Assert.Equal(OutfitOutcome.Acted, menu.Key(MenuKey.Select));
-        menu.Key(MenuKey.Left);
+        Assert.Equal(1, ship.Modules.Thrusters);
         Assert.Equal(OutfitOutcome.None, menu.Key(MenuKey.Select));
         Assert.Equal(OutfitOutcome.Acted, menu.Key(MenuKey.Select));
-        Assert.Equal((2, ShipModules.FusionThruster), (ship.Modules.Thrusters, ship.Modules.DriveSlots[4]));
+        Assert.Equal((2, ShipModules.FusionThruster), (ship.Modules.Thrusters, ship.Modules.DriveSlots[5]));
+
+        // One sold from a slot it now goes without: the choice doesn't open there.
+        ship.Modules.SetDrive(5, ShipModules.EmptyDrive);
+        ship.Modules.SetDrive(9, ShipModules.FusionThruster);
+        Assert.Equal(new[] { 6, 9 }, Around(MenuKey.Right, 2));
+        Assert.Equal(OutfitOutcome.Acted, menu.Key(MenuKey.Select));
+        Assert.Equal(OutfitOutcome.Refused, menu.Key(MenuKey.Select));
+        Assert.False(menu.Choosing);
+
+        // A row with none left: the keys come to rest, and up and down still leave it.
+        ship.Modules.SetDrive(6, ShipModules.EmptyDrive);
+        rules = new Outfitting(ship, NewGame(), escortCaps: new EscortCaps(Thrusters: 0));
+        menu = InModules(rules);
+        menu.Key(MenuKey.Up);
+        menu.Key(MenuKey.Up);
+        Assert.Equal(ShipModules.EmptyDrive, menu.State);
+        menu.Key(MenuKey.Right);
+        Assert.Equal(OutfitOutcome.Refused, menu.Key(MenuKey.Select));
+        menu.Key(MenuKey.Down);
+        Assert.Equal((ShipModules.EmptyJet, 0), (menu.State, menu.Item));
+    }
+
+    [Fact]
+    public void AnEscortTurnsQuickerThanTheFlagship()
+    {
+        // 8 frames between turns with the kit's two jets, 1 with six (the owner, 2026-12-30); the flagship's are UQM's.
+        Assert.Equal(new[] { 12, 10, 8, 6, 4, 2, 1, 1, 1 },
+            Enumerable.Range(0, 9).Select(j => (int)ShipDrive.TurnWaitOf(ShipKind.Escort, j)));
+        Assert.Equal(new[] { 17, 15, 13, 11, 9, 7, 5, 3, 1 },
+            Enumerable.Range(0, 9).Select(j => (int)ShipDrive.TurnWaitOf(ShipKind.Flagship, j)));
+        // In hyperspace and in battle, a new guest's and the host's.
+        var world = GameWorld.NewGame(new GameSettings(), NewGameData.Load(DataDir), "host", "Host");
+        world.Join("guest", "Guest");
+        Assert.Equal((13, 8), (world.Host.Ship.Flight.Drive.TurnWait, world.Find("guest")!.Ship.Flight.Drive.TurnWait));
+        var (rd, _, _) = SisShip.Describe(Sis, SisLoadout.From(ShipKind.Escort, Escort().Modules, 20));
+        Assert.Equal(8, rd.Characteristics.TurnWait);
+        // Its speed is the flagship's.
+        Assert.Equal(ShipDrive.ForBattle(2, 2).MaxThrust, rd.Characteristics.MaxThrust);
+    }
+
+    // What a ship's outfitting draws as it opens, or for a drawing after it.
+    private static List<UqmDraw> Outfitted(StarbaseShip ship, StarbaseShip? then = null, params ScreenOp[] ops)
+    {
+        var picture = new StarbasePicture(StarbaseScreensTests.Canvas(), StarbaseScreensTests.Placeholder, 1, 1,
+            s => SisState.Of(s, "", ""));
+        var opened = picture.Draw(new[] { new StarbaseDrawing(ship, new[] { new ScreenOp(ScreenOpKind.OutfitOpened, 1000) }) }, 0).ToList();
+        return then is null ? opened : picture.Draw(new[] { new StarbaseDrawing(then, ops) }, 0).ToList();
+    }
+
+    [Fact]
+    public void AnEscortsOutfittingLooksItsSize()
+    {
+        var kit = Escort().Modules;
+        var flagship = Drawn(kit.ModuleSlots.ToArray(), 20) with { Drives = kit.DriveSlots.ToArray(), Jets = kit.JetSlots.ToArray() };
+        var escort = flagship with { Caps = new EscortCaps() };
+        string[] Texts(List<UqmDraw> calls) => calls.Where(c => c.Kind == UqmDrawKind.Text).Select(c => c.Text).ToArray();
+        var texts = Texts(Outfitted(escort));
+        Assert.Contains("ESCORT SHIP", texts);
+        foreach (string count in new[] { "2/8", "2/6", "1/4", "0/2" })
+            Assert.Contains(count, texts);
+        Assert.Contains($"{1 + 17 - 8,4}", texts);        // the turning rate, an escort's
+        // The flagship's is as UQM draws it.
+        var plain = Texts(Outfitted(flagship));
+        Assert.DoesNotContain("ESCORT SHIP", plain);
+        Assert.DoesNotContain(plain, t => t.Contains('/'));
+        Assert.Contains($"{1 + 17 - 13,4}", plain);
+
+        // A plate on each view of each slot it goes without: 3 drives' and 2 jets'.
+        int Rects(List<UqmDraw> calls, int w, int h) => calls.Count(c => c.Kind == UqmDrawKind.Rect && (c.Width, c.Height) == (w, h));
+        var drawn = Outfitted(escort);
+        Assert.Equal((3, 6, 2, 4), (Rects(drawn, 8, 3), Rects(drawn, 6, 4), Rects(drawn, 5, 2), Rects(drawn, 7, 8)));
+        var none = Outfitted(flagship);
+        Assert.Equal((0, 0, 0, 0), (Rects(none, 8, 3), Rects(none, 6, 4), Rects(none, 5, 2), Rects(none, 7, 8)));
+
+        // Filled to a cap: its count says so after the piece, and the plates are drawn again.
+        var full = escort with { Drives = Enumerable.Range(0, 11).Select(i => i < 8 ? ShipModules.FusionThruster : ShipModules.EmptyDrive).ToArray() };
+        var after = Outfitted(escort, full, new ScreenOp(ScreenOpKind.ShipPiece, ShipModules.FusionThruster, 7), new ScreenOp(ScreenOpKind.FlagshipStats));
+        Assert.Contains("8/8", Texts(after));
+        Assert.NotEqual(after.First(c => c.Text == "8/8").Color, after.First(c => c.Text == "2/6").Color);
+        Assert.Equal(6, Rects(after, 6, 4));
+    }
+
+    [Fact]
+    public void AnEscortsCapsAreSentWithItsStarbaseDrawing()
+    {
+        var ship = Drawn(Escort().Modules.ModuleSlots.ToArray(), 20) with { Caps = new EscortCaps(10, 7, 15, 15) };
+        StarbaseShip Sent(StarbaseShip s) => StarbaseDrawing.Decode(StarbaseDrawing.Encode(new[]
+            { new StarbaseDrawing(s, new[] { new ScreenOp(ScreenOpKind.FlagshipStats) }) }))[0].Ship!;
+        Assert.Equal(ship.Caps, Sent(ship).Caps);
+        Assert.Null(Sent(ship with { Caps = null }).Caps);
+        Assert.Throws<InvalidDataException>(() => Sent(ship with { Caps = new EscortCaps(Thrusters: 11) }));
+        Assert.Throws<InvalidDataException>(() => Sent(ship with { Caps = new EscortCaps(CrewPods: 200) }));
     }
 
     // The points a drawing draws.

@@ -155,6 +155,7 @@ public class LeavingASystemTests
         Frames(world, 3, id => id == "g" ? ShipInput.Thrust : id == "g2" ? ShipInput.Right : ShipInput.None);
         Assert.True(Ship(world, "h").AppearFrames > 0);
         Assert.NotEqual(gAt, (g.Flight.LogX, g.Flight.LogY));
+        Frames(world, 9, id => id == "g2" ? ShipInput.Right : ShipInput.None);   // its next turn, at most 8 frames after its last
         Assert.NotEqual(g2Facing, g2.Ip!.Facing);
     }
 

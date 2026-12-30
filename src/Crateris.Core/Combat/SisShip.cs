@@ -34,8 +34,9 @@ public sealed class SisLoadout
     /// <param name="crew">The crew aboard, the captain not counted (GLOBAL_SIS's CrewEnlisted).</param>
     /// <param name="kitCrew">Crew the ship holds beside its crew pods (an escort's kit's, <see cref="ShipModules.KitCrew"/>).</param>
     /// <param name="carriesBomb">Whether the Chmmr's bomb is aboard (the flagship's, CHMMR_BOMB_STATE 3).</param>
+    /// <param name="kind">Whose ship: an escort turns quicker (<see cref="ShipDrive.TurnWaitOf"/>).</param>
     public SisLoadout(IReadOnlyList<byte> driveSlots, IReadOnlyList<byte> jetSlots, IReadOnlyList<byte> moduleSlots,
-        int crew, int kitCrew = 0, bool carriesBomb = false)
+        int crew, int kitCrew = 0, bool carriesBomb = false, ShipKind kind = ShipKind.Flagship)
     {
         if (driveSlots.Count != ShipModules.DriveSlotCount || jetSlots.Count != ShipModules.JetSlotCount
             || moduleSlots.Count != ShipModules.ModuleSlotCount)
@@ -52,6 +53,7 @@ public sealed class SisLoadout
         Crew = crew;
         KitCrew = kitCrew;
         CarriesBomb = carriesBomb;
+        Kind = kind;
     }
 
     /// <summary>
@@ -65,7 +67,7 @@ public sealed class SisLoadout
             throw new ArgumentException($"a flagship holds crew in crew pods only, not {modules.KitCrew} beside them");
         if (kind != ShipKind.Flagship && carriesBomb)
             throw new ArgumentException("only the flagship carries the bomb");
-        return new(modules.DriveSlots, modules.JetSlots, modules.ModuleSlots, crew, modules.KitCrew, carriesBomb);
+        return new(modules.DriveSlots, modules.JetSlots, modules.ModuleSlots, crew, modules.KitCrew, carriesBomb, kind);
     }
 
     public IReadOnlyList<byte> DriveSlots { get; }
@@ -74,6 +76,7 @@ public sealed class SisLoadout
     public int Crew { get; }
     public int KitCrew { get; }
     public bool CarriesBomb { get; }
+    public ShipKind Kind { get; }
 }
 
 /// <summary>
@@ -326,7 +329,7 @@ public sealed class SisShip : IShipCode
     private static void InitDriveAndJetSlots(RaceDesc rd, SisLoadout loadout)
     {
         var drive = ShipDrive.ForBattle(loadout.DriveSlots.Count(s => s == ShipModules.FusionThruster),
-            loadout.JetSlots.Count(s => s == ShipModules.TurningJets));
+            loadout.JetSlots.Count(s => s == ShipModules.TurningJets), loadout.Kind);
         var c = rd.Characteristics;
         c.MaxThrust = (ushort)drive.MaxThrust;
         c.ThrustIncrement = (ushort)drive.ThrustIncrement;

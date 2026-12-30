@@ -384,8 +384,8 @@ public class WorldBattleTests
         for (int i = 0; i < 400 && guest.Battle is not null; ++i)
             RunDisarmed(world, wb, 1);
         var f = Fighter(wb, "g1");
-        Assert.Equal((BattleExit.Retreated, 7), (f.Exit, f.CrewLeft));
-        Assert.Equal((Activity.Hyperspace, 7, 0u), (guest.Activity, guest.Hold.Crew, guest.Flight.Fuel));   // 3 units, down to 0
+        Assert.Equal((BattleExit.Retreated, 17), (f.Exit, f.CrewLeft));
+        Assert.Equal((Activity.Hyperspace, 17, 0u), (guest.Activity, guest.Hold.Crew, guest.Flight.Fuel));   // 3 units, down to 0
         Assert.True(wb.Battle.InBattle, "the host fights on");
         Assert.Contains("g1", wb.Left);
 
@@ -452,7 +452,7 @@ public class WorldBattleTests
         Assert.Equal(BattleOutcome.Lost, wb.Outcome);
         var f = Fighter(wb, "g1");
         Assert.Equal(BattleExit.Retreated, f.Exit);
-        Assert.InRange(f.CrewLeft, 1, 10);
+        Assert.InRange(f.CrewLeft, 1, 20);
         Assert.Equal(f.CrewLeft, world.Find("g1")!.Ship.Hold.Crew);
         Assert.Equal(fuel - GameWorld.RetreatFuelCost, world.Find("g1")!.Ship.Flight.Fuel);
         Assert.False(world.Find("g1")!.Ship.Destroyed);
@@ -471,7 +471,7 @@ public class WorldBattleTests
         Assert.Empty(world.MarkersFor("g1"));   // away
         var f = Fighter(wb, "g1");
         Assert.Equal(BattleExit.Disconnected, f.Exit);
-        Assert.InRange(f.CrewLeft, 1, 10);
+        Assert.InRange(f.CrewLeft, 1, 20);
         Assert.Equal((false, Activity.Hyperspace, f.CrewLeft), (g1.Present, g1.Ship.Activity, g1.Ship.Hold.Crew));
         Assert.Equal(f.JoinedFuel - GameWorld.RetreatFuelCost, g1.Ship.Flight.Fuel);
         Assert.Null(f.Starship.Ship);
@@ -508,7 +508,7 @@ public class WorldBattleTests
         var element = f.Starship.Ship!;
         Assert.False(Warped(wb.Battle), "still warping in");
         world.Leave("g1");
-        Assert.Equal((BattleExit.Disconnected, 10), (f.Exit, f.CrewLeft));
+        Assert.Equal((BattleExit.Disconnected, 20), (f.Exit, f.CrewLeft));
         Run(world, 60);
         Assert.True(wb.Battle.InBattle);
         Assert.DoesNotContain(wb.Battle.List.Elements, e => e == element && (e.StateFlags & ElementFlags.PlayerShip) != 0);

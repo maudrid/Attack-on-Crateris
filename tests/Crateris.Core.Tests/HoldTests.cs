@@ -45,7 +45,7 @@ public class HoldTests
         Assert.Equal(LanderUpgrades.None, flagship.Upgrades);
         world.Join("guest", "Guest");
         var escort = world.Find("guest")!.Ship.Hold;
-        Assert.Equal((10, 1, 500), (escort.Crew, escort.Landers, escort.StorageCapacity));
+        Assert.Equal((20, 1, 500), (escort.Crew, escort.Landers, escort.StorageCapacity));
     }
 
     [Fact]

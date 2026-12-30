@@ -111,8 +111,8 @@ public class WreckTests
     [InlineData(1, 1, RescueRefusal.NotEnough)]   // a rescuer of 1 can't give any
     [InlineData(2, 1, RescueRefusal.None)]        // nor more than 1 of 2
     [InlineData(2, 2, RescueRefusal.NotEnough)]
-    [InlineData(50, 10, RescueRefusal.None)]      // the escort's kit holds 10
-    [InlineData(50, 11, RescueRefusal.NoRoom)]
+    [InlineData(50, 20, RescueRefusal.None)]      // the escort's kit holds 20
+    [InlineData(50, 21, RescueRefusal.NoRoom)]
     [InlineData(50, 0, RescueRefusal.Nothing)]
     public void RevivalKeepsTheRescuerAtLeastOne(int rescuerCrew, int given, RescueRefusal expected)
     {

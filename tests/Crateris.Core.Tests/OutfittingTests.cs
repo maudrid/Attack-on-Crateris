@@ -73,7 +73,7 @@ public class OutfittingTests
         Assert.Equal(new[] { 15 }, Slots(m, ShipModules.GunWeapon));
         Assert.Equal(new[] { 1 }, Slots(m, ShipModules.FuelTank));
         Assert.Equal(new[] { 8 }, Slots(m, ShipModules.StorageBay));
-        Assert.Equal(10, m.CrewCapacity);
+        Assert.Equal(20, m.CrewCapacity);
         Assert.True(m.HasWeapon);
         Assert.False(ShipModules.FromLoadout(ShipKind.Escort, kit with { Guns = 0 }).HasWeapon);
 
@@ -168,7 +168,7 @@ public class OutfittingTests
                      | ShipFlags.PointDefense | ShipFlags.PlayerCaptain, rd.ShipFlags);
         Assert.Equal(Sis.Characteristics.EnergyRegeneration + Sis.Define("SHIVA_ENERGY_REGEN_INC"), rd.Characteristics.EnergyRegeneration);
         Assert.Equal(Sis.Characteristics.EnergyWait - Sis.Define("DYNAMO_UNIT_ENERGY_WAIT_DEC"), rd.Characteristics.EnergyWait);
-        Assert.Equal((11, 11), (rd.CrewLevel, rd.MaxCrew));   // its kit's crew: combat modules hold none
+        Assert.Equal((11, 21), (rd.CrewLevel, rd.MaxCrew));   // its kit's crew: combat modules hold none
 
         // Each sold back at its price, the kit's gun too, as the flagship sells its own.
         foreach (var (slot, piece) in buys.Append((15, ShipModules.GunWeapon)))

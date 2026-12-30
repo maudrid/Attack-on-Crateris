@@ -613,31 +613,33 @@ public class DruugeMyconTests
     }
 
     [ContentFact]
-    public void AGuestsShipAsItStartsCanOnlyBuyFuelOnce()
+    public void AGuestsShipAsItStartsCanOnlyBuyFuelTwice()
     {
-        // A guest's ship as it joins holds 10 crew (the escort's kit): a Mauler and the artifacts are
-        // out of its reach (NOT_ENOUGH_CREW), fuel takes all 10 (FUEL_CREW_COST) and leaves it with its
-        // captain alone; the 10 are counted at the goodbye.
+        // A guest's ship as it joins holds 20 crew (the escort's kit): a Mauler and the artifacts are
+        // out of its reach (NOT_ENOUGH_CREW), fuel twice takes all 20 (FUEL_CREW_COST each) and leaves it with
+        // its captain alone; the 20 are counted at the goodbye.
         var world = NewGame("g");
         var story = world.Story!;
         story.Set("KNOW_DRUUGE_SLAVERS", 3);
         var guest = world.Find("g")!.Ship;
-        Assert.Equal((10, 10), (guest.Hold.Crew, guest.Hold.CrewCapacity));
+        Assert.Equal((20, 20), (guest.Hold.Crew, guest.Hold.CrewCapacity));
         uint fuel = guest.Flight.Fuel, hostFuel = world.Host.Ship.Flight.Fuel;
-        Assert.True(fuel + 1000 <= guest.Flight.FuelCapacity);
+        Assert.True(fuel + 2000 <= guest.Flight.FuelCapacity);
         var m = Orbit(world, "g", Star(world, "DRUUGE_DEFINED"), 0);
         Choose(world, "g", "want_to_buy", "buy_druuge_ship", "buy_rosy_sphere", "buy_art_1", "buy_art_2");
         Assert.Equal(4, Count(m.Talk!, "NOT_ENOUGH_CREW"));
-        Assert.Equal((10, 0, 0), (guest.Hold.Crew, world.Fleet.Count, story.Get("ROSY_SPHERE")));
+        Assert.Equal((20, 0, 0), (guest.Hold.Crew, world.Fleet.Count, story.Get("ROSY_SPHERE")));
         Choose(world, "g", "buy_fuel");
         Assert.True(Said(m.Talk!, "BOUGHT_FUEL"));
-        Assert.Equal((0, fuel + 1000, hostFuel), (guest.Hold.Crew, guest.Flight.Fuel, world.Host.Ship.Flight.Fuel));
+        Assert.Equal((10, fuel + 1000, hostFuel), (guest.Hold.Crew, guest.Flight.Fuel, world.Host.Ship.Flight.Fuel));
+        Choose(world, "g", "buy_fuel");
+        Assert.Equal((0, fuel + 2000, hostFuel), (guest.Hold.Crew, guest.Flight.Fuel, world.Host.Ship.Flight.Fuel));
         Choose(world, "g", "buy_fuel");
         Assert.Equal(5, Count(m.Talk!, "NOT_ENOUGH_CREW"));
-        Assert.Equal(fuel + 1000, guest.Flight.Fuel);
+        Assert.Equal(fuel + 2000, guest.Flight.Fuel);
         Choose(world, "g", "done_buying", "bye");
         MeetingTests.HearClosing(world, "g");
-        Assert.Equal((10, 3), (CrewSold(story), story.CrewCost));
+        Assert.Equal((20, 3), (CrewSold(story), story.CrewCost));
         Assert.False(guest.Destroyed);
         Assert.Contains(guest.Activity, new[] { Activity.OuterSystem, Activity.InnerSystem });
     }
