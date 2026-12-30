@@ -200,6 +200,22 @@ public sealed class FirstRunFilesTests : IDisposable
     }
 
     [Fact]
+    public async Task AFolderDoesntTurnOnOneThatsHereAndUnticked()
+    {
+        PutInPlace(_voice);
+        PutInPlace(_music);
+        var files = New(off: _voice);   // the voice turned off in Setup
+        files.Tick(_music, false);      // the music by the player, now
+        files.LookIn(Folder("content", "voice", "music"));   // for the content's sake
+        Assert.False(files.IsTicked(_voice) || files.IsTicked(_music));
+        Assert.True(await files.Get(_http, download: false, () => { }, default));
+        Assert.Equal((false, false), (files.Use(_voice), files.Use(_music)));
+        files.Tick(_voice, true);
+        files.LookIn(Folder("content"));   // nor does another untick one that's here
+        Assert.True(files.IsTicked(_voice));
+    }
+
+    [Fact]
     public async Task AnotherFolderIsLookedInAfresh()
     {
         _files.LookIn(Folder("voice", "music"));

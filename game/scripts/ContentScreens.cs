@@ -606,6 +606,9 @@ public partial class AddonRow : VBoxContainer
 
     public OfficialPackage Package => _package;
 
+    /// <summary>Whether the first-run screen is still up under this one, so the add-ons aren't loaded yet.</summary>
+    public Func<bool>? BeforePlay { get; set; }
+
     /// <summary>The add-on was put in place.</summary>
     public event Action? Fetched;
 
@@ -677,7 +680,8 @@ public partial class AddonRow : VBoxContainer
     {
         _download.Disabled = _useFile.Disabled = false;
         _cancelButton.Visible = _bar.Visible = false;
-        _status.Text = problem ?? "Done: used from the game's next start (the add-ons are loaded as it starts), if Setup's Sound page has it on.";
+        _status.Text = problem ?? (BeforePlay?.Invoke() == true ? "Done: used once you choose Play."
+            : "Done: used from the game's next start (the add-ons are loaded as it starts), if Setup's Sound page has it on.");
         if (problem != null)
             GD.PrintErr(problem);
         Refresh();
@@ -704,6 +708,9 @@ public partial class AboutScreen : PanelContainer
 
     /// <summary>An add-on was put in place from here, perhaps after the screen was closed.</summary>
     public event Action<OfficialPackage>? AddonFetched;
+
+    /// <summary>Whether the first-run screen is still up under this one (<see cref="AddonRow.BeforePlay"/>).</summary>
+    public Func<bool>? BeforePlay { get; set; }
 
     public AboutScreen() : this("")
     {
@@ -744,13 +751,14 @@ public partial class AboutScreen : PanelContainer
             box.AddChild(addons);
             box.AddChild(NoticeLabels.Paragraph("From the 3DO version of the game, by Toys for Bob, under the same license as the content. " +
                 "The game loads them as it starts (as UQM does): the 3DO music plays in place of the original music where it has " +
-                "a track, and with the voiceovers the aliens speak their lines. One got here is used from the game's next " +
-                "start. Setup's Sound page turns each on or off."));
+                "a track, and with the voiceovers the aliens speak their lines. One got here once the game is running is used " +
+                "from its next start. Setup's Sound page turns each on or off."));
             var rows = OfficialPackages.Addons.Select(package => new AddonRow(package, userFolder)).ToList();
             foreach (var row in rows)
             {
                 row.MouseOnly();
                 row.Fetched += () => AddonFetched?.Invoke(row.Package);
+                row.BeforePlay = () => BeforePlay?.Invoke() == true;
                 box.AddChild(row);
             }
             // The first-run screen may have fetched one since this screen was made.

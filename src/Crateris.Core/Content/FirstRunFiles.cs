@@ -156,7 +156,7 @@ public sealed class FirstRunFiles
 
     /// <summary>
     /// Looks for every file in a folder of the player's and ticks what's
-    /// there (what only the folder before had is unticked again); whether the
+    /// there and not here already (what only the folder before had is unticked again); whether the
     /// content is there, or here already. Not while a run is under way.
     /// </summary>
     public bool LookIn(string folder)
@@ -173,7 +173,8 @@ public sealed class FirstRunFiles
         }
         _ticked.ExceptWith(_tickedByFolder.Where(p => !IsHere(p)));
         _tickedByFolder.Clear();
-        foreach (var addon in Addons.Where(_own.ContainsKey))
+        // One that's here already keeps its tick, or its lack of one (turned off in Setup): the folder gives nothing new.
+        foreach (var addon in Addons.Where(p => _own.ContainsKey(p) && !IsHere(p)))
         {
             if (_ticked.Add(addon))
                 _tickedByFolder.Add(addon);
@@ -205,7 +206,8 @@ public sealed class FirstRunFiles
     {
         if (Busy)
             throw new InvalidOperationException("a run is under way");
-        // Nothing is downloaded once the content's download has failed; what's in the player's folder is copied anyway.
+        // No add-on is downloaded once the content's download has failed; a content that can't be copied doesn't stop
+        // the other copies.
         var steps = Wanted.Where(p => download != _own.ContainsKey(p))
             .Select(p => new DownloadStep(p, p == Content ? _destination : OfficialPackages.StoredPath(_userFolder, p),
                 Required: p == Content && download, CopyFrom: _own.GetValueOrDefault(p))).ToList();
