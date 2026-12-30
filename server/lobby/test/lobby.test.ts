@@ -12,7 +12,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { hash, LETTERS, newCode, readCode } from "../src/codes";
 import { Limit, seenAt, whose } from "../src/limits";
 import { ANSWER, CODE_KEPT, FIRST, type LobbyObject, MOST_CODES, MOST_OPEN, MOST_TOGETHER, MOST_WAITING, PLACE, SILENT, SWEEP } from "../src/lobby";
-import { endpoint, fromGuest, fromHost, VERSION } from "../src/messages";
+import { endpoint, fromGuest, fromHost, isNear, VERSION } from "../src/messages";
 
 type Said = Record<string, any>;
 
@@ -401,6 +401,41 @@ describe("those who don't do as they should", () => {
 	});
 });
 
+describe("the alarm", () => {
+	// In how long it goes off, by the lobby's clock.
+	const next = () => runInDurableObject(lobby(), async (it: LobbyObject, state) => (await state.storage.getAlarm())! - it.now());
+
+	it("goes off again in time after letting a silent host go", async () => {
+		const silent = await host();
+		await later(SWEEP - 1000);
+		const other = await host(); // not silent yet as the sweep comes
+		const guest = await knock(other);
+		await later(2000);
+		expect(await silent.told()).toEqual({ type: "refused", reason: "late" });
+		expect(await next()).toBeLessThanOrEqual(ANSWER);
+		await later(ANSWER);
+		expect(await guest.told()).toEqual({ type: "refused", reason: "late" });
+		const left = await next();
+		expect(left).toBeGreaterThan(SWEEP - ANSWER - 5000);
+		expect(left).toBeLessThanOrEqual(SWEEP);
+	});
+
+	it("isn't put off by the lobby's sleep", async () => {
+		const set = () => runInDurableObject(lobby(), (_, state) => state.storage.getAlarm());
+		ahead = 0; // (the clock is the real one again)
+		await evictDurableObject(lobby());
+		const at = await host();
+		await at.say({ type: "newcode" }).told();
+		await later(0);
+		const before = await set();
+		await evictDurableObject(lobby());
+		await new Promise((done) => setTimeout(done, 20));
+		await at.say({ type: "newcode" }).told();
+		expect(await set()).toBe(before);
+	});
+
+});
+
 describe("a host back on another connection", () => {
 	it("is asked again of those who wait for its answer", async () => {
 		const old = await host();
@@ -466,6 +501,11 @@ describe("the parts", () => {
 			expect(fromHost(wrong)).toBeNull();
 		for (const wrong of ['{"type":"newcode"}', '{"type":"join"}', '{"type":"player","player":"me"}', '{"type":"place"}']) expect(fromGuest(wrong)).toBeNull();
 		expect(fromGuest(new ArrayBuffer(4))).toBeNull();
+	});
+
+	it("knows an address on the home network", () => {
+		for (const near of ["127.0.0.1", "192.168.1.20", "10.1.2.3", "172.31.0.1", "::1", "fd12:3456::1", "fe80::1"]) expect(isNear(near)).toBe(true);
+		for (const far of ["203.0.113.9", "172.32.0.1", "2001:db8::1", "::", "2001:fd00::1", ""]) expect(isNear(far)).toBe(false);
 	});
 
 	it("counts an IPv6 network as one address", () => {

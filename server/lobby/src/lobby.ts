@@ -60,6 +60,7 @@ export class LobbyObject extends DurableObject<Env> {
 
 	readonly #hosts = new Map<string, WebSocket>(); // by code
 	readonly #guests = new Map<string, WebSocket>(); // by token
+	#alarm: number | null = null; // when it's set for
 	readonly #says = new Limit<WebSocket>(240, MINUTE);
 	readonly #codes = new Limit<string>(MOST_CODES, MINUTE);
 
@@ -67,7 +68,13 @@ export class LobbyObject extends DurableObject<Env> {
 		super(ctx, env);
 		ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
 		ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS codes (code TEXT PRIMARY KEY, secret TEXT NOT NULL, until INTEGER) WITHOUT ROWID");
-		for (const ws of ctx.getWebSockets()) {
+		void ctx.blockConcurrencyWhile(async () => this.#recall(await ctx.storage.getAlarm()));
+	}
+
+	// All it knew before it slept.
+	#recall(alarm: number | null): void {
+		this.#alarm = alarm;
+		for (const ws of this.ctx.getWebSockets()) {
 			// One closed here may be among them yet, till the game says so too: another may have its code since.
 			if (!open(ws)) continue;
 			const who = this.#who(ws);
@@ -75,11 +82,11 @@ export class LobbyObject extends DurableObject<Env> {
 			else if (who.is === "guest" && who.token) this.#guests.set(who.token, ws);
 		}
 		// The hosts whose connections ended without a word, as they do when the service is put up anew.
-		for (const { code } of ctx.storage.sql.exec<{ code: string }>("SELECT code FROM codes WHERE until IS NULL").toArray())
+		for (const { code } of this.ctx.storage.sql.exec<{ code: string }>("SELECT code FROM codes WHERE until IS NULL").toArray())
 			if (!this.#hosts.has(code)) this.#left(code);
 	}
 
-	override async fetch(request: Request): Promise<Response> {
+	override fetch(request: Request): Response {
 		const from = seenAt(request);
 		const kind = new URL(request.url).pathname === "/host" ? "host" : "guest";
 		const now = this.now();
@@ -88,7 +95,7 @@ export class LobbyObject extends DurableObject<Env> {
 		this.ctx.acceptWebSocket(ours, [`${kind} ${whose(from)}`]);
 		const until = now + FIRST;
 		this.#keep(ours, kind === "host" ? { is: "host", from, since: now, until } : { is: "guest", from, until, step: "join" });
-		await this.#wake(until);
+		this.#wake();
 		return new Response(null, { status: 101, webSocket: theirs });
 	}
 
@@ -114,7 +121,8 @@ export class LobbyObject extends DurableObject<Env> {
 		this.#gone(ws);
 	}
 
-	override async alarm(): Promise<void> {
+	override alarm(): void {
+		this.#alarm = null;
 		const now = this.now();
 		for (const ws of this.ctx.getWebSockets()) {
 			const who = this.#who(ws);
@@ -122,12 +130,7 @@ export class LobbyObject extends DurableObject<Env> {
 			if (who.until !== undefined ? who.until <= now : who.is === "host" && this.#silent(ws, who)) this.#refuse(ws, "late");
 		}
 		this.ctx.storage.sql.exec("DELETE FROM codes WHERE until <= ?", now);
-		// The next time there's something to do.
-		const next = [
-			...this.ctx.getWebSockets().filter(open).map((ws) => this.#who(ws).until ?? now + SWEEP),
-			this.ctx.storage.sql.exec<{ until: number | null }>("SELECT MIN(until) AS until FROM codes").one().until,
-		].filter((t) => typeof t === "number");
-		if (next.length > 0) await this.ctx.storage.setAlarm(Math.min(...next));
+		this.#wake();
 	}
 
 	// ------------------------------------------------------------ a host
@@ -177,21 +180,21 @@ export class LobbyObject extends DurableObject<Env> {
 		this.#send(ws, { type: "hosting", code, secret: mine, seen: who.from });
 		// Those whose knock went to the connection it had before.
 		for (const guest of this.#waiting(code)) if (guest.step === "answer") this.#knock(ws, guest);
-		this.ctx.waitUntil(this.#wake(this.now() + SWEEP));
+		this.#wake();
 	}
 
-	async #answered(who: Host, said: HostSays & { type: "answer" }): Promise<void> {
+	#answered(who: Host, said: HostSays & { type: "answer" }): void {
 		const guest = this.#guests.get(said.token);
 		const them = guest && this.#who(guest);
 		if (!guest || them?.is !== "guest" || them.code !== who.code || them.step !== "answer") return; // (gone meanwhile)
 		if (!said.ok) return this.#refuse(guest, said.reason!, said.until);
-		await this.#step(guest, { ...them, step: "place" }, PLACE);
+		this.#step(guest, { ...them, step: "place" }, PLACE);
 		this.#send(guest, { type: "welcome" });
 	}
 
 	// ------------------------------------------------------------ a guest
 
-	async #guest(ws: WebSocket, who: Guest, said: GuestSays): Promise<void> {
+	#guest(ws: WebSocket, who: Guest, said: GuestSays): void {
 		if (said.type !== who.step) return this.#refuse(ws, "bad");
 		if (said.type === "join") {
 			const code = readCode(said.code);
@@ -201,14 +204,14 @@ export class LobbyObject extends DurableObject<Env> {
 			if (others.length >= MOST_WAITING || others.filter((g) => whose(g.from) === whose(who.from)).length >= MOST_TOGETHER) return this.#refuse(ws, "busy");
 			const token = random(16);
 			this.#guests.set(token, ws);
-			await this.#step(ws, { ...who, step: "player", code, token }, FIRST);
+			this.#step(ws, { ...who, step: "player", code, token }, FIRST);
 			return this.#send(ws, { type: "token", token });
 		}
 		const host = this.#there(who.code!);
 		if (!host) return this.#refuse(ws, "gone");
 		if (said.type === "player") {
 			const knocking = { ...who, step: "answer", player: said.player } as const;
-			await this.#step(ws, knocking, ANSWER);
+			this.#step(ws, knocking, ANSWER);
 			return this.#knock(host, knocking);
 		}
 		if (!this.#own(who.from, said.place)) return this.#refuse(ws, "elsewhere");
@@ -248,10 +251,9 @@ export class LobbyObject extends DurableObject<Env> {
 		return this.now() - Math.max(heard, who.since) >= SILENT;
 	}
 
-	async #step(ws: WebSocket, who: Guest, time: number): Promise<void> {
-		const until = this.now() + time;
-		this.#keep(ws, { ...who, until });
-		await this.#wake(until);
+	#step(ws: WebSocket, who: Guest, time: number): void {
+		this.#keep(ws, { ...who, until: this.now() + time });
+		this.#wake();
 	}
 
 	// ------------------------------------------------------------ all of them
@@ -305,18 +307,25 @@ export class LobbyObject extends DurableObject<Env> {
 	}
 
 	#leave(code: string): void {
-		const until = this.now() + CODE_KEPT;
-		this.ctx.storage.sql.exec("UPDATE codes SET until = ? WHERE code = ?", until, code);
-		this.ctx.waitUntil(this.#wake(until));
+		this.ctx.storage.sql.exec("UPDATE codes SET until = ? WHERE code = ?", this.now() + CODE_KEPT, code);
+		this.#wake();
 	}
 
 	#letGo(code: string): void {
 		for (const ws of [...this.#guests.values()]) if ((this.#who(ws) as Guest).code === code) this.#refuse(ws, "gone");
 	}
 
-	// Has the alarm go off by then.
-	async #wake(by: number): Promise<void> {
-		const set = await this.ctx.storage.getAlarm();
-		if (set === null || set > by) await this.ctx.storage.setAlarm(by);
+	// Has the alarm go off when there's next something to do. (Nothing waits here, so no two of these mix up their times.)
+	#wake(): void {
+		const now = this.now();
+		const next = [
+			...this.ctx.getWebSockets().filter(open).map((ws) => this.#who(ws).until ?? now + SWEEP),
+			this.ctx.storage.sql.exec<{ until: number | null }>("SELECT MIN(until) AS until FROM codes").one().until,
+		].filter((t) => t !== null);
+		const by = Math.min(...next);
+		if (next.length === 0 || (this.#alarm !== null && this.#alarm <= by)) return;
+		this.#alarm = by;
+		this.ctx.waitUntil(this.ctx.storage.setAlarm(by));
 	}
+
 }

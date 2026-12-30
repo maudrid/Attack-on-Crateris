@@ -45,8 +45,9 @@ function read(text: string | ArrayBuffer): Said | null {
 
 const matches = (value: unknown, form: RegExp): value is string => typeof value === "string" && form.test(value);
 
-/** Whether an IPv4 address is of a home network, or this computer's own. */
+/** Whether an address is of a home network, or this computer's own. */
 export function isNear(address: string): boolean {
+	if (address.includes(":")) return /^(::1$|f[cd]|fe[89ab])/i.test(address);
 	const [a, b] = address.split(".").map(Number) as [number, number];
 	return a === 10 || a === 127 || (a === 172 && b >= 16 && b < 32) || (a === 192 && b === 168) || (a === 169 && b === 254);
 }
