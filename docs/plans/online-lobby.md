@@ -94,7 +94,7 @@ So, with the password as the way to choose who gets in:
 
 ## Work, in order
 
-Codes first (items 1 to 4), then the list (5 to 7). Item 0 needs none of the others and is of use as the game is now; it needs question 3 answered.
+Codes first (items 1 to 4), then the list (5 and 6), then `/set` and the documents. Item 0 needs none of the others and is of use as the game is now; it needs question 3 answered.
 
 0. **Kick and ban in the story game (M).** The table of commands (made for `/set` to join later), the commands, Tab completing them, their answers, the list of bans and its file, the refusal at the hello and what the player's told (a protocol change). By id and address; the key, the code and the password join them in items 4 and 5. Tests; a scenario in the network test.
 
