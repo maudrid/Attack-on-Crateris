@@ -270,7 +270,7 @@ public sealed class ChatCommands
             {
                 if (known.FirstOrDefault(p => Same(p.Name, rest[..cut])) is { } whole)
                     return (whole.Id, cut);
-                if (Called(rest[..cut], false) is not null)
+                if (Called(rest[..cut], last || !IsTime(rest[(rest.LastIndexOf(' ', cut - 1) + 1)..cut])) is not null)   // ("Bob 2h" may be Bob, and a time)
                     return null;
             }
             foreach (int cut in Cuts(rest, last))
@@ -285,8 +285,12 @@ public sealed class ChatCommands
         {
             foreach (int cut in Cuts(rest, last))
                 if ((Called(rest[..cut], false) ?? Called(rest[..cut], true)) is { } now)
-                    return now.Count == 0 || now.Any(n => Same(n, rest[..cut])) ? Say(rest[..cut])
-                        : $"\"{Quoted(rest[..cut])}\" has been the name of {Listed(now)}. Write which.";
+                {
+                    var others = now.Where(n => !Same(n, rest[..cut])).ToList();
+                    return others.Count == 0 ? Say(rest[..cut])
+                        : others.Count < now.Count ? $"{Say(rest[..cut])} It has been the name of {Listed(others)} too."
+                        : $"\"{Quoted(rest[..cut])}\" has been the name of {Listed(others)}. Write which.";
+                }
             foreach (int cut in Cuts(rest, last))
                 if (Fit(rest[..cut]).ToList() is { Count: > 1 } fit)
                     return $"More than one fits \"{Quoted(rest[..cut])}\": {Listed(fit.Select(p => p.Name).ToList())}";

@@ -814,6 +814,17 @@ public class CommandTests : IDisposable
         Join(host, 3, "b2", "Bob");
         Assert.Equal(new[] { "Bob #1 #1", "Bob #2", "Bob #3" }, Names(host).Order(StringComparer.Ordinal));
         Assert.Equal("\"Bob #1\" has been the name of Bob #1 #1. Write which.", new ChatCommands(host).Run("/kick Bob #1").Lines[0]);
+        Assert.Equal("\"Bob #1\" has been the name of Bob #1 #1. Write which.", new ChatCommands(host).Run("/ban Bob #1").Lines[0]);
+        host.GuestLeft(1);
+        Join(host, 1, "x", "Bob");
+        Assert.Equal(new[] { "Bob #2", "Bob #3", "Bob #4" }, Names(host).Order(StringComparer.Ordinal));   // nor to them
+        // Nor is a number another's name: it's said who has it for one, once whose it was has left.
+        host = NewHost();
+        Join(host, 1, "b1", "Bob");
+        Join(host, 2, "b2", "Bob");
+        Join(host, 3, "x", "Bob #1");
+        host.GuestLeft(1);
+        Assert.Equal("No player called \"Bob #1\" is in the game. It has been the name of Bob #1 #1 too.", new ChatCommands(host).Run("/kick Bob #1").Lines[0]);
         // A ban for a time is still read so, though one is called that and the other has left; and shows no red.
         host = NewHost();
         Join(host, 1, "b", "Bob");
@@ -835,5 +846,14 @@ public class CommandTests : IDisposable
                 names.Forget($"b{i}");
         }
         Assert.Equal(new[] { names.Called("b124")! }, names.Whose("Bob"));
+        // One who's still there stays noted however many come and go.
+        names = new PlayerNames();
+        names.Name("stays", "Bob");
+        for (int i = 0; i < 50; ++i)
+        {
+            names.Name($"b{i}", "Bob");
+            names.Forget($"b{i}");
+        }
+        Assert.Equal(new[] { "Bob #1" }, names.Whose("Bob"));
     }
 }

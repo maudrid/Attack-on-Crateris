@@ -15,17 +15,18 @@ namespace Crateris.Core.Session;
 /// called the same (<c>Bob #1</c>, <c>Bob #2</c>). A name once given means no
 /// one else for as long as it's kept, so a whole name the host has typed
 /// never comes to mean another player, whoever joins, leaves or is renamed.
+/// (<c>/ban Bob 2h</c> is Bob's ban for two hours, though one is called "Bob 2h".)
 /// </summary>
 public sealed class PlayerNames
 {
     /// <summary>How many given names are kept in all: the latest, those in use never dropped.</summary>
     public const int MostKept = 1000;
 
-    private const int MostHolders = 20;   // of one name noted, the latest: past two it's no one's anyhow
+    private const int MostHolders = 20;   // of one name noted, but for those among them now: the latest
 
     // Every name given, and who has been called so: one of several is no one's any more, and each of them has a number.
-    // One that ends as a number or a time is never anyone's as it stands (Unclear), only noted.
-    private sealed record Given(List<string> Ids, bool Unclear);
+    // One that ends as a number or a time is never given as it stands (it has no Owner), only noted; another's number may be one's own name too.
+    private sealed record Given(string? Owner, List<string> Ids);
 
     private readonly Dictionary<string, Given> _given = new(StringComparer.OrdinalIgnoreCase);
     private readonly Queue<string> _order = new();
@@ -37,7 +38,7 @@ public sealed class PlayerNames
     /// <summary>Those who have been called this, as they're called now; null if no one has.</summary>
     /// <param name="unclear">Those whose own name it is too, though they're only called by it with a number after it, as it ends as a number or a time (<c>Bob 2h</c>).</param>
     public IReadOnlyList<string>? Whose(string name, bool unclear = false) =>
-        _given.TryGetValue(name, out var given) && (unclear || !given.Unclear) ? given.Ids.Select(Called).OfType<string>().ToList() : null;
+        _given.TryGetValue(name, out var given) && (unclear || given.Owner is not null) ? given.Ids.Select(Called).OfType<string>().ToList() : null;
 
     /// <summary>A player of this name is among them: what they're called.</summary>
     public string Name(string id, string name)
@@ -49,7 +50,7 @@ public sealed class PlayerNames
         {
             if (!_given.TryGetValue(name, out var noted))
                 Give(id, name, unclear: true);
-            else if (noted.Unclear)
+            else
                 Hold(noted.Ids, id);
             called = Numbered(id, name);
         }
@@ -82,24 +83,24 @@ public sealed class PlayerNames
             string called = $"{name} #{n}";
             if (!_given.TryGetValue(called, out var given))
                 Give(id, called);
-            else if (given.Unclear || given.Ids[0] != id)
+            else if (given.Owner != id)
                 continue;
             return called;
         }
     }
 
-    private static void Hold(List<string> ids, string id)
+    private void Hold(List<string> ids, string id)
     {
         if (ids.Contains(id))
             return;
-        if (ids.Count == MostHolders)
-            ids.RemoveAt(0);
+        if (ids.Count >= MostHolders && ids.Find(i => !_now.ContainsKey(i)) is { } gone)
+            ids.Remove(gone);
         ids.Add(id);
     }
 
     private void Give(string id, string called, bool unclear = false)
     {
-        _given.Add(called, new(new() { id }, unclear));
+        _given.Add(called, new(unclear ? null : id, new() { id }));
         _order.Enqueue(called);
     }
 
