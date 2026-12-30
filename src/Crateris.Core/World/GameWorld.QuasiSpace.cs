@@ -166,7 +166,7 @@ public sealed partial class GameWorld
         foreach (var e in ship.PortalElements)
         {
             var frame = e.Death ? shapes.Stars(quasi)[e.Frame] : shapes.HyperPoint;
-            if (!StarContact.Touches(ship.Flight, shapes, frame, e.X, e.Y, before))
+            if (!StarContact.Touches(ship.Flight, shapes, frame, e.X, e.Y, ship.Kind, before))
                 continue;
             e.Collided = true;
             int side = ship.ArilouSpaceSide;

@@ -38,6 +38,7 @@ The host gives the guest some resource units (T opens the giving screen; Page Up
 3. **The caps.** Past the fuel tanks' or crew pods' cap the choice still opens (thrusters and jets at theirs have no empty slot left), and buying is refused as a module too dear is: "That can't be done."
 4. **Selling.** Enter on a full slot sells it at its price, the kit's thrusters, jets and fuel tank too, as the flagship's; a crew pod the crew needs and a fuel tank the fuel needs are refused, as UQM refuses them.
 5. **What they do.** A crew pod makes room for 50 more crew, hired at the shipyard's Crew at the group's crew price (the kit holds 20: with both pods 120). A tank makes room for 50 more units of fuel. More thrusters and jets fly faster and turn quicker in hyperspace, in systems and in battle, where the escort is the flagship's ship with its own slots and quicker turning: 8 frames between turns with the kit's two jets, 1 with six (the flagship's 13 and 5).
+6. **Its size.** Beside the host's flagship, in hyperspace, a system or a battle, the escort is three quarters of its size, and shots pass where the flagship would have been hit.
 
 The caps are host settings, saved with the game (`settings.escort_caps` in the save: `thrusters`, `jets`, `fuel_tanks`, `crew_pods`); there is no option for them yet. To change one, edit it in the save and load it; each is from 0 to one less than the flagship's slots for it (at most 10 thrusters, 7 jets, 15 fuel tanks, 15 crew pods: below the flagship), and a save with one outside that isn't loaded.
 

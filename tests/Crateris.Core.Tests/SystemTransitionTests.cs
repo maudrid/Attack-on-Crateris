@@ -77,7 +77,7 @@ public class SystemTransitionTests
         {
             var before = StarContact.SpritePosition(ship);
             ship.Step(ShipInput.Thrust);
-            entered = StarContact.Check(ship, Map, TestContent.Shapes, before);
+            entered = StarContact.Check(ship, Map, TestContent.Shapes, Crateris.Core.World.ShipKind.Flagship, before);
         }
         Assert.Equal(Sol, entered);
     }
@@ -92,14 +92,14 @@ public class SystemTransitionTests
         ship.LogY += 300;
         ship.ViewY = (short)(HyperFlight.CenterY - 300);
         ship.Velocity.SetComponents(0, -64);
-        Assert.Equal(Sol, StarContact.Check(ship, Map, TestContent.Shapes));
+        Assert.Equal(Sol, StarContact.Check(ship, Map, TestContent.Shapes, Crateris.Core.World.ShipKind.Flagship));
 
         // And the other way round: on the star by position, but drawn clear of it.
         var away = NewShip();
         away.PlaceAtUniverse(Sol.X, Sol.Y);
         away.ViewY = (short)(HyperFlight.CenterY + 600);
         away.Velocity.SetComponents(0, 64);
-        Assert.Null(StarContact.Check(away, Map, TestContent.Shapes));
+        Assert.Null(StarContact.Check(away, Map, TestContent.Shapes, Crateris.Core.World.ShipKind.Flagship));
     }
 
     [ContentFact]
@@ -107,11 +107,11 @@ public class SystemTransitionTests
     {
         var ship = NewShip();
         SystemTransition.Leave(ship, Sol, facing: 0);
-        Assert.Null(StarContact.Check(ship, Map, TestContent.Shapes));
+        Assert.Null(StarContact.Check(ship, Map, TestContent.Shapes, Crateris.Core.World.ShipKind.Flagship));
         Assert.Equal(Sol.Number, ship.StarJustLeft);            // still on it
 
         ship.LogY -= 40 * 32;                                    // well clear
-        StarContact.Check(ship, Map, TestContent.Shapes);
+        StarContact.Check(ship, Map, TestContent.Shapes, Crateris.Core.World.ShipKind.Flagship);
         Assert.Null(ship.StarJustLeft);
     }
 
@@ -122,7 +122,7 @@ public class SystemTransitionTests
         ship.PlaceAtUniverse(Sol.X, Sol.Y);
         ship.StarJustLeft = 9999;
         ship.Velocity.SetComponents(0, -64);
-        Assert.Equal(Sol, StarContact.Check(ship, Map, TestContent.Shapes));
+        Assert.Equal(Sol, StarContact.Check(ship, Map, TestContent.Shapes, Crateris.Core.World.ShipKind.Flagship));
         Assert.Null(ship.StarJustLeft);
     }
 
@@ -142,7 +142,7 @@ public class SystemTransitionTests
         var ship = NewShip();
         ship.PlaceAtUniverse(Sol.X, Sol.Y);
         ship.Step(ShipInput.None);
-        Assert.Null(StarContact.Check(ship, Map, TestContent.Shapes));
+        Assert.Null(StarContact.Check(ship, Map, TestContent.Shapes, Crateris.Core.World.ShipKind.Flagship));
     }
 
     [ContentFact]
@@ -163,7 +163,7 @@ public class SystemTransitionTests
         while (ship.StarJustLeft is not null && frames < 300)
         {
             ship.Step(ShipInput.Thrust);
-            Assert.Null(StarContact.Check(ship, Map, TestContent.Shapes));
+            Assert.Null(StarContact.Check(ship, Map, TestContent.Shapes, Crateris.Core.World.ShipKind.Flagship));
             ++frames;
         }
         Assert.Null(ship.StarJustLeft);               // cleared the star
@@ -175,7 +175,7 @@ public class SystemTransitionTests
         for (int frame = 0; frame < 400 && entered is null; ++frame)
         {
             ship.Step(ShipInput.Thrust);
-            entered = StarContact.Check(ship, Map, TestContent.Shapes);
+            entered = StarContact.Check(ship, Map, TestContent.Shapes, Crateris.Core.World.ShipKind.Flagship);
         }
         Assert.Equal(Sol, entered);
     }

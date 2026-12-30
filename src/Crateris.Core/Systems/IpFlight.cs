@@ -202,6 +202,9 @@ public sealed class IpFlight
     // Whose ship: an escort turns quicker.
     private readonly ShipKind _kind;
 
+    /// <summary>Whose ship it is: an escort turns quicker (<see cref="Hyperspace.ShipDrive.TurnWaitOf"/>) and is smaller (<see cref="EscortSize"/>).</summary>
+    public ShipKind Kind => _kind;
+
     private IpFlight(SolarSystem system, int thrusters, int jets, ContactShapes shapes, ShipKind kind)
     {
         System = system;
@@ -744,7 +747,7 @@ public sealed class IpFlight
     private int? CheckIntersect()
     {
         ushort newWait = 0;
-        var ship = new IntersectControl(_shapes.IpFlagship[Facing], Screen.X, Screen.Y);
+        var ship = new IntersectControl(_shapes.Ip(_kind)[Facing], Screen.X, Screen.Y);
 
         bool Touches(IpPoint at, ushort word, IntersectFrame image)
         {

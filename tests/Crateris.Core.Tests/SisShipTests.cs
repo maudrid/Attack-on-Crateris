@@ -7,6 +7,7 @@
 // (at your option) any later version.
 
 using Crateris.Core.Combat;
+using Crateris.Core.Content;
 using Crateris.Core.Data;
 using Crateris.Core.Hyperspace;
 using Crateris.Core.Uqm;
@@ -67,7 +68,7 @@ public class SisShipTests
         Assert.Equal(0, c.SpecialEnergyCost);
         Assert.Equal(0, trackers);
         var gun = Assert.Single(blasters);
-        Assert.Equal((0, 0, Sis.Define("SIS_VERT_OFFSET"), Sis.Define("BLASTER_DAMAGE"), Sis.Define("BLASTER_LIFE")),
+        Assert.Equal((0, 0, EscortSize.Of(Sis.Define("SIS_VERT_OFFSET")), Sis.Define("BLASTER_DAMAGE"), Sis.Define("BLASTER_LIFE")),
             ((int)gun.Face, (int)gun.Index, (int)gun.PixOffs, (int)gun.Damage, (int)gun.Life));
 
         // And it flies, fires, and dies, on sheets of its own.

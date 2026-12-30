@@ -7,6 +7,7 @@
 // (at your option) any later version.
 
 using Crateris.Core.Combat;
+using Crateris.Core.Content;
 using Crateris.Core.Data;
 using Crateris.Core.Hyperspace;
 using Crateris.Core.Story;
@@ -54,7 +55,9 @@ public class WorldBattleTests
             lock (_views)
             {
                 if (!_views.TryGetValue(sheets[0], out var views))
-                    _views[sheets[0]] = views = Hulls.Contains(sheets[0])
+                    _views[sheets[0]] = views = EscortSize.Is(sheets[0], out _)
+                        ? BattleEndTests.Three(BattleEndTests.Solid(sheets[0], 16, EscortSize.Of(20)))
+                        : Hulls.Contains(sheets[0])
                         ? BattleEndTests.Three(BattleEndTests.Solid(sheets[0], 16, 20))
                         : BattleEndTests.Three(BattleEndTests.Solid(sheets[0], sheets[0].StartsWith(SentinelSheet) ? 30 : 24, 4));
                 return views;

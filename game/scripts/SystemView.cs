@@ -363,13 +363,7 @@ public partial class SystemView : Control
             else
                 (x, y) = _motion.TryGetValue(s.Id, out var m) && !s.Wrecked ? m.AtTime(_clock.Time) : (s.ScreenX, s.ScreenY);
             var image = Sprites.Sprites.Image(SystemSheet.Flagship, s.IpFacing);
-            if (s.Wrecked)
-            {
-                var at = new Vector2((float)x - image.HotSpotX, (float)y - image.HotSpotY) * SisScreen.Scale;
-                DrawTextureRect(Sprites.Texture(image), new Rect2(at, new Vector2(image.Width, image.Height) * SisScreen.Scale), false, WreckTint);
-            }
-            else
-                Sprites.Draw(this, image, (float)x, (float)y);
+            Sprites.Draw(this, image, (float)x, (float)y, EscortSize.Drawn(s.Kind), s.Wrecked ? WreckTint : null);
             string label = s.Wrecked ? s.Name + " (wreck)" : s.Activity == Activity.Battle ? s.Name + " (battle)" : s.Name;
             DrawString(font, new Vector2((float)x + 6, (float)y - 4) * SisScreen.Scale, label,
                 HorizontalAlignment.Left, -1, 14, s.Wrecked ? WreckTint : SisScreen.ShipColor(s, _me));

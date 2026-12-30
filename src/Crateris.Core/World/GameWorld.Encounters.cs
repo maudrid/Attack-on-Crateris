@@ -267,13 +267,13 @@ public sealed partial class GameWorld
         if (Encounters is not { } encounters || Shapes is null)
             return;
         if (player.Ship.Meeting is null
-            && encounters.Touch(player.Ship.Flight, Shapes, before,
+            && encounters.Touch(player.Ship.Flight, Shapes, player.Ship.Kind, before,
                 e => e.Element is { Nonsolid: false, Met: null } && MayMeetOrRescue(player, e.Race)) is { } met)
         {
             MeetInHyperspace(player, met);
             return;
         }
-        if (encounters.Touch(player.Ship.Flight, Shapes, before,
+        if (encounters.Touch(player.Ship.Flight, Shapes, player.Ship.Kind, before,
                 e => e.Element is { Nonsolid: false } el && (el.Met is { } by && by != player.Id || !MayMeetOrRescue(player, e.Race)))
             is { } passing)
             TellWhoIsTalking(player, passing.Race);

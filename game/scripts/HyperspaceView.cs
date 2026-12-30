@@ -152,15 +152,8 @@ public partial class HyperspaceView : Control
         {
             var (x, y) = HyperScreen.Ship(ship.LogX, ship.LogY, ship.ViewX, ship.ViewY, logX, logY);
             var image = space.Space(quasi, true, ship.Facing);
-            if (ship.Wrecked)
-            {
-                // A wreck lies still, dimmed (stage 4a item 12).
-                var at = new Vector2(x - image.HotSpotX, y - image.HotSpotY) * SisScreen.Scale;
-                DrawTextureRect(Sprites.Texture(image), new Rect2(at, new Vector2(image.Width, image.Height) * SisScreen.Scale), false,
-                    SystemView.WreckTint);
-            }
-            else
-                Sprites.Draw(this, image, x, y);
+            // A wreck lies still, dimmed (stage 4a item 12).
+            Sprites.Draw(this, image, x, y, EscortSize.Drawn(ship.Kind), ship.Wrecked ? SystemView.WreckTint : null);
             string label = ship.Wrecked ? ship.Name + " (wreck)" : ship.Activity == Activity.Battle ? ship.Name + " (battle)" : ship.Name;
             DrawString(font, new Vector2(x + 9, y - 6) * SisScreen.Scale, label, HorizontalAlignment.Left, -1, 14,
                 ship.Wrecked ? SystemView.WreckTint : SisScreen.ShipColor(ship, _me));
@@ -197,7 +190,7 @@ public partial class HyperspaceView : Control
                 || !StarContact.InReach(Units.LogXToUniverse((int)e.X), Units.LogYToUniverse((int)e.Y), ux, uy))
                 continue;
             var (x, y) = HyperScreen.Sprite(e.X, e.Y, logX, logY);
-            Sprites.Draw(this, space.Space(quasi, true, e.Frame), x, y);
+            Sprites.Draw(this, space.Space(quasi, true, e.Frame), x, y, EscortSize.Drawn(e.Ship.Kind));
             DrawString(font, new Vector2(x + 9, y - 6) * SisScreen.Scale, e.Ship.Name, HorizontalAlignment.Left, -1, 14,
                 SisScreen.ShipColor(e.Ship, _me));
         }

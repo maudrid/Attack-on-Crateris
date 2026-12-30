@@ -95,7 +95,10 @@ public class BattleWireTests
             Assert.True(b.LastBattle);
             Assert.Equal((Combat.SaMatraShip.Id, 1), (b.Enemy.Ship, b.Enemy.Crew));
             foreach (var e in b.Elements.Where(e => e.Prim is Combat.PrimType.Stamp or Combat.PrimType.StampFill))
-                Assert.True(e.Frame < frames.GetProperty(e.Sheet).GetInt32(), $"{e.Sheet} frame {e.Frame}");
+            {
+                Content.EscortSize.Is(e.Sheet, out string sheet);   // an escort's is the flagship's, smaller
+                Assert.True(e.Frame < frames.GetProperty(sheet).GetInt32(), $"{e.Sheet} frame {e.Frame}");
+            }
         }
         // The world's battle as a player by the Sa-Matra is sent it (every element near it) through the codec: its parts
         // as elements of its own sheets, the hull (0), the turret (1 to 10) and the gate (from 11) on the hull's.

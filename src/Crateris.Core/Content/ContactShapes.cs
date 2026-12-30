@@ -29,10 +29,12 @@ public sealed class ContactShapes
     {
         Sheets = sheets;
         IpFlagship = sheets["graphics.flagship"];
+        IpEscort = EscortSize.Of(IpFlagship);
         Worlds = sheets["graphics.planets"];
         Junk = sheets["graphics.orbitbackground"];
         IpPoint = sheets["graphics.stars"][^1];
         HyperFlagship = sheets["ship.flagship.graphics.hyperspace"];
+        HyperEscort = EscortSize.Of(HyperFlagship);
         HyperStars = sheets["graphics.hyperstars"];
         QuasiStars = sheets["graphics.quasispace"];
         HyperPoint = sheets["graphics.ambient"][^1];
@@ -86,6 +88,19 @@ public sealed class ContactShapes
     public IReadOnlyDictionary<string, IReadOnlyList<IntersectFrame>> Sheets { get; }
 
     public IReadOnlyList<IntersectFrame> IpFlagship { get; }
+
+    /// <summary>The flagship's frames at an escort's size (<see cref="EscortSize"/>), in a system and in hyperspace.</summary>
+    public IReadOnlyList<IntersectFrame> IpEscort { get; }
+
+    /// <inheritdoc cref="IpEscort"/>
+    public IReadOnlyList<IntersectFrame> HyperEscort { get; }
+
+    /// <summary>A ship's frames in a system, by its kind.</summary>
+    public IReadOnlyList<IntersectFrame> Ip(World.ShipKind kind) => kind == World.ShipKind.Escort ? IpEscort : IpFlagship;
+
+    /// <summary>A ship's frames in hyperspace and QuasiSpace, by its kind.</summary>
+    public IReadOnlyList<IntersectFrame> Hyper(World.ShipKind kind) => kind == World.ShipKind.Escort ? HyperEscort : HyperFlagship;
+
     public IReadOnlyList<IntersectFrame> Worlds { get; }
     public IReadOnlyList<IntersectFrame> Junk { get; }
     public IntersectFrame IpPoint { get; }

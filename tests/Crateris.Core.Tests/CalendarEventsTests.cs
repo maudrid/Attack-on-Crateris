@@ -609,18 +609,25 @@ public class CalendarEventsTests
     [ContentFact]
     public void AfterABattleOrBeforeTheCivilWarTheYehatGroupsStay()
     {
-        var world = NewGame("g");
+        // Before the civil war: a peace (an ally's group) leaves the group as touching it left it. The goodbye is
+        // peace or a battle by a coin tossed in the talk (yehatc.c), so met until it's peace, a frame later each time.
+        GameWorld world = null!;
+        Meeting m = null!;
+        for (int tries = 0; tries < 20 && m is not { Battle: null }; ++tries)
+        {
+            world = NewGame("g");
+            Frames(world, tries);
+            world.Story!.SetRaceAllied("YEHAT_SHIP", true);
+            m = MeetInSystem(world, "g", "YEHAT_SHIP");
+            if (m.Step == MeetingStep.Encounter)
+                Assert.True(world.EncounterChoice("g", EncounterAction.Hail));
+            while (world.MeetingOf("g") is { Step: not MeetingStep.Closing } now && now.Talk is { Ended: false } t && t.Replies.Count > 0)
+                Assert.True(world.ChooseReply("g", t.Replies.Count - 1));
+            if (world.MeetingOf("g") is { Step: MeetingStep.Closing })
+                MeetingTests.HearClosing(world, "g");
+        }
         var story = world.Story!;
-        // Before the civil war: a peace (an ally's group) leaves the group as touching it left it.
-        story.SetRaceAllied("YEHAT_SHIP", true);
-        var m = MeetInSystem(world, "g", "YEHAT_SHIP");
         var group = world.SystemGroups!.Systems[GroupStar].Groups.Single();
-        if (m.Step == MeetingStep.Encounter)
-            Assert.True(world.EncounterChoice("g", EncounterAction.Hail));
-        while (world.MeetingOf("g") is { Step: not MeetingStep.Closing } now && now.Talk is { Ended: false } t && t.Replies.Count > 0)
-            Assert.True(world.ChooseReply("g", t.Replies.Count - 1));
-        if (world.MeetingOf("g") is { Step: MeetingStep.Closing })
-            MeetingTests.HearClosing(world, "g");
         Assert.Null(m.Battle);
         Assert.Null(world.MeetingOf("g"));
         Assert.NotEqual(IpGroup.Flee, group.Task & ~(IpGroup.IgnoreFlagship | IpGroup.ReformGroup));

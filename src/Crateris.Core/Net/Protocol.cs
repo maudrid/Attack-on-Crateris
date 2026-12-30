@@ -330,8 +330,10 @@ public static class Protocol
     /// reliable), refused as a revival is (RescueRefusal.Moved, new).
     /// 62: an escort's starbase drawing says the most it may hold
     /// (<see cref="Starbase.StarbaseShip.Caps"/>).
+    /// 63: an escort's ship in a battle is the flagship's sheet at its own
+    /// size (<see cref="Content.EscortSize"/>).
     /// </summary>
-    public const int Version = 62;
+    public const int Version = 63;
     public const int DefaultPort = 24642;
 
     /// <summary>

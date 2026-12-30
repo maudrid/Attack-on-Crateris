@@ -12,6 +12,7 @@
 // 1992-2002, and the UQM contributors, under the GNU GPL 2 or later.
 
 using Crateris.Core.Combat;
+using Crateris.Core.Content;
 using Crateris.Core.Systems;
 using Crateris.Core.World;
 
@@ -492,7 +493,15 @@ public sealed class BattleScreen
     }
 
     // DrawBatch's call for a primitive: in the space window, at the zoom's graphic scale.
-    private static UqmDraw Draw(BattlePrim p, int scale) => p.Type switch
+    // An escort's ship is the flagship's picture at three quarters of that (EscortSize).
+    private static UqmDraw Draw(BattlePrim p, int scale)
+    {
+        if (EscortSize.Is(p.Sheet, out string whole))
+            (p, scale) = (p with { Sheet = whole }, (scale > 0 ? scale : ScreenRaster.GraphicScaleIdentity) * EscortSize.Numerator / EscortSize.Denominator);
+        return Call(p, scale);
+    }
+
+    private static UqmDraw Call(BattlePrim p, int scale) => p.Type switch
     {
         PrimType.Stamp => new UqmDraw(UqmDrawKind.Stamp, p.X, p.Y, Sheet: p.Sheet, Frame: p.Frame, Clip: SpaceClip, Scale: scale),
         PrimType.StampFill => new UqmDraw(UqmDrawKind.FilledStamp, p.X, p.Y, Color: FromRgb15(p.Color), Sheet: p.Sheet, Frame: p.Frame,

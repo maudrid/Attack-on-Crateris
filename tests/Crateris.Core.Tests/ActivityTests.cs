@@ -49,7 +49,7 @@ public class ActivityTests
         var far = Systems.Map.Stars.MaxBy(st => Math.Abs(st.X - flight.UniverseX) + Math.Abs(st.Y - flight.UniverseY))!;
         flight.StarJustLeft = far.Number;
         Assert.NotEqual(SolNumber, far.Number);
-        Assert.Null(StarContact.Check(flight, Systems.Map, TestContent.Shapes));
+        Assert.Null(StarContact.Check(flight, Systems.Map, TestContent.Shapes, ShipKind.Flagship));
         Assert.Equal(SolNumber, flight.StarJustLeft);   // the star it's at rest on, as just left
     }
 

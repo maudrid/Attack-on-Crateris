@@ -515,19 +515,19 @@ public sealed class HyperEncounters
     /// sprite is now, as process.c tests them (the soonest touch; the first
     /// in the list of those as soon).
     /// </summary>
-    public HyperEncounter? Touch(HyperFlight ship, ContactShapes shapes, (long X, long Y) before) =>
-        Touch(ship, shapes, before, e => e.Element is { Nonsolid: false, Met: null });
+    public HyperEncounter? Touch(HyperFlight ship, ContactShapes shapes, World.ShipKind kind, (long X, long Y) before) =>
+        Touch(ship, shapes, kind, before, e => e.Element is { Nonsolid: false, Met: null });
 
     /// <summary>
     /// The encounter a ship touches this frame of those
     /// <paramref name="touchable"/> says may be touched (their element made),
-    /// as <see cref="Touch(HyperFlight, ContactShapes, ValueTuple{long, long})"/>.
+    /// as <see cref="Touch(HyperFlight, ContactShapes, World.ShipKind, ValueTuple{long, long})"/>.
     /// </summary>
-    public HyperEncounter? Touch(HyperFlight ship, ContactShapes shapes, (long X, long Y) before,
+    public HyperEncounter? Touch(HyperFlight ship, ContactShapes shapes, World.ShipKind kind, (long X, long Y) before,
         Func<HyperEncounter, bool> touchable)
     {
         var now = StarContact.SpritePosition(ship);
-        IntersectFrame shipFrame = shapes.HyperFlagship[ship.Facing];
+        IntersectFrame shipFrame = shapes.Hyper(kind)[ship.Facing];
         HyperEncounter? best = null;
         int bestTime = int.MaxValue;
         foreach (var e in List)

@@ -187,6 +187,13 @@ public sealed class BattleSheets
             {
                 if (!_sheets.TryGetValue(resourceId, out var sheet))
                 {
+                    if (EscortSize.Is(resourceId, out string flagships))
+                    {
+                        // The flagship's at an escort's size: no pictures of its own.
+                        var whole = this[flagships];
+                        return _sheets[resourceId] = new Sheet(resourceId, whole.Count,
+                            whole.Shapes is { } s ? EscortSize.Of(s) : null, whole.Rects!.Select(EscortSize.Of).ToArray());
+                    }
                     var frames = _decoded[resourceId];
                     _sheets[resourceId] = sheet = new Sheet(resourceId, frames.Count,
                         _shapes.Sheets.TryGetValue(resourceId, out var shapes) ? shapes : null,

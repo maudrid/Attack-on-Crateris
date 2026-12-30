@@ -58,12 +58,12 @@ public static class StarContact
     /// it touches as before. <paramref name="map"/> is the ship's space's
     /// stars (hyperspace's or QuasiSpace's, <see cref="StarMap.Of"/>).
     /// </summary>
-    public static Star? Check(HyperFlight ship, StarMap map, ContactShapes shapes, (long X, long Y)? before = null,
+    public static Star? Check(HyperFlight ship, StarMap map, ContactShapes shapes, World.ShipKind kind, (long X, long Y)? before = null,
         bool appearing = false)
     {
         var now = SpritePosition(ship);
         var was = before ?? now;
-        IntersectFrame shipFrame = shapes.HyperFlagship[ship.Facing];
+        IntersectFrame shipFrame = shapes.Hyper(kind)[ship.Facing];
 
         // The ship's element, in the logical space around it (its place in its
         // view is ViewX), moving from where it was to where it is.
@@ -144,11 +144,11 @@ public static class StarContact
     /// <see cref="Check"/> tests a star.
     /// </summary>
     public static bool Touches(HyperFlight ship, ContactShapes shapes, IntersectFrame frame, short x, short y,
-        (long X, long Y)? before = null)
+        World.ShipKind kind, (long X, long Y)? before = null)
     {
         var now = SpritePosition(ship);
         var was = before ?? now;
-        var shipControl = new IntersectControl(shapes.HyperFlagship[ship.Facing],
+        var shipControl = new IntersectControl(shapes.Hyper(kind)[ship.Facing],
             Display(was.X - now.X + ship.ViewX), Display(was.Y - now.Y + ship.ViewY))
         {
             EndX = Display(ship.ViewX),

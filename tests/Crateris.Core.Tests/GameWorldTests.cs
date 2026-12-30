@@ -52,8 +52,8 @@ public class GameWorldTests
         {
             host.Step(ShipInput.Thrust);
             guest.Step(ShipInput.Thrust);
-            Assert.Null(StarContact.Check(host, map, TestContent.Shapes));
-            Assert.Null(StarContact.Check(guest, map, TestContent.Shapes));
+            Assert.Null(StarContact.Check(host, map, TestContent.Shapes, ShipKind.Flagship));
+            Assert.Null(StarContact.Check(guest, map, TestContent.Shapes, ShipKind.Flagship));
         }
     }
 

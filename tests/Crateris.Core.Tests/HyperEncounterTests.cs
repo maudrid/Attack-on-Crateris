@@ -339,7 +339,7 @@ public class HyperEncounterTests
 
     // ---- several players (decisions 2 to 5)
 
-    private static readonly StoryRules Rules = StoryRules.Load(DataDir);
+    internal static readonly StoryRules Rules = StoryRules.Load(DataDir);
 
     // UQM's races by their number.
     private static int Race(string race) => Rules.RaceIndex(race);
@@ -1078,12 +1078,12 @@ public class HyperEncounterTests
         // The ship's sprite swept 400 units right this frame: the later group listed first.
         var later = At(-20);
         var sooner = At(-300);
-        Assert.Same(sooner, encounters.Touch(ship, TestContent.Shapes, (ship.LogX - 400, ship.LogY)));
-        Assert.Same(later, encounters.Touch(ship, TestContent.Shapes, (ship.LogX - 100, ship.LogY)));
+        Assert.Same(sooner, encounters.Touch(ship, TestContent.Shapes, ShipKind.Flagship, (ship.LogX - 400, ship.LogY)));
+        Assert.Same(later, encounters.Touch(ship, TestContent.Shapes, ShipKind.Flagship, (ship.LogX - 100, ship.LogY)));
         // A group not to be touched: in its vortex (not solid), or met.
         later.Element!.Nonsolid = true;
         sooner.Element!.Met = "b";
-        Assert.Null(encounters.Touch(ship, TestContent.Shapes, (ship.LogX - 400, ship.LogY)));
+        Assert.Null(encounters.Touch(ship, TestContent.Shapes, ShipKind.Flagship, (ship.LogX - 400, ship.LogY)));
     }
 
     [ContentFact]

@@ -41,11 +41,14 @@ public sealed class SpriteTextures
         return t;
     }
 
-    /// <summary>Draws a frame with its hot spot at (x, y) in UQM's pixels.</summary>
-    public void Draw(CanvasItem canvas, SpriteImage image, float x, float y)
+    /// <summary>
+    /// Draws a frame with its hot spot at (x, y) in UQM's pixels, at <paramref name="size"/> times its own size
+    /// (an escort's: <see cref="Crateris.Core.Content.EscortSize.Drawn"/>), in <paramref name="tint"/> (none: as it is).
+    /// </summary>
+    public void Draw(CanvasItem canvas, SpriteImage image, float x, float y, float size = 1, Color? tint = null)
     {
-        var at = new Vector2(x - image.HotSpotX, y - image.HotSpotY) * SisScreen.Scale;
-        canvas.DrawTextureRect(Texture(image), new Rect2(at, new Vector2(image.Width, image.Height) * SisScreen.Scale), false);
+        var at = new Vector2(x - image.HotSpotX * size, y - image.HotSpotY * size) * SisScreen.Scale;
+        canvas.DrawTextureRect(Texture(image), new Rect2(at, new Vector2(image.Width, image.Height) * size * SisScreen.Scale), false, tint);
     }
 
     public void Draw(CanvasItem canvas, SystemStamp stamp) => Draw(canvas, Sprites.Image(stamp), stamp.X, stamp.Y);

@@ -1,6 +1,6 @@
 # The screenshots
 
-Pictures of Attack on Crateris for the documents in `docs/how-to-try/`, all of the game as it was on 2026-12-29, whichever stage the document is about, and for the README (`readme-*`, 2026-12-30, and some of the others).
+Pictures of Attack on Crateris for the documents in `docs/how-to-try/`, all of the game as it was on 2026-12-29 (those with a guest, 2026-12-30, since the escort is smaller), whichever stage the document is about, and for the README (`readme-*`, 2026-12-30, and some of the others).
 
 They show content from The Ur-Quan Masters (graphics, fonts and dialogue), copyright © 1992, 1993, 2002 Toys for Bob, Inc. or its respective creators. The game was created by Paul Reiche III and Fred Ford. The content, and so these pictures, are licensed under the Creative Commons Attribution-NonCommercial-ShareAlike 2.5 license (https://creativecommons.org/licenses/by-nc-sa/2.5/), not the GPL the engine is under. Attack on Crateris is not made or endorsed by them or by The Ur-Quan Masters project.
 

@@ -1003,7 +1003,7 @@ public sealed partial class GameWorld
             {
                 // A star it's on is the star it's on again (hyper_collision, at rest), a portal it's on puts it on that portal.
                 if (Systems is not null)
-                    StarContact.Check(ship.Flight, Systems.Map.Of(ship.InQuasiSpace), Shapes!);
+                    StarContact.Check(ship.Flight, Systems.Map.Of(ship.InQuasiSpace), Shapes!, ship.Kind);
                 TouchPortals(player, null, appearing: true);
                 if (InHyperspace(player))
                     TouchEncounters(player, StarContact.SpritePosition(ship.Flight));
@@ -1025,7 +1025,7 @@ public sealed partial class GameWorld
         // A spawner's user can't enter a star while its portal is open (hyper_collision's PORTAL_COUNTER test); a
         // ship appearing as a loaded game's is on a star it touches, not into it (hyper_collision's APPEARING test).
         var touched = KeptFromStars(ship) ? null
-            : StarContact.Check(ship.Flight, Systems.Map.Of(quasi), Shapes!, before, appearing);
+            : StarContact.Check(ship.Flight, Systems.Map.Of(quasi), Shapes!, ship.Kind, before, appearing);
         if (Entering(ship, PlaceKind.Star) is { } chosen)
             touched = Systems.Map.Stars[chosen.Number];
         else if (!quasi && touched is not null && KeptFrom(player, PlaceThing.OfStar(touched.Number)))

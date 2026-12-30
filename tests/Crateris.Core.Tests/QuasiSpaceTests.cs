@@ -766,7 +766,7 @@ public class QuasiSpaceGameTests
     }
 
     [ContentFact]
-    public void ANewEscortUndockingByTheHostMidCrossingIsPutOnThePortal()
+    public void ANewEscortUndockingByTheHostMidCrossingIsntTakenThroughThePortal()
     {
         var world = NewGame(guests: 0);
         world.Story!.Set("ARILOU_SPACE", Story.StoryState.ArilouOpening);
@@ -776,8 +776,11 @@ public class QuasiSpaceGameTests
         Assert.Equal(JoinResult.Joined, world.Join("g9", "Late"));
         var ship = world.Find("g9")!.Ship;
         Frames(world, 5);
-        Assert.Equal(1, ship.ArilouSpaceSide);
+        Assert.Equal(0, ship.ArilouSpaceSide);   // smaller than the flagship, whose nose touched it: clear of the portal
         Assert.Null(ship.Entry);
+        Frames(world, 60);
+        Assert.Null(ship.Entry);
+        Assert.False(ship.InQuasiSpace);
     }
 
     [ContentFact]

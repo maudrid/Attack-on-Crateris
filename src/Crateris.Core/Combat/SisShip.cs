@@ -14,6 +14,7 @@
 // the Free Software Foundation; either version 2 of the License, or
 // (at your option) any later version.
 
+using Crateris.Core.Content;
 using Crateris.Core.Data;
 using Crateris.Core.Hyperspace;
 using Crateris.Core.Uqm;
@@ -34,7 +35,7 @@ public sealed class SisLoadout
     /// <param name="crew">The crew aboard, the captain not counted (GLOBAL_SIS's CrewEnlisted).</param>
     /// <param name="kitCrew">Crew the ship holds beside its crew pods (an escort's kit's, <see cref="ShipModules.KitCrew"/>).</param>
     /// <param name="carriesBomb">Whether the Chmmr's bomb is aboard (the flagship's, CHMMR_BOMB_STATE 3).</param>
-    /// <param name="kind">Whose ship: an escort turns quicker (<see cref="ShipDrive.TurnWaitOf"/>).</param>
+    /// <param name="kind">Whose ship: an escort turns quicker (<see cref="ShipDrive.TurnWaitOf"/>) and is smaller (<see cref="EscortSize"/>).</param>
     public SisLoadout(IReadOnlyList<byte> driveSlots, IReadOnlyList<byte> jetSlots, IReadOnlyList<byte> moduleSlots,
         int crew, int kitCrew = 0, bool carriesBomb = false, ShipKind kind = ShipKind.Flagship)
     {
@@ -174,7 +175,7 @@ public sealed class SisShip : IShipCode
         };
         var blasters = new List<MissileBlock>();
         int trackers = InitModuleSlots(d, rd, loadout);
-        InitWeaponSlots(d, rd, loadout.ModuleSlots, blasters);
+        InitWeaponSlots(d, rd, loadout, blasters);
         InitDriveAndJetSlots(rd, loadout);
 
         // Not Super Melee: count the captain too. An escort's kit holds crew
@@ -268,11 +269,13 @@ public sealed class SisShip : IShipCode
     // InitWeaponSlots: a gun (1), blaster (2) or cannon (3) in slot 15 fires
     // ahead, in 14 a pair a facing either side of ahead, in 13 a pair to
     // each side, in 0 behind; each costs twice its kind in energy, does its
-    // kind's damage and lives longer by it.
-    private static void InitWeaponSlots(ShipDescription d, RaceDesc rd, IReadOnlyList<byte> moduleSlots,
+    // kind's damage and lives longer by it. An escort's guns are as much nearer its middle as it's smaller.
+    private static void InitWeaponSlots(ShipDescription d, RaceDesc rd, SisLoadout loadout,
         List<MissileBlock> blasters)
     {
         const int numModuleSlots = ShipModules.ModuleSlotCount;
+        var moduleSlots = loadout.ModuleSlots;
+        short Offset(string name) => (short)(loadout.Kind == ShipKind.Escort ? EscortSize.Of(d.Define(name)) : d.Define(name));
         int blasterLife = d.Define("BLASTER_LIFE");
         for (int i = 0; i < numModuleSlots; ++i)
         {
@@ -297,26 +300,26 @@ public sealed class SisShip : IShipCode
             {
                 case 0:   // NOSE WEAPON
                     rd.ShipFlags |= ShipFlags.FiresFore;
-                    mb.PixOffs = (short)d.Define("SIS_VERT_OFFSET");
+                    mb.PixOffs = Offset("SIS_VERT_OFFSET");
                     mb.Face = 0;
                     break;
                 case 1:   // SPREAD WEAPON
                     rd.ShipFlags |= ShipFlags.FiresFore;
-                    mb.PixOffs = (short)d.Define("SIS_VERT_OFFSET");
+                    mb.PixOffs = Offset("SIS_VERT_OFFSET");
                     mb.Face = 1;
                     blasters.Add(mb);   // two of them
                     mb.Face = UqmMath.NormalizeFacing(-1);
                     break;
                 case 2:   // SIDE WEAPON
                     rd.ShipFlags |= ShipFlags.FiresLeft | ShipFlags.FiresRight;
-                    mb.PixOffs = (short)d.Define("SIS_HORZ_OFFSET");
+                    mb.PixOffs = Offset("SIS_HORZ_OFFSET");
                     mb.Face = (ushort)UqmMath.AngleToFacing(UqmMath.Quadrant);
                     blasters.Add(mb);   // two of them
                     mb.Face = UqmMath.NormalizeFacing(-UqmMath.AngleToFacing(UqmMath.Quadrant));
                     break;
                 case numModuleSlots - 1:   // TAIL WEAPON
                     rd.ShipFlags |= ShipFlags.FiresAft;
-                    mb.PixOffs = (short)d.Define("SIS_VERT_OFFSET");
+                    mb.PixOffs = Offset("SIS_VERT_OFFSET");
                     mb.Face = (ushort)UqmMath.AngleToFacing(UqmMath.HalfCircle);
                     break;
             }

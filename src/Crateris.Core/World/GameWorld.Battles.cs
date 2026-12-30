@@ -13,6 +13,7 @@
 // (at your option) any later version.
 
 using Crateris.Core.Combat;
+using Crateris.Core.Content;
 using Crateris.Core.Hyperspace;
 using Crateris.Core.Systems;
 using Crateris.Core.Uqm;
@@ -345,7 +346,7 @@ public sealed partial class GameWorld
         var ship = player.Ship;
         var sis = kit.Ships[ShipDescriptions.Flagship];
         bool bomb = ship.Kind == ShipKind.Flagship && Story?.Get("CHMMR_BOMB_STATE") == 3;
-        var code = new SisShip(sis, kit.Graphics.Views(sis.Graphics.Ship), kit.Graphics.Views(sis.Graphics.Weapon),
+        var code = new SisShip(sis, kit.Graphics.Views(ship.Kind == ShipKind.Escort ? EscortSize.Sheets(sis.Graphics.Ship) : sis.Graphics.Ship), kit.Graphics.Views(sis.Graphics.Weapon),
             SisLoadout.From(ship.Kind, ship.Modules, ship.Hold.Crew, bomb));
         return new BattleFighter(player, code, new Starship(code, 0, 0, 0) { Icons = RaceShips.Icons(sis, kit.Graphics.Views) },
             ship.Hold.Save(), ship.Flight.Fuel, Frame, FleetShipsFor(player));

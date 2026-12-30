@@ -6,6 +6,7 @@
 // the Free Software Foundation; either version 2 of the License, or
 // (at your option) any later version.
 
+using Crateris.Core.Content;
 using Crateris.Core.Hyperspace;
 using Crateris.Core.Uqm;
 
@@ -104,9 +105,12 @@ public sealed partial class GameWorld
     /// can touch the one before it comes within the other's reach.
     /// </summary>
     private int PlaceReach(PlayerShip ship) => Settings.BattleMarkerReach
-        + (Shapes is not { } shapes ? 0 : ship.Ip is null ? _hyperSize ??= Size(shapes.HyperFlagship) : _ipSize ??= Size(shapes.IpFlagship));
+        + (Shapes is not { } shapes ? 0 : SizeOf(shapes, ship.Ip is null, ship.Kind));
 
-    private int? _hyperSize, _ipSize;
+    private readonly Dictionary<(bool Hyper, ShipKind Kind), int> _sizes = new();
+
+    private int SizeOf(ContactShapes shapes, bool hyper, ShipKind kind) => _sizes.TryGetValue((hyper, kind), out int size) ? size
+        : _sizes[(hyper, kind)] = Size(hyper ? shapes.Hyper(kind) : shapes.Ip(kind));
 
     private static int Size(IEnumerable<IntersectFrame> facings) => facings.Max(f =>
         Math.Max(Math.Max(f.HotSpotX, f.Width - f.HotSpotX), Math.Max(f.HotSpotY, f.Height - f.HotSpotY)));

@@ -701,7 +701,7 @@ public sealed class SystemGroups
             list.Add(new Elem(null, f)
             {
                 Flags = flags,
-                Control = new IntersectControl(shapes.IpFlagship[fl.ContactFacing], fl.ContactFrom.X, fl.ContactFrom.Y)
+                Control = new IntersectControl(shapes.Ip(fl.Kind)[fl.ContactFacing], fl.ContactFrom.X, fl.ContactFrom.Y)
                 {
                     EndX = fl.ContactTo.X, EndY = fl.ContactTo.Y,
                 },
