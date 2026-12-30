@@ -82,6 +82,8 @@ New Game, then Join, opens this first. It has both ways in: a code or address at
 +----------------------------------------------------+
 ```
 
+Burton's (another version) and Talana's (full) are dimmed.
+
 - **Enter a code or an address** opens today's join screen, its Host line called "Code or address"; Port is only for an address.
 - **Room:** the join screen's lines, 16 pixels apart, would be too tall for UQM's 240, so the list's are 10 apart, in a wider box; a long name is cut to its column, and shown whole in the last line while it's lit.
 - **The list** has six games to a page, moving on with the light. Those that can be joined come first, by the host's name; full ones and those of another version come after, dimmed, and Enter on one says why it can't be joined. From is the host's continent (question 7). A story game shows its year in the game, so one can see how far it is.
