@@ -1,6 +1,6 @@
 # Online lobby: join codes, then a list of open games
 
-**Status:** a plan, waiting for the owner's answers (see "Questions for the owner"). Nothing is built. The owner chose on 2026-12-30: codes through a Cloudflare Durable Object, the game staying on ENet; and asked for a list of open games from the same service, with two choices for the host: advertise the game or not, protect it with a password or not. They have a Cloudflare account for it.
+**Status:** a plan, waiting for the owner's answers (see "Questions for the owner"). Nothing is built. The owner chose on 2026-12-30: codes through a Cloudflare Durable Object, the game staying on ENet; and asked for a list of open games from the same service, with two choices for the host: advertise the game or not, protect it with a password or not; and for the host to kick or ban a player, with `/kick` and `/ban` in the chat, a ban for good or for a time. They have a Cloudflare account for it.
 
 ## Goal
 
@@ -25,6 +25,29 @@ Asked before a game is hosted: New Game's Host, a save picked on Load Game, and 
 - **The password is checked by the host's game**, and is never sent, to the host or to the service. Each join starts with its token from the service; the host's game sends a random number, and the guest's answers with a slow hash (PBKDF2) of the password, that number and the token. From the list or by code this goes through the service before any address is given out. The host takes only tokens given out for its own game, so an answer drawn out by a lookalike game is no use at the real one; by address, where there's no token, a dishonest host could still pass one on live.
 - **A short password can be guessed** by whoever runs the service or a lookalike game a player answers: they have the number and the answer, and can try words at leisure. The slow hash makes that costly, not impossible, so the game asks for at least 8 characters and says not to use a password from elsewhere.
 - **Wrong tries:** the service limits them by the guest's address, the host's game by address for those who connect to it. Many wrong tries in all only slow the answers down, so a stranger can't lock friends out.
+
+## Kick and ban
+
+Typed by the host in the chat line (T; `docs/plans/chat.md`):
+
+| Command | What it does |
+| --- | --- |
+| `/kick NAME` | Puts the player out of the game. They may join again at once |
+| `/ban NAME` | Puts them out and keeps them out for good |
+| `/ban NAME 2h` | The same for a time: minutes, hours or days (`30m`, `2h`, `7d`), by the clock on the wall, whether or not the game runs |
+| `/bans` | Lists who's banned, and until when |
+| `/unban NAME` | Lets them back in |
+
+- **Only the host's work.** A line that starts with `/` is never sent as a message, so a mistyped command isn't read by all; the answer ("No player called...", "Banned until...") shows to whoever typed it alone. A guest is told the commands are the host's.
+- **NAME** is the player's name in any case, or as much of its start as only one player has. With two of the same name the game answers with a number for each to use instead.
+- **What the player sees:** back at the main menu, that the host removed them, or banned them and until when. The others are told "NAME was removed by the host."
+- **Their ship** goes as at a disconnect: out of a battle as a retreat, any talk's replies passed on, and it waits in the save. It's there again if they're let back in.
+- **A ban holds in every game this host hosts**, not only the one it was made in. It's kept in a file beside the settings.
+- **What's banned** is the player's id (and their key, from item 5) and, for 7 days at most, their internet address, as addresses pass to other people. An address on the host's own network is never banned. Others behind the same internet address are kept out with them meanwhile.
+- **It isn't watertight:** someone with a new id and another address counts as a new player. So a ban also changes the game's code, and if there's a password asks the host for a new one. A kick changes neither.
+- **By code or from the list,** a banned player is refused before the host's address is given to them.
+- **Chat opens for a host who's alone** too, for `/bans` and `/unban` (today it says no one else is there).
+- **Super Melee** has no chat yet (`chat.md`'s item 3, which waits for a yes); the commands come to it with that.
 
 UQM has nothing like this, so nothing here is ported. The background is `docs/research-lobbies.md`.
 
@@ -51,27 +74,29 @@ The service only introduces players to each other. The game's traffic never goes
 
 The game has been built for friends: `docs/design.md` has clients trusted, with no anti-cheat. Four things matter once strangers can join:
 
-1. **The host can't remove a player.** Nothing in the game does it today.
+1. **The host can't remove a player** today. Kick and ban (above) come first.
 2. **A player's id is all that proves who they are.** It's the same in every game they join, and it goes to the host and to every other guest (`ShipSnapshot.Id` and other messages). So a stranger, as a guest or as the host of a listed game, could learn a friend's id and take their ship in another game while they're away. Hiding ids from guests isn't enough, as the host still sees them. Instead each player's game makes a key pair once and keeps the private half to itself: the host's game sends a random number, the joining game signs it with the host's game's id and its join token (or that it has none, joining by address), and the host checks it against the public key kept with the ship since its first join. A host takes only tokens given out for its own game, so a dishonest host can't pass a friend's signature on to another game's code. With no token it still could, live, while the friend joins it: what's left open for joins by address.
 3. **A guest matters.** Any player can start story talks, whose choices hold for everyone, and each one's ship stays in the host's save.
 4. **The player's name is their computer's user name unless they change it** (`MainSettings.cs`). The list would publish it.
 
 So, with the password as the way to choose who gets in:
 
-- **The host can remove a player.** It bars their id for that game and changes the code. Someone set on it can come back under a new id, in a game without a password or with the one they know, so removing a player asks the host for a new password (or none).
+- **The host can kick and ban** (above). In a game without a password a banned player can come back as someone new, and the game says so as a ban is made.
 - **Ships are safe from strangers** by the signatures above, password or not.
 - **A name is asked for** before a game is first advertised, if the player never chose one.
 - **Advertising without a password gives the host's internet address to anyone who joins from the list.** The host is told so as they choose it. The list itself never shows an address: it shows the host's name, story game or Super Melee, players and seats, whether there's a password, and whether the version matches yours.
 
 ## Work, in order
 
-Codes first (items 1 to 4), then the list (5 to 7).
+Codes first (items 1 to 4), then the list (5 to 7). Item 0 needs none of the others and is of use as the game is now.
+
+0. **Kick and ban in the story game (M).** The commands, their answers, the list of bans and its file, the refusal at the hello and what the player's told (a protocol change). By id and address; the key, the code and the password join them in items 4 and 5. Tests; a scenario in the network test.
 
 1. **A trial between two real networks (S).** Hole punching with Godot's ENet, addresses swapped by hand, no service: does ENet take the port STUN used, does the opening stay alive for 10 minutes, does a guest get in with UPnP off? Needs a second connection, such as a phone's hotspot, and tells us whether the rest is worth building.
 2. **The service, codes only (M).** Codes, taking one back, swapping addresses, limits, its version. Tests run on this computer without Cloudflare.
 3. **The game's side, without screens (M).** In `src/Crateris.Core/Net/`: a STUN client, a lobby client, the order addresses are tried in. Tests against a local stand-in.
-4. **Codes in the game (M).** The host screen shows the code; the join screen's Host line takes a code or an address; Setup's Network page can turn it off, and so can `--no-lobby`. The host screen warns when the router's own address isn't a public one (the provider shares it, so a forwarded port won't work); today it says the port is open. The README gets the Tailscale way. **Then stop for the owner to try it with friends.**
-5. **The password, and who's who (M).** The host's choices screen with the password, opened again during a game (the game menu; Super Melee's setup screen); the service passing the password's number and answer on before addresses, and limiting wrong tries; the password typed on the join screen, for the code and the address; removing a player; ids no longer enough to take someone's ship. The checks are the host's game's. It must also settle:
+4. **Codes in the game (M).** The host screen shows the code, which a ban changes; the join screen's Host line takes a code or an address; Setup's Network page can turn it off, and so can `--no-lobby`. The host screen warns when the router's own address isn't a public one (the provider shares it, so a forwarded port won't work); today it says the port is open. The README gets the Tailscale way. **Then stop for the owner to try it with friends.**
+5. **The password, and who's who (M).** The host's choices screen with the password, opened again during a game (the game menu; Super Melee's setup screen); the service passing the password's number and answer on before addresses, and limiting wrong tries; the password typed on the join screen, for the code and the address; bans by key too, with a new password asked for; ids no longer enough to take someone's ship. The checks are the host's game's. It must also settle:
    - **Joining by address with a password.** A connection not in the game is closed after 10 seconds (`HostConnections`), so a guest told "password needed" leaves, types it and connects again; in Super Melee (`MeleeHost`) too.
    - **A ship with no key yet, or a new key** (an existing save; a player's new computer): the host is asked before the key is set or changed, so nobody claims a ship by its id alone. The guest is told, and tries again after the host's yes.
    - **Loading a save** makes every guest say hello again on the same connection: once let in, a player stays let in for the session, their token used or not.
@@ -80,11 +105,11 @@ Codes first (items 1 to 4), then the list (5 to 7).
 
 ## Questions for the owner
 
-Answered (2026-12-30): the host chooses whether to advertise and whether to set a password, which replaces the host saying yes to each stranger; the owner has a Cloudflare account.
+Answered (2026-12-30): the host chooses whether to advertise and whether to set a password, which replaces the host saying yes to each stranger; the host kicks and bans from the chat; the owner has a Cloudflare account.
 
 1. **The trial (item 1)** needs the owner for a few minutes, with a second internet connection.
 2. **Codes for every hosted game?** Recommended: yes, with a setting to turn them off. It means the game contacts Cloudflare whenever you host.
-3. **A removed player.** Recommended: their ship stays in the save, unused, and the host can let them back in.
+3. **Bans in every game you host, and by internet address too** (for 7 days at most)? Recommended: yes to both, as an id alone is easily changed.
 4. **Names strangers see.** Recommended: no filter or reporting to begin with, only cleaned as chat's are and kept short; whoever runs the service can hide an entry.
 5. **Going public.** `design.md`'s open items want the UQM community and a lawyer asked before a public release. Does advertising wait for them? Recommended: yes, but not codes between friends.
 
