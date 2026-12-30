@@ -1,0 +1,385 @@
+// Attack on Crateris
+// Copyright (C) 2026 Attack on Crateris contributors.
+//
+// This program is free software; you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation; either version 2 of the License, or
+// (at your option) any later version.
+
+import { evictDurableObject, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
+import { env, exports } from "cloudflare:workers";
+import { afterEach, describe, expect, it } from "vitest";
+import { hash, LETTERS, newCode, readCode } from "../src/codes";
+import { Limit, whose } from "../src/limits";
+import { ANSWER, CODE_KEPT, FIRST, type LobbyObject, MOST_OPEN, MOST_WAITING, PLACE, SILENT } from "../src/lobby";
+import { endpoint, fromGuest, fromHost, VERSION } from "../src/messages";
+
+type Said = Record<string, any>;
+
+const lobby = () => env.LOBBY.get(env.LOBBY.idFromName("lobby"));
+const PLAYER = "ab".repeat(32);
+
+// Every player has an internet address of their own, so that no test meets another's limits.
+let last = 0;
+const address = () => `198.51.${100 + (++last >> 8)}.${last & 255}`;
+
+/** One end of a WebSocket to the service, and what it's been told. */
+class Game {
+	readonly #told: Said[] = [];
+	readonly #waiting: ((said: Said) => void)[] = [];
+	closed: { code: number; reason: string } | null = null;
+
+	constructor(
+		readonly ws: WebSocket,
+		readonly from: string,
+	) {
+		ws.accept();
+		ws.addEventListener("message", ({ data }) => {
+			const said = data === "pong" ? { type: "pong" } : (JSON.parse(data as string) as Said);
+			const next = this.#waiting.shift();
+			if (next) next(said);
+			else this.#told.push(said);
+		});
+		ws.addEventListener("close", ({ code, reason }) => {
+			this.closed = { code, reason };
+			for (const next of this.#waiting.splice(0)) next({ type: "closed", code });
+		});
+		games.push(this);
+	}
+
+	say(said: object | string): this {
+		this.ws.send(typeof said === "string" ? said : JSON.stringify(said));
+		return this;
+	}
+
+	async told(): Promise<Said> {
+		const said = this.#told.shift();
+		if (said) return said;
+		if (this.closed) return { type: "closed", code: this.closed.code };
+		return new Promise((next) => this.#waiting.push(next));
+	}
+
+	/** Nothing more had been said, once the service has answered something else. */
+	async quiet(): Promise<void> {
+		expect(await this.say("ping").told()).toEqual({ type: "pong" });
+	}
+}
+
+const games: Game[] = [];
+
+async function open(path: "/host" | "/join", from = address(), headers: Record<string, string> = {}): Promise<Game> {
+	const answer = await exports.default.fetch(`https://lobby.test${path}`, { headers: { Upgrade: "websocket", "CF-Connecting-IP": from, ...headers } });
+	expect(answer.status).toBe(101);
+	return new Game(answer.webSocket!, from);
+}
+
+const place = (from: string, more: object = {}) => ({ address: `${from}:24642`, local: ["192.168.1.20:24642"], ...more });
+
+async function host(from = address(), more: object = {}): Promise<Game & { code: string; secret: string }> {
+	const game = await open("/host", from);
+	const said = await game.say({ type: "host", place: place(from), ...more }).told();
+	expect(said).toMatchObject({ type: "hosting", seen: from });
+	return Object.assign(game, { code: said.code as string, secret: said.secret as string });
+}
+
+/** A guest with a code, as far as the host's being asked. */
+async function knock(at: Game & { code: string }, from = address()): Promise<Game & { token: string }> {
+	const game = await open("/join", from);
+	const { type, token } = await game.say({ type: "join", code: at.code }).told();
+	expect(type).toBe("token");
+	game.say({ type: "player", player: PLAYER });
+	expect(await at.told()).toEqual({ type: "knock", token, player: PLAYER });
+	return Object.assign(game, { token: token as string });
+}
+
+/** The lobby's clock goes on by so much, and its alarm goes off. */
+let ahead = 0;
+async function later(time: number): Promise<void> {
+	ahead += time;
+	const by = ahead;
+	await runInDurableObject(lobby(), (it: LobbyObject) => void (it.now = () => Date.now() + by));
+	await runDurableObjectAlarm(lobby());
+}
+
+const codes = () => runInDurableObject(lobby(), (_, state) => state.storage.sql.exec("SELECT * FROM codes").toArray());
+
+afterEach(async () => {
+	for (const game of games.splice(0)) if (!game.closed) game.ws.close(1000, "over");
+	await later(0);
+});
+
+describe("the greeting", () => {
+	it("says what the service is, and the STUN server to ask", async () => {
+		const answer = await exports.default.fetch("https://lobby.test/");
+		expect(await answer.json()).toEqual({ service: "crateris-lobby", version: VERSION, stun: "stun.cloudflare.com:3478" });
+	});
+
+	it("has nothing else for a browser", async () => {
+		const status = async (path: string, init?: RequestInit) => (await exports.default.fetch(`https://lobby.test${path}`, init)).status;
+		expect(await status("/list")).toBe(404);
+		expect(await status("/", { method: "POST" })).toBe(404);
+		expect(await status("/host")).toBe(426);
+		expect(await status("/host", { headers: { Upgrade: "websocket", Origin: "https://example.org" } })).toBe(403);
+	});
+});
+
+describe("a host", () => {
+	it("is given a code, and the address it's seen at", async () => {
+		const [a, b] = [await host(), await host()];
+		expect(readCode(a.code)).toBe(a.code);
+		expect(a.code).not.toBe(b.code);
+		// Of the secret only a hash is kept, and of the host's address nothing.
+		const kept = await codes();
+		expect(kept).toContainEqual({ code: a.code, secret: await hash(a.secret), until: null });
+		expect(JSON.stringify(kept)).not.toContain(a.from);
+	});
+
+	it("takes its code back with its secret, an hour long", async () => {
+		const first = await host();
+		first.ws.close(1000);
+		await expect.poll(async () => (await codes()).find((c) => c.code === first.code)?.until).toBeTypeOf("number");
+		await later(CODE_KEPT - 60_000);
+		const again = await host(address(), { code: first.code, secret: first.secret });
+		expect([again.code, again.secret]).toEqual([first.code, first.secret]);
+		again.ws.close(1000);
+		await expect.poll(async () => (await codes()).find((c) => c.code === first.code)?.until).toBeTypeOf("number");
+		await later(CODE_KEPT + 60_000);
+		expect((await codes()).find((c) => c.code === first.code)).toBeUndefined();
+		const late = await host(address(), { code: first.code, secret: first.secret });
+		expect(late.code).not.toBe(first.code);
+		expect(late.secret).not.toBe(first.secret);
+	});
+
+	it("doesn't get another's code without its secret", async () => {
+		const one = await host();
+		const other = await host(address(), { code: one.code, secret: "x".repeat(43) });
+		expect(other.code).not.toBe(one.code);
+		await knock(one);
+	});
+
+	it("replaces its own older connection, which a break may have left open", async () => {
+		const old = await host();
+		const back = await host(address(), { code: old.code, secret: old.secret });
+		expect(await old.told()).toEqual({ type: "closed", code: 4001 });
+		await knock(back);
+		expect((await codes()).find((c) => c.code === old.code)?.until).toBeNull();
+	});
+
+	it("changes its code, the old one leading nowhere", async () => {
+		const game = await host();
+		const old = game.code;
+		const guest = await knock(game);
+		const { type, code, secret } = await game.say({ type: "newcode" }).told();
+		expect(type).toBe("hosting");
+		expect(code).not.toBe(old);
+		expect(secret).not.toBe(game.secret);
+		expect(await guest.told()).toEqual({ type: "refused", reason: "gone" });
+		expect(await (await open("/join")).say({ type: "join", code: old }).told()).toEqual({ type: "refused", reason: "nocode" });
+		game.code = code;
+		await knock(game);
+		expect((await codes()).map((c) => c.code)).not.toContain(old);
+	});
+
+	it("has one code, however fast it asks for others", async () => {
+		const before = (await codes()).length;
+		const game = await host();
+		for (let i = 0; i < 5; ++i) game.say({ type: "newcode" });
+		const given: string[] = [];
+		await expect.poll(async () => (given.push((await game.told()).code as string), given.length)).toBe(5);
+		const kept = (await codes()).map((c) => c.code);
+		expect(kept).toContain(given.at(-1));
+		expect(kept.length).toBe(before + 1);
+	});
+});
+
+describe("a guest", () => {
+	it("is brought to the host once the host has said yes", async () => {
+		const at = await host();
+		const guest = await open("/join");
+		const { token } = await guest.say({ type: "join", code: ` ${at.code.slice(0, 3).toLowerCase()} ${at.code.slice(3)}` }).told();
+		await at.quiet(); // not asked before who it is is known
+		guest.say({ type: "player", player: PLAYER });
+		expect(await at.told()).toEqual({ type: "knock", token, player: PLAYER });
+		await guest.quiet();
+		at.say({ type: "answer", token, ok: true });
+		expect(await guest.told()).toEqual({ type: "welcome" });
+		guest.say({ type: "place", place: place(guest.from) });
+		// Neither is told the other's places at home, as they're at different ones.
+		expect(await at.told()).toEqual({ type: "guest", token, place: { address: `${guest.from}:24642`, local: [] } });
+		expect(await guest.told()).toEqual({ type: "host", place: { address: `${at.from}:24642`, local: [] } });
+		expect(await guest.told()).toEqual({ type: "closed", code: 1000 });
+	});
+
+	it("is told the host's place at home when both are behind one address, and the port its router opened", async () => {
+		const home = address();
+		const game = await open("/host", home);
+		const { code } = await game.say({ type: "host", place: place(home, { router: `${home}:24642` }) }).told();
+		const guest = await knock(Object.assign(game, { code: code as string }), home);
+		game.say({ type: "answer", token: guest.token, ok: true });
+		await guest.told();
+		guest.say({ type: "place", place: { address: `${home}:50000`, local: ["192.168.1.21:24642"] } });
+		expect(await game.told()).toMatchObject({ type: "guest", place: { local: ["192.168.1.21:24642"] } });
+		expect(await guest.told()).toEqual({ type: "host", place: { address: `${home}:24642`, router: `${home}:24642`, local: ["192.168.1.20:24642"] } });
+	});
+
+	it("isn't told where the host is by a host that says no, but why and until when", async () => {
+		const at = await host();
+		const guest = await knock(at);
+		at.say({ type: "answer", token: guest.token, ok: false, reason: "banned", until: 1798761600 });
+		expect(await guest.told()).toEqual({ type: "refused", reason: "banned", until: 1798761600 });
+		expect(await guest.told()).toEqual({ type: "closed", code: 4000 });
+	});
+
+	it("can't go ahead of the host's answer", async () => {
+		const at = await host();
+		const guest = await knock(at);
+		guest.say({ type: "place", place: place(guest.from) });
+		expect(await guest.told()).toEqual({ type: "refused", reason: "bad" });
+		await at.quiet();
+	});
+
+	it("isn't let in by another host", async () => {
+		const [at, other] = [await host(), await host()];
+		const guest = await knock(at);
+		other.say({ type: "answer", token: guest.token, ok: true });
+		await other.quiet();
+		await guest.quiet();
+	});
+
+	it("is refused a code no host has", async () => {
+		for (const code of [newCode(), "", "AAAAAA", "K7M2Q", "x".repeat(500)])
+			expect(await (await open("/join")).say({ type: "join", code }).told()).toEqual({ type: "refused", reason: "nocode" });
+	});
+
+	it("is told when the host goes", async () => {
+		const at = await host();
+		const guest = await knock(at);
+		at.ws.close(1000);
+		expect(await guest.told()).toEqual({ type: "refused", reason: "gone" });
+	});
+
+	it("isn't waited for, nor waits, for ever", async () => {
+		const [idle, silent] = [await open("/join"), await open("/host")];
+		const at = await host();
+		await later(FIRST);
+		for (const game of [idle, silent]) expect(await game.told()).toEqual({ type: "refused", reason: "late" });
+		const asked = await knock(at);
+		await later(ANSWER);
+		expect(await asked.told()).toEqual({ type: "refused", reason: "late" });
+		const welcome = await knock(at);
+		at.say({ type: "answer", token: welcome.token, ok: true });
+		await welcome.told();
+		await later(PLACE);
+		expect(await welcome.told()).toEqual({ type: "refused", reason: "late" });
+		await at.quiet(); // the host stays
+	});
+});
+
+describe("the lobby", () => {
+	it("remembers everyone through its sleep", async () => {
+		const at = await host();
+		const guest = await knock(at);
+		await evictDurableObject(lobby());
+		at.say({ type: "answer", token: guest.token, ok: true });
+		expect(await guest.told()).toEqual({ type: "welcome" });
+		await evictDurableObject(lobby());
+		guest.say({ type: "place", place: place(guest.from) });
+		expect(await at.told()).toMatchObject({ type: "guest", token: guest.token });
+		expect(await guest.told()).toMatchObject({ type: "host" });
+	});
+
+	it("keeps the codes of hosts it lost without a word", async () => {
+		const at = await host();
+		await evictDurableObject(lobby(), { webSockets: "close" });
+		await runInDurableObject(lobby(), () => {});
+		expect((await codes()).find((c) => c.code === at.code)?.until).toBeTypeOf("number");
+		expect((await host(address(), { code: at.code, secret: at.secret })).code).toBe(at.code);
+	});
+
+	it("takes a host not heard from for one that's gone", async () => {
+		const at = await host();
+		await later(SILENT);
+		expect(await (await open("/join")).say({ type: "join", code: at.code }).told()).toEqual({ type: "refused", reason: "nocode" });
+	});
+
+	it("refuses what it doesn't know", async () => {
+		for (const [path, said] of [
+			["/host", "hello"],
+			["/host", { type: "newcode" }], // before it's hosting
+			["/host", { type: "host", place: { address: "nowhere" } }],
+			["/join", { type: "player", player: PLAYER }],
+			["/join", { type: "join", code: "K7M2QX", more: "x".repeat(3000) }],
+		] as const)
+			expect(await (await open(path)).say(said).told()).toEqual({ type: "refused", reason: "bad" });
+		const twice = await host();
+		expect(await twice.say({ type: "host", place: place(twice.from) }).told()).toEqual({ type: "refused", reason: "bad" });
+	});
+
+	it("limits how often one address tries, and how many it has open", async () => {
+		const status = async (path: string, from: string) =>
+			(await exports.default.fetch(`https://lobby.test${path}`, { headers: { Upgrade: "websocket", "CF-Connecting-IP": from } })).status;
+		const from = address();
+		for (let i = 0; i < MOST_OPEN; ++i) await open("/host", from);
+		expect(await status("/host", from)).toBe(429);
+		const guesser = address();
+		let tries = 0;
+		for (; tries < 100; ++tries) {
+			const answer = await exports.default.fetch("https://lobby.test/join", { headers: { Upgrade: "websocket", "CF-Connecting-IP": guesser } });
+			if (answer.status === 429) break;
+			const game = new Game(answer.webSocket!, guesser);
+			expect(await game.say({ type: "join", code: newCode() }).told()).toEqual({ type: "refused", reason: "nocode" });
+		}
+		expect(tries).toBe(30);
+		expect(await status("/join", address())).toBe(101);
+	});
+
+	it("lets only so many on their way in at once", async () => {
+		const at = await host();
+		for (let i = 0; i < MOST_WAITING; ++i) await knock(at);
+		expect(await (await open("/join")).say({ type: "join", code: at.code }).told()).toEqual({ type: "refused", reason: "busy" });
+	});
+});
+
+describe("the parts", () => {
+	it("reads a code however it's typed", () => {
+		expect(readCode("k7m 2qx")).toBe("K7M2QX");
+		expect(readCode(" K7M-2QX ")).toBe("K7M2QX");
+		for (const wrong of ["K7M2Q", "K7M2QXX", "K7M2Q0", "K7M2QA", ""]) expect(readCode(wrong)).toBeNull();
+		const seen = new Set(Array.from({ length: 500 }, newCode).join(""));
+		expect([...seen].sort().join("")).toBe([...LETTERS].sort().join(""));
+	});
+
+	it("takes only an address and port of one computer", () => {
+		expect(endpoint("203.0.113.9:24642")).toBe("203.0.113.9:24642");
+		for (const wrong of ["203.0.113.9", "203.0.113.9:0", "203.0.113.9:70000", "203.0.113.256:1", "0.0.0.0:1", "127.0.0.1:1", "224.0.0.1:1", "255.255.255.255:1", "example.org:1", "[::1]:1", 5, null])
+			expect(endpoint(wrong)).toBeNull();
+	});
+
+	it("takes nothing it doesn't know", () => {
+		const at = { address: "203.0.113.9:1", local: [] };
+		expect(fromHost(JSON.stringify({ type: "host", place: { address: at.address } }))).toEqual({ type: "host", place: at });
+		for (const wrong of [
+			"null",
+			"[]",
+			'{"type":"join","code":"K7M2QX"}',
+			JSON.stringify({ type: "host", place: { ...at, router: "x" } }),
+			JSON.stringify({ type: "host", place: { ...at, local: Array(9).fill("10.0.0.1:1") } }),
+			JSON.stringify({ type: "host", place: at, code: "K7M2QX" }),
+			JSON.stringify({ type: "answer", token: "a".repeat(22), ok: false }),
+			JSON.stringify({ type: "answer", token: "a".repeat(22), ok: false, reason: "<b>" }),
+			JSON.stringify({ type: "answer", token: "a".repeat(22), ok: false, reason: "banned", until: 1.5 }),
+		])
+			expect(fromHost(wrong)).toBeNull();
+		for (const wrong of ['{"type":"newcode"}', '{"type":"join"}', '{"type":"player","player":"me"}', '{"type":"place"}']) expect(fromGuest(wrong)).toBeNull();
+		expect(fromGuest(new ArrayBuffer(4))).toBeNull();
+	});
+
+	it("counts an IPv6 network as one address", () => {
+		expect(whose("2001:db8:0:2:3:4:5:6")).toBe("2001:db8:0:2");
+		expect(whose("2001:DB8::3:4:5:6:7")).toBe("2001:db8:0:3");
+		expect(whose("2001:db8::1")).toBe("2001:db8:0:0");
+		expect(whose("::ffff:203.0.113.9")).toBe("203.0.113.9");
+		const limit = new Limit(2, 1000);
+		expect([limit.take("a", 5000), limit.take("a", 5001), limit.take("a", 5002), limit.take("b", 5002), limit.take("a", 6000)]).toEqual([true, true, false, true, true]);
+	});
+});

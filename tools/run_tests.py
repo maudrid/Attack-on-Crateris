@@ -37,7 +37,7 @@ uses, and the recordings it names. A changed file runs the topics whose
 map holds it, and a changed test file the topics its classes are in now
 and were before. A shared file (tests/topics.json "all") runs every
 topic, and so does any file the map doesn't know (new, or run by no
-test) outside docs/, game/, tools/ and the read-me, licence and git
+test) outside docs/, game/, server/, tools/ and the read-me, licence and git
 files (NO_TESTS); those run none, but for the game's scripts, which a
 test in the audio topic reads (READ_BY_TESTS). The map keeps a fingerprint of every
 source, test and recording file, and one changed since, or new, counts
@@ -83,7 +83,7 @@ SOURCE_ROOTS = ("src/", "tests/Crateris.Core.Tests/", "tests/golden/")
 # Files whose change can't affect a test (the tests read none of them but
 # those listed in tests/topics.json "all" and in READ_BY_TESTS). A changed
 # file anywhere else that the map doesn't know runs every topic.
-NO_TESTS = ("docs/", "game/", "tools/", "tests/topic-map.json", "README.md", "COPYING", ".gitignore",
+NO_TESTS = ("docs/", "game/", "server/", "tools/", "tests/topic-map.json", "README.md", "COPYING", ".gitignore",
             ".gitattributes", "CLAUDE.md")
 # Those of them a test reads as text, and that test's topic
 # (ClientAudioTests: where the game makes its AudioStreamGenerators).

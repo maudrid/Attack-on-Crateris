@@ -1,0 +1,22 @@
+{
+	// Attack on Crateris' lobby service. README.md says how to run it.
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "crateris-lobby",
+	"main": "src/index.ts",
+	"compatibility_date": "2026-12-01",
+	"workers_dev": true,
+	"preview_urls": false, // each would be another public address of the same lobby
+	"durable_objects": { "bindings": [{ "name": "LOBBY", "class_name": "LobbyObject" }] },
+	"migrations": [{ "tag": "v1", "new_sqlite_classes": ["LobbyObject"] }],
+	// How often one internet address may host, and try a code. (The ids are any numbers no other limit of the account has.)
+	"ratelimits": [
+		{ "name": "HOST_LIMIT", "namespace_id": "2464201", "simple": { "limit": 20, "period": 60 } },
+		{ "name": "JOIN_LIMIT", "namespace_id": "2464202", "simple": { "limit": 30, "period": 60 } }
+	],
+	"vars": {
+		// The STUN server the players' games ask for their own public address.
+		"STUN": "stun.cloudflare.com:3478"
+	},
+	// Nothing is logged of who plays with whom.
+	"observability": { "enabled": false }
+}

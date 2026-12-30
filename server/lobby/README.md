@@ -1,0 +1,82 @@
+# The lobby service
+
+It introduces players of Attack on Crateris to each other: the host's game gets a short code, and whoever types it is brought to that game. The games then talk directly; nothing of a game goes through here. The plan is `docs/plans/online-lobby.md`; the game doesn't use the service yet (items 3 and 4 there).
+
+It's a Cloudflare Worker (`src/index.ts`) with one Durable Object (`src/lobby.ts`), under the project's licence. Anyone may run their own.
+
+## Running it on this computer
+
+It needs [Node.js](https://nodejs.org) 22 or later, and no Cloudflare account.
+
+```sh
+cd server/lobby
+npm ci
+npx wrangler dev                    # http://localhost:8787, for this computer alone
+npx wrangler dev --ip 0.0.0.0       # for everyone on the home network, at http://THIS-COMPUTER'S-ADDRESS:8787
+```
+
+Open the address in a browser: it answers with a line that says `crateris-lobby`. What it keeps is in `.wrangler/`, which may be deleted while it isn't running.
+
+Don't open it to the internet like this: it has no https, and it's made for trying things out.
+
+## Running it on Cloudflare
+
+The free plan is enough: it has 100,000 requests a day, and a join takes a few. When they're used up there are no codes until the next day; joining by address goes on working.
+
+```sh
+npx wrangler login                  # once: opens the browser
+npx wrangler deploy                 # says the address, https://crateris-lobby.YOUR-NAME.workers.dev
+```
+
+Everyone can see the account's name in that address; with a domain of your own on Cloudflare it can have another ([custom domains](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/)).
+
+`npx wrangler delete` takes it down, with all it keeps.
+
+**Settings**, in `wrangler.jsonc`: `STUN` is the server players' games ask for their own public address (Cloudflare's own, free); `HOST_LIMIT` and `JOIN_LIMIT` are how often a minute one internet address may host and join.
+
+## What it sees and keeps
+
+- **Players' internet addresses,** while a host is connected or a join is being made. They're kept with the connection and go with it; nothing is logged.
+- **Stored** are only the codes, each with a hash of the secret that takes it back, until an hour after its host has gone.
+- **Who joins whom** passes through as a hash of the player's id and a word used once, which can't be turned back unless the id is a short one that can be guessed.
+
+Whoever runs a service sees all that, so use one run by someone you trust.
+
+## What's said
+
+`GET /` answers `{"service":"crateris-lobby","version":1,"stun":"HOST:PORT"}`. A game that knows another `version` doesn't go on.
+
+The rest is JSON on WebSockets, a message each. An address is IPv4, `203.0.113.9:24642`. A **place** is `{"address": the public one a STUN server saw, "router": the one its router opened, if it did, "local": up to 8 on the home network}`.
+
+**A host, on `/host`:**
+
+| It says | It's told |
+| --- | --- |
+| `{"type":"host","place":PLACE}`, with `"code"` and `"secret"` to take a code back | `{"type":"hosting","code","secret","seen"}`: its code (another, if the old one isn't kept any more), the secret that takes it back, and the address it's seen at |
+| `{"type":"newcode"}` | `hosting` again; the old code leads nowhere from then on |
+| | `{"type":"knock","token","player"}`: someone wants in; `player` is the SHA-256, in hex, of `TOKEN:ID`, the token and their player id, so that the host's game can make the same of each player it has banned |
+| `{"type":"answer","token","ok":true}`, or `"ok":false` with `"reason"` (small letters) and perhaps `"until"` (Unix seconds) | |
+| | `{"type":"guest","token","place"}`: where a guest it said yes to will come from |
+| `ping`, as it stands, every 30 s | `pong` |
+
+A host not heard from for 90 s counts as gone.
+
+**A guest, on `/join`,** each step within a time (10 s; the host's answer 15 s; its place 30 s):
+
+| It says | It's told |
+| --- | --- |
+| `{"type":"join","code"}` | `{"type":"token","token"}`, good for this join |
+| `{"type":"player","player"}` | `{"type":"welcome"}`, once the host's game has said yes |
+| `{"type":"place","place":PLACE}` | `{"type":"host","place"}`, and the connection is closed (1000) |
+
+`local` is passed on only between two at the same public address.
+
+**Refused**, either is told `{"type":"refused","reason"}` and the connection is closed (4000). The host's own reasons reach the guest as they are, with `until`. The service's: `nocode` (no host has it), `gone` (the host has gone, or changed the code), `busy` (16 are on their way in already), `late`, `slow` (too many messages), `bad` (not what's said here). A host's older connection is closed with 4001 as it takes its code back on another. Too many tries from one address are answered with HTTP 429 instead of a WebSocket, and a web page's with 403.
+
+## Tests
+
+```sh
+npm test
+```
+
+They run on this computer, without Cloudflare: inside its runtime (`test/lobby.test.ts`), then the service as it's run here with a host and guests over real sockets (`test/live.mjs`). `tools/run_tests.py` doesn't run them.
