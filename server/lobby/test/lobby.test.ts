@@ -420,6 +420,18 @@ describe("the alarm", () => {
 		expect(left).toBeLessThanOrEqual(SWEEP);
 	});
 
+	it("isn't set for what it has just done", async () => {
+		const gone = await host();
+		gone.ws.close(1000);
+		await expect.poll(async () => (await codes()).find((c) => c.code === gone.code)?.until).toBeTypeOf("number");
+		await later(CODE_KEPT - 2 * SILENT);
+		const silent = await host();
+		await later(2 * SILENT + 1000); // the code's hour ends, and a host is let go
+		expect(await silent.told()).toEqual({ type: "refused", reason: "late" });
+		expect((await codes()).find((c) => c.code === gone.code)).toBeUndefined();
+		expect(await next()).toBeGreaterThan(0);
+	});
+
 	it("isn't put off by the lobby's sleep", async () => {
 		const set = () => runInDurableObject(lobby(), (_, state) => state.storage.getAlarm());
 		ahead = 0; // (the clock is the real one again)
