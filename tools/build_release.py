@@ -94,10 +94,10 @@ Everyone needs the same version of the game.
 One player hosts: New Game, then Host. The host screen shows the address and
 port to give the others. They choose New Game, then Join, and type them in.
 Over the internet the host's router must let UDP port {port} through. The
-game asks the router to (UPnP), and then shows the address for friends on
-the internet. If that fails, forward the port by hand and give them your
-public internet address (a "what is my IP" website shows it), not the one
-the game shows, which only works on your own network.
+game asks the router to (UPnP), and the host screen says whether it did. If
+it didn't, forward the port by hand. If the screen shows no address for
+friends on the internet, give them your public one (a "what is my IP"
+website shows it): the address for friends on your network only works there.
 
 KEYS
 
