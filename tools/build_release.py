@@ -33,6 +33,7 @@ seen to find its own data and ask for the content.
 """
 import argparse
 import hashlib
+import http.client
 import json
 import os
 import re
@@ -42,16 +43,16 @@ import socket
 import subprocess
 import sys
 import tempfile
-import urllib.error
 import urllib.request
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))   # not through a link: the compiler names the real place
 GAME = os.path.join(ROOT, "game")
 SOURCE = "https://github.com/maudrid/Sc2c"
 DOWNLOADS = "https://github.com/godotengine/godot-builds/releases/download"
 CONTENT = "uqm-0.8.0-content.uqm"
+MAPPED = "/crateris"   # what the assemblies call the repository's folder
 NO_CONTENT = 3   # the game's exit code without the content package (docs/how-to-try/content-stage.md)
 
 # preset: its name in game/export_presets.cfg; runtime: .NET's name for the system; templates: those Godot asks for
@@ -187,6 +188,8 @@ def get_templates(version, tpz):
             print(f"Downloading {name} (1.2 GB)...", flush=True)
             with urllib.request.urlopen(f"{DOWNLOADS}/{release}/{name}") as answer, open(tpz, "wb") as f:
                 shutil.copyfileobj(answer, f, 1 << 20)
+                if answer.length:   # what was still to come
+                    raise Failed(f"the download of {name} was cut short: try again")
         if sha512(tpz) != sums.get(name):
             raise Failed(f"{tpz} isn't the official {name} (its SHA-512 differs)")
         with zipfile.ZipFile(tpz) as package:
@@ -247,7 +250,7 @@ def export(program, name, version, scratch):
     # PathMap (MSBuild reads properties from the environment): the assemblies name their sources by the path in the
     # repository, not by where it is on this computer. Source Link would put that place in the debug symbols all the
     # same. The reused build servers would outlive the run.
-    env = os.environ | {"PathMap": f"{ROOT}=/crateris", "EnableSourceLink": "false",
+    env = os.environ | {"PathMap": f"{ROOT}={MAPPED}", "EnableSourceLink": "false",
                         "MSBUILDDISABLENODEREUSE": "1", "UseSharedCompilation": "false"}
     said = run([program, "--headless", "--path", GAME, "--export-release", build["preset"], os.path.join(folder, build["executable"])],
                f"Exporting for {build['preset']}", env=env)
@@ -277,15 +280,23 @@ def export(program, name, version, scratch):
 
 def pack(folder, path):
     """Zips a build's folder, keeping what may be run runnable; first makes sure nothing is in it that mustn't be."""
-    private = [text.encode(coding) for text in {ROOT, os.path.expanduser("~")} for coding in ("utf-8", "utf-16-le")]
+    # Only the game's own code is searched for this computer's folders: Godot's and .NET's files name those of the
+    # computers they were made on (/root, /home/runner). The debug symbols keep a path in pieces, which this can't
+    # see, but the same compiler run writes the assembly, which holds it whole.
+    home = os.path.expanduser("~")
+    private = {f"{ROOT}/src/", f"{ROOT}/game/", f"{home}/", f"{os.path.realpath(home)}/"} - {f"{MAPPED}/src/", f"{MAPPED}/game/"}
     for where, _, files in os.walk(folder):
         for file in files:
+            if file.endswith(".uqm"):
+                raise Failed(f"the build holds UQM's content ({file}), which must never be in one")
+            if not re.fullmatch(r"Crateris\..*(dll|pdb|pck)", file):
+                continue
             with open(os.path.join(where, file), "rb") as f:
                 held = f.read()
-            if file.endswith(".uqm") or file.endswith(".pck") and b".uqm" in held:
-                raise Failed(f"{file} in the build holds UQM's content, which must never be in one")
-            if any(text in held for text in private):
-                raise Failed(f"{file} in the build names a folder of this computer ({ROOT} or your home folder)")
+            if file.endswith(".pck") and b".uqm" in held:
+                raise Failed(f"the build holds UQM's content (in {file}), which must never be in one")
+            if named := [text for text in sorted(private) if text.encode() in held or text.encode("utf-16-le") in held]:
+                raise Failed(f"{file} in the build names a folder of this computer ({named[0]})")
     with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as package:
         for where, folders, files in os.walk(folder):
             folders.sort()
@@ -382,8 +393,8 @@ def main():
     if args.get_templates is not None:
         try:
             get_templates(templates_version, args.get_templates)
-        except (urllib.error.URLError, zipfile.BadZipFile) as e:
-            raise Failed(f"Godot's export templates couldn't be fetched: {e}") from e
+        except (OSError, http.client.HTTPException, zipfile.BadZipFile) as e:   # URLError is an OSError
+            raise Failed(f"Godot's export templates couldn't be installed: {e}") from e
     names = [args.only] if args.only else list(BUILDS)
     folder = templates_folder(templates_version)
     if missing := [t for name in names for t in BUILDS[name]["templates"] if not os.path.exists(os.path.join(folder, t))]:
@@ -428,6 +439,7 @@ def main():
 
 
 if __name__ == "__main__":
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit("build_release: stopped"))   # so its scratch folders go
     try:
         main()
     except Failed as e:

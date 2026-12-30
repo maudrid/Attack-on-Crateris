@@ -28,7 +28,7 @@ Each holds one folder, `Crateris`: the game (`Crateris.x86_64` or `Crateris.exe`
 
 ## What it checks
 
-Each zip is unpacked into a scratch folder and started there, with no window, no .NET or Godot on the path and a user folder of its own. It must find its data and say the content is missing; then, with `CRATERIS_CONTENT` set, it must host a game. A build that fails isn't put in `dist/`, nor is one that holds UQM's content or names a folder of this computer. The Windows build is only started with `--wine`, which needs Wine and about 1.2 GB of disk while it runs. Wine isn't Windows, so try the zip on a Windows computer before giving it out.
+Each zip is unpacked into a scratch folder and started there, with no window, no .NET or Godot on the path and a user folder of its own. It must find its data and say the content is missing; then, with `CRATERIS_CONTENT` set, it must host a game. A build that fails isn't put in `dist/`, nor is one that holds UQM's content or whose code names a folder of this computer. The Windows build is only started with `--wine`, which needs Wine and about 1.2 GB of disk while it runs. Wine isn't Windows, so try the zip on a Windows computer before giving it out.
 
 What the script can't see is the window, the sound, the download on first start and joining over a network. Try those by hand:
 
