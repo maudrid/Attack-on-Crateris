@@ -143,9 +143,8 @@ public class EscortSizeTests
                 for (int y = -30; y < 30; ++y)
                     for (int x = -30; x < 30; ++x)
                     {
+                        // A middle right between two of the picture's pixels is the second's.
                         double px = (x + 0.5) / size + whole[f].HotSpotX, py = (y + 0.5) / size + whole[f].HotSpotY;
-                        if (px == Math.Floor(px) || py == Math.Floor(py))
-                            continue;   // a middle right between two of the picture's pixels: either
                         Assert.True(Solid(whole[f], (int)Math.Floor(px), (int)Math.Floor(py)) == Solid(small[f], x + small[f].HotSpotX, y + small[f].HotSpotY),
                             $"facing {f} at {x}, {y}");
                     }
