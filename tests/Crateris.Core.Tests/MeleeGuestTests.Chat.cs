@@ -104,9 +104,12 @@ public sealed partial class MeleeGuestTests
         Assert.True(t.Host.ChatHasKey);
         // "Really Quit?".
         t.Host.AskQuit();
-        t.Run(3);
+        for (int i = 0; i < 4; ++i)
+        {
+            Assert.False(t.Host.ChatHasKey);   // from the F10 on, the box not up yet
+            t.Step();
+        }
         Assert.NotNull(t.Host.Quit);
-        Assert.False(t.Host.ChatHasKey);
         t.Host.Close();
         Assert.False(t.Host.ChatHasKey);
     }
@@ -183,6 +186,34 @@ public sealed partial class MeleeGuestTests
     }
 
     [Fact]
+    public void ACharacterTooManyIsRefusedWithASoundButNotWhereTheGameWaitsForThem()
+    {
+        var (t, ann) = InPick();
+        int Refused(MeleeSession melee)
+        {
+            melee.OpenChat();
+            melee.PressChat(null, new string('x', ChatMessage.MostChars));
+            melee.Heard.Take();
+            melee.PressChat(null, "y");
+            Assert.Equal(ChatMessage.MostChars, melee.Chat.Entry!.Text.Length);
+            melee.PressChat(TextKey.Cancel, null);
+            return melee.Heard.Take().Count(c => c.Kind == SoundCueKind.Menu);
+        }
+        Assert.Equal(0, Refused(t.Host));   // a battle starts, and goes on after a pick, once the menus' sounds are over
+        // F10 in a battle: T isn't the chat's before the box is up either.
+        t.Play("fire,until:battle,none:20", "right,fire,until:battle,none:20");
+        Assert.Equal((1, 1), (Refused(t.Host), Refused(ann.Melee)));
+        t.Host.AskQuit();
+        Assert.False(t.Host.ChatHasKey);
+        t.Run(3);
+        Assert.NotNull(t.Host.Quit);
+        Assert.False(t.Host.ChatHasKey);
+        t.Play("select", (string?)null);   // No
+        t.Run(3);
+        Assert.True(t.Host.ChatHasKey);
+    }
+
+    [Fact]
     public void TheHostTakesNothingFromStrangersNorTooMuchFromAGuest()
     {
         var t = new Table();
@@ -202,6 +233,11 @@ public sealed partial class MeleeGuestTests
         t.Host.GuestLeft(101);
         Assert.False(t.Host.GuestChat(101, "gone"));
         Assert.Equal(new[] { 100L }, t.Host.GuestPeers);
+        // How fast one wrote is forgotten as they go.
+        Assert.False(t.Host.GuestChat(100, "more"));
+        t.Host.GuestLeft(100);
+        Assert.Equal(JoinResult.Joined, t.Hello(100, "ann", "Ann").Result);
+        Assert.True(t.Host.GuestChat(100, "back"));
     }
 
     [Fact]

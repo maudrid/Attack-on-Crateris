@@ -18,8 +18,9 @@ namespace Crateris.Game;
 /// <summary>
 /// The chat (docs/plans/chat.md), over whatever screen the player is on: the
 /// messages that show and the line being typed (<see cref="ChatLayout"/>),
-/// growing up from the message strip, or on the communication screen from
-/// the foot of the alien's picture, clear of the replies under it.
+/// growing up from the message strip; on the communication screen from
+/// the foot of the alien's picture, clear of the replies under it; in Super
+/// Melee from its own line at the foot (<see cref="MeleeView.ChatFoot"/>).
 /// </summary>
 public partial class ChatView : Control
 {

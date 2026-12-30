@@ -26,7 +26,7 @@ namespace Crateris.Core.Melee;
 /// thrust, back, fire, special, escape.</item>
 /// <item>none:N: nothing for N frames.</item>
 /// <item>until:STATE: nothing until the melee is there: setup, pick, battle
-/// or over; or, with guests, joined (there's someone else in it), playing
+/// or over, or paused; or, with guests, joined (there's someone else in it), playing
 /// (this player is on a side), alone (nobody else is) or ready (every other
 /// player on the sides has confirmed the battle).</item>
 /// <item>f10, pause: the key, once.</item>
@@ -58,6 +58,7 @@ public sealed class MeleeScript
         ["pick"] = m => m.Pick?.State == MeleePickState.Pick,
         ["battle"] = m => m.Fighting,
         ["over"] = m => m.Pick?.State == MeleePickState.Over,
+        ["paused"] = m => m.Paused,
         ["joined"] = m => m.Hosted,
         ["playing"] = m => m.Table.Plays(m.You),
         ["alone"] = m => m.Table.Playing.All(p => p == m.You),

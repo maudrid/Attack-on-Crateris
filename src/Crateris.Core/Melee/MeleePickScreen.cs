@@ -256,6 +256,9 @@ public sealed class MeleePickScreen
     /// <summary>F10 (KEY_EXIT), wherever the melee is: "Really Quit?", once the next turn is over, unless it's up.</summary>
     public void AskQuit() => _exitKey = true;
 
+    /// <summary>Whether it's been asked and isn't up yet.</summary>
+    public bool QuitDue => _exitKey;
+
     /// <summary>
     /// The melee was ended from outside this screen (the host's end of it,
     /// say): given up at the next turn, or at the game over that seen.

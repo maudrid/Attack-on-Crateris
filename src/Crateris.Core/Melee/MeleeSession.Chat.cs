@@ -20,9 +20,10 @@ public abstract partial class MeleeSession
     /// <summary>
     /// Whether T is the chat's: anywhere in the melee, the host's pause and
     /// the game over too (its keys are Enter and Esc), but not while a team's name is typed (it's a
-    /// letter there), nor under "Really Quit?".
+    /// letter there), nor under "Really Quit?", F10 pressed for it a moment ago too.
     /// </summary>
     public bool ChatHasKey => Open && Phase != MeleePhase.Closed && Chat.Entry is null && Quit is null
+        && !(_exitKey || _exitRequested || Pick is { QuitDue: true })
         && !(Phase == MeleePhase.Setup && Setup.State == MeleeSetupState.Name);
 
     /// <summary>T: the chat's line opens (<see cref="ChatHasKey"/>), and has the keys till it closes. Refused in words with no one else in the melee.</summary>
@@ -58,10 +59,10 @@ public abstract partial class MeleeSession
         Notify(why);
     }
 
-    // (Not in the host's pause, whose sounds would wait for its end.)
+    // (Not in the host's pause, where it would wait for its end; nor in a pick or before a battle, which waits for the menus' sounds to be over.)
     private void FailureSound()
     {
-        if (!Paused)
+        if (!Paused && (Phase == MeleePhase.Setup || Fighting))
             Heard.Menu(MenuSound.Failure);
     }
 

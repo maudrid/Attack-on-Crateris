@@ -2254,7 +2254,7 @@ def scenario_melee_chat(t):
     wait_for_log(out, "mchat-host", "Bob (bob): in the melee as player 1")
     ann = start(out, "mchat-ann", "--join", f"127.0.0.1:{RELAY_PORT}", "--name", "Ann", "--id", "ann", "--quit-after", "2400",
                 "--settings", melee_settings(out, "mchat-ann", MELEE_GUEST_SETUP),
-                "--melee-script", f"{MELEE_TAKE_TOP},until:pick,fire,until:battle,none:40,chat:paused?")
+                "--melee-script", f"{MELEE_TAKE_TOP},until:pick,fire,until:battle,until:paused,chat:paused?")
     for p in (host, bob, ann):
         p.wait(timeout=90)
     relay.close()

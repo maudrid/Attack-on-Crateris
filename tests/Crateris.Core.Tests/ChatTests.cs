@@ -417,6 +417,10 @@ public class ChatTests
         Assert.True(host.GuestChat(1, "again"));
         Assert.False(host.GuestChat(1, "and again"));
         Assert.Equal(2, log.Count(l => l == "a writes too fast: messages dropped"));
+        // Forgotten as they go.
+        host.GuestLeft(1);
+        host.Hello(1, "a", "Ann", Protocol.Version);
+        Assert.Equal(HostChat.Burst, Enumerable.Range(0, 40).Count(i => host.GuestChat(1, $"{i}")));
         // What a player's own game lets go is never too fast for the host, bunched on the way or not.
         now += 60;
         var chat = new PlayerChat();
