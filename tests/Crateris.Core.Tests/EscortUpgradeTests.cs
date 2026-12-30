@@ -8,6 +8,7 @@
 
 using System.Text.Json.Nodes;
 using Crateris.Core.Combat;
+using Crateris.Core.Content;
 using Crateris.Core.Data;
 using Crateris.Core.Hyperspace;
 using Crateris.Core.Starbase;
@@ -20,8 +21,7 @@ using static Crateris.Core.Tests.OutfitTests;
 namespace Crateris.Core.Tests;
 
 /// <summary>
-/// The escorts' upgrades (docs/plans/escort-upgrades.md), without the
-/// content: escorts buy crew pods, fuel tanks, fusion thrusters and turning
+/// The escorts' upgrades (docs/plans/escort-upgrades.md): escorts buy crew pods, fuel tanks, fusion thrusters and turning
 /// jets, each up to a host setting (<see cref="EscortCaps"/>: 8, 6, 4 and 2,
 /// the kit's counted), at the flagship's prices and by its rules (selling a
 /// pod the crew needs or a tank the fuel needs refused, the kit's sold back
@@ -571,5 +571,58 @@ public class EscortUpgradeTests
         Assert.Equal(1, Drawing(Drawn(pod, 49), new ScreenOp(ScreenOpKind.CrewPoint, 0, 49)));
         Assert.Equal(0, Drawing(Drawn(pod, 51), new ScreenOp(ScreenOpKind.CrewPoint, 1, 50)));
         Assert.Equal(0, Drawing(Drawn(noPod, 5), new ScreenOp(ScreenOpKind.CrewPoint, 0, 5)));
+    }
+
+    // The outfitting screen painted from the content, drawing after drawing.
+    private static byte[] Painted(params StarbaseDrawing[] drawings)
+    {
+        using var p = ContentPackage.Open(TestContent.Package!);
+        var animations = new AnimationSheets(p);
+        var sheets = new Dictionary<string, SpriteSheet>();
+        SpriteSheet Sheet(string s) => sheets.TryGetValue(s, out var sheet) ? sheet : sheets[s] = SpriteSheet.Load(animations, s);
+        var maps = new ColorMaps();
+        maps.Set(BinaryTable.Load(p, "colortable.main")[0]);
+        var strings = GameStrings.Load(p);
+        var fonts = new[] { "starcon", "tiny", "micro" }.ToDictionary(f => f, f => UqmFont.Load(p, "font." + f));
+        var raster = new ScreenRaster((s, i) => Sheet(s).Render(i, maps), f => fonts[f]);
+        var picture = new StarbasePicture(StarbaseScreensTests.Canvas(), i => strings[i], 1, 1, s => SisState.Of(s, "", ""));
+        foreach (var d in drawings)
+            raster.Paint(picture.Draw(new[] { d }, 0));
+        return raster.Rgba.ToArray();
+    }
+
+    [ContentTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ASlotThatOpensLosesItsPlate(bool drive)
+    {
+        // A ship outfitted before there were plates, with jets in slots 0, 5 and 6 (4 and 7 plated), or thrusters in
+        // 5, 6 and 9 (7, 8 and 10): the one in 5, or 9, sold, it's plated and 4, or 7, opens. The screen is then as
+        // one opened on the ship as it is.
+        var kit = Escort().Modules;
+        if (drive)
+            kit.SetDrive(9, ShipModules.FusionThruster);
+        else
+            kit.SetJet(5, ShipModules.TurningJets);
+        StarbaseShip Now() => Drawn(kit.ModuleSlots.ToArray(), 20) with
+            { Drives = kit.DriveSlots.ToArray(), Jets = kit.JetSlots.ToArray(), Caps = new EscortCaps() };
+        StarbaseDrawing Opened() => new(Now(), new[] { new ScreenOp(ScreenOpKind.OutfitOpened, 1000) });
+        var before = Opened();
+        int sold = drive ? 9 : 5;
+        if (drive)
+            kit.SetDrive(sold, ShipModules.EmptyDrive);
+        else
+            kit.SetJet(sold, ShipModules.EmptyJet);
+        var after = Painted(before, new StarbaseDrawing(Now(), new[]
+        {
+            new ScreenOp(ScreenOpKind.ShipPiece, drive ? ShipModules.EmptyDrive : ShipModules.EmptyJet, sold),
+            new ScreenOp(ScreenOpKind.FlagshipStats),
+        }));
+        var afresh = Painted(Opened());
+        Assert.NotEqual(Painted(before), afresh);
+        var differ = Enumerable.Range(0, afresh.Length / 4).Where(i => !afresh.AsSpan(i * 4, 4).SequenceEqual(after.AsSpan(i * 4, 4)))
+            .Select(i => (X: i % ScreenRaster.Width, Y: i / ScreenRaster.Width))
+            .Where(at => at.X < UqmCanvas.SpaceWidth).ToList();   // the status area's ship is drawn by its own operations
+        Assert.True(differ.Count == 0, $"{differ.Count} pixels differ: {string.Join(" ", differ.Take(60))}");
     }
 }

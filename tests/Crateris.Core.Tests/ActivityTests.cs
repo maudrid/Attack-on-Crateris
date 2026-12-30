@@ -97,13 +97,13 @@ public class ActivityTests
         Assert.Equal(Activity.InnerSystem, ship.Activity);
 
         // The same flight on its own, stepped 30 times a second.
-        var alone = IpFlight.Restore(Systems[SolNumber], ship.Ip!.Save(), ship.Loadout.Thrusters, ship.Loadout.Jets, TestContent.Shapes);
+        var alone = IpFlight.Restore(Systems[SolNumber], ship.Ip!.Save(), ship.Loadout.Thrusters, ship.Loadout.Jets, TestContent.Shapes, ship.Kind);
         // A saved flight's numbers outside UQM's types, or no velocity, are refused (audit finding F60).
         foreach (var bad in new[] { ship.Ip.Save() with { Velocity = null! }, ship.Ip.Save() with { LocationX = 40000 },
                      ship.Ip.Save() with { SunLocationY = -40000 }, ship.Ip.Save() with { TurnCounter = 256 },
                      ship.Ip.Save() with { WaitIntersect = -1 } })
             Assert.Throws<InvalidDataException>(() =>
-                IpFlight.Restore(Systems[SolNumber], bad, ship.Loadout.Thrusters, ship.Loadout.Jets, TestContent.Shapes));
+                IpFlight.Restore(Systems[SolNumber], bad, ship.Loadout.Thrusters, ship.Loadout.Jets, TestContent.Shapes, ship.Kind));
         long start = world.Frame;
         Run(world, "host", ShipInput.Thrust | ShipInput.Right, 48);
         int systemFrames = 0;

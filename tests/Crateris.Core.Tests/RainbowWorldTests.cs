@@ -87,7 +87,7 @@ public class RainbowWorldTests
         {
             world.PutInSystem("h", star);
             var flight = SystemGroupTests.FlightAt(world.Systems![star], 0, 1200, inner: 0);
-            ship.Ip = IpFlight.Restore(world.Systems[star], flight.Save() with { Facing = facing }, 2, 2, TestContent.Shapes!);
+            ship.Ip = IpFlight.Restore(world.Systems[star], flight.Save() with { Facing = facing }, 2, 2, TestContent.Shapes!, ship.Kind);
             for (int i = 0; i < 300 && ship.Ip.Orbit is null && ship.Ip.InnerPlanet is not null; ++i)
             {
                 world.SubmitInput("h", world.Frame + 1, ShipInput.Thrust);

@@ -41,7 +41,7 @@ public class IpFlightTests
         var gen = new SystemGenerator(PlanetTypes.Load(DataDir));
         Star star = map.Stars[sc.GetProperty("star").GetInt32()];
         var flight = new IpFlight(gen.Generate(star), SystemTransition.Arrive(star),
-            sc.GetProperty("thrusters").GetInt32(), sc.GetProperty("jets").GetInt32(), TestContent.Shapes);
+            sc.GetProperty("thrusters").GetInt32(), sc.GetProperty("jets").GetInt32(), TestContent.Shapes, Crateris.Core.World.ShipKind.Flagship);
 
         int[] start = sc.GetProperty("start").Ints();
         Assert.Equal(start, new int[]

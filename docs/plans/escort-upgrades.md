@@ -20,6 +20,8 @@ All of it is the flagship's, in `../uqm-0.8.0/sc2/src/uqm/`:
 
 ## The readings
 
+*[Since 2026-12-30 (the owner), in place of what these say: the kit holds 20 crew, so 120 with both pods (reading 5); an escort turns quicker than a flagship with the same jets (reading 7); and a drive or jet row at its cap has no empty slot left, those past it plated over (reading 3, which holds for the modules' row). `docs/differences.md` row 9.]*
+
 The decision leaves these open; each is the one closest to UQM's flagship rules and the decision:
 
 1. **The kit's pieces count toward the caps.** A cap is the most of a module the escort holds, however it came by it: the default kit's 2 thrusters, 2 jets and 1 fuel tank count, so a new escort may buy 6 more thrusters, 4 jets, 3 tanks and 2 crew pods. UQM's slots don't tell a starting piece from a bought one, and neither do ours (`ShipModules`).

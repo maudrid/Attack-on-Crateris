@@ -116,7 +116,7 @@ public class PlaceTests
         ship.Ip = IpFlight.Restore(world.Systems![Sol], IpFlight.AtRest(ship.Ip!.Save()) with
         {
             LocationX = loc.X, LocationY = loc.Y, ScreenX = at.X, ScreenY = at.Y, Facing = facing, WaitIntersect = 0,
-        }, 0, 0, TestContent.Shapes);
+        }, 0, 0, TestContent.Shapes, ship.Kind);
     }
 
     // Whether a ship's within some pixels of a world of its view.

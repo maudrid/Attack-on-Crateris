@@ -186,7 +186,7 @@ public sealed class IpFlight
 
     /// <summary>Arrives from hyperspace (InitSolarSys).</summary>
     public IpFlight(SolarSystem system, SystemArrival arrival, int thrusters, int jets, ContactShapes shapes,
-        ShipKind kind = ShipKind.Flagship)
+        ShipKind kind)
         : this(system, thrusters, jets, shapes, kind)
     {
         Facing = arrival.Facing;
@@ -221,7 +221,7 @@ public sealed class IpFlight
 
     /// <summary>Puts a flight back as it was saved. Throws InvalidDataException if the state can't be.</summary>
     public static IpFlight Restore(SolarSystem system, IpFlightState s, int thrusters, int jets, ContactShapes shapes,
-        ShipKind kind = ShipKind.Flagship)
+        ShipKind kind)
     {
         static void Require(bool ok, string what)
         {

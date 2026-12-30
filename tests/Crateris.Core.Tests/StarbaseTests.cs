@@ -1137,4 +1137,20 @@ public class StarbaseTests
         Assert.Equal(5000u, drawn[^1].Ship!.ResourceUnits);
         Assert.Empty(Drawn(world));
     }
+
+    [ContentFact]
+    public void AnEscortTurnsQuickerInASystemHoweverItGotThere()
+    {
+        // The frames between turns with the kit's two jets: the guest's 8, the host's 13 (UQM's).
+        var world = Allied(guest: true);
+        (int, int) Waits(GameWorld w) => (w.Find("guest")!.Ship.Ip!.TurnWait, w.Host.Ship.Ip!.TurnWait);
+        Assert.Equal((8, 13), Waits(world));                                                                  // flown in
+        Assert.Equal((8, 13), Waits(HostSave.FromJson(HostSave.ToJson(world), Systems, TestContent.Shapes)));   // loaded
+        world.Join("second", "Second");
+        Assert.Equal(8, world.Find("second")!.Ship.Ip!.TurnWait);                                              // undocked by the host there
+        var guest = world.Find("guest")!.Ship;
+        guest.Modules.SetJet(1, ShipModules.TurningJets);
+        guest.Refit();
+        Assert.Equal(6, guest.Ip!.TurnWait);                                                                   // outfitted
+    }
 }

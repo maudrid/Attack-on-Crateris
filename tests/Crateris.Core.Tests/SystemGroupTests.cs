@@ -150,7 +150,7 @@ public class SystemGroupTests
                 game.Date = game.Date.Plus(visits[v][2].GetInt32());
                 var system = Systems.Value[star];
                 // Arriving from hyperspace with the drive and jets of the scenario.
-                var flight = new IpFlight(system, SystemTransition.Arrive(system.Star), thrusters, jets, shapes);
+                var flight = new IpFlight(system, SystemTransition.Arrive(system.Star), thrusters, jets, shapes, Crateris.Core.World.ShipKind.Flagship);
                 var d = game.Groups.Arrive(system, "h", flight, game.Date, game.Story,
                     () => new HyperspaceRandom(seed) { Places = new List<string>() });
                 var flyers = new[] { new SystemFlyer("h", flight) };
@@ -468,7 +468,7 @@ public class SystemGroupTests
     // place can be at different zooms).
     internal static IpFlight FlightAt(SolarSystem system, int x, int y, int? inner = null, int? zoom = null, bool firstFrame = true)
     {
-        var arrive = new IpFlight(system, SystemTransition.Arrive(system.Star), 2, 2, TestContent.Shapes!).Save();
+        var arrive = new IpFlight(system, SystemTransition.Arrive(system.Star), 2, 2, TestContent.Shapes!, Crateris.Core.World.ShipKind.Flagship).Save();
         if (zoom is int z)
             arrive = arrive with { ZoomRadius = z };
         var screen = IpGeometry.LocationToDisplay(new IpPoint((short)x, (short)y), inner is null ? arrive.ZoomRadius : 8192);
@@ -478,7 +478,7 @@ public class SystemGroupTests
             SunLocationX = inner is int p ? SystemGroups.PlanetOuterLocation(system, p, arrive.ZoomRadius).X : 0,
             SunLocationY = inner is int q ? SystemGroups.PlanetOuterLocation(system, q, arrive.ZoomRadius).Y : 0,
         };
-        var flight = IpFlight.Restore(system, state, 2, 2, TestContent.Shapes!);
+        var flight = IpFlight.Restore(system, state, 2, 2, TestContent.Shapes!, Crateris.Core.World.ShipKind.Flagship);
         if (firstFrame)
             flight.Step(ShipInput.None);   // its first frame: the view's zoom found for where it is
         return flight;

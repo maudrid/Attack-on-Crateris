@@ -1408,35 +1408,46 @@ public sealed class StarbaseScreens
     private const int CountsX = 184, CountsRight = 238;
 
     // Ours: plates over the drive and jet slots an escort goes without (EscortCaps.IsClosed), on both views of the ship.
-    // `opened`: a piece bought or sold may have opened another slot, so the empty ones are drawn again first.
+    // `opened`: a piece bought or sold may have opened another slot, so the empty ones are the picture's own again
+    // first (the empty piece's frame is smaller than a plate).
     private void ClosedSlots(bool opened)
     {
         if (_s.Caps is not { } caps)
             return;
         for (int i = 0; i < NumDriveSlots; ++i)
         {
-            if (opened && _s.Drives[i] >= EmptySlot)
-                ShipPiece(ModuleSheet, EmptySlot + 0, i, false);
-            if (caps.IsClosed(true, _s.Drives, i))
-            {
-                int x = i * ShipPieceOffset;
-                Plate(DriveSideX + x + 1, DriveSideY, 8, 3);
-                Plate(DriveTopX + x, DriveTopY, 6, 4);
-                Plate(DriveTopX + x, DriveTopY + 90, 6, 4);
-            }
+            if (_s.Drives[i] < EmptySlot)
+                continue;
+            int x = i * ShipPieceOffset;
+            bool closed = caps.IsClosed(true, _s.Drives, i);
+            PlateOrNot(closed, opened, new URect(DriveSideX + x + 1, DriveSideY, 8, 3), new URect(DriveSideX + x, DriveSideY, 10, 5));
+            PlateOrNot(closed, opened, new URect(DriveTopX + x, DriveTopY, 6, 4));
+            PlateOrNot(closed, opened, new URect(DriveTopX + x, DriveTopY + 90, 6, 4));
         }
         for (int i = 0; i < NumJetSlots; ++i)
         {
-            if (opened && _s.Jets[i] >= EmptySlot)
-                ShipPiece(ModuleSheet, EmptySlot + 1, i, false);
-            if (caps.IsClosed(false, _s.Jets, i))
-            {
-                int x = i * ShipPieceOffset;
-                Plate(JetSideX + x, JetSideY, 5, 2);
-                Plate(JetTopX + x, JetTopY, 7, 8);
-                Plate(JetTopX + x, JetTopY + 70, 7, 8);
-            }
+            if (_s.Jets[i] < EmptySlot)
+                continue;
+            int x = i * ShipPieceOffset;
+            bool closed = caps.IsClosed(false, _s.Jets, i);
+            PlateOrNot(closed, opened, new URect(JetSideX + x, JetSideY, 5, 2));
+            PlateOrNot(closed, opened, new URect(JetTopX + x, JetTopY, 7, 8));
+            PlateOrNot(closed, opened, new URect(JetTopX + x, JetTopY + 70, 7, 8));
         }
+    }
+
+    // A closed slot's plate, on the outfitting picture as it is under it where a piece or a plate may have been.
+    private void PlateOrNot(bool closed, bool opened, URect r, URect? under = null)
+    {
+        if (opened)
+        {
+            var u = under ?? r;
+            _c.Space.Within = new URect(UqmCanvas.SisOrgX + u.X, UqmCanvas.SisOrgY + u.Y, u.W, u.H);
+            _c.Stamp(OutfitSheet, 0, 0, 0);
+            _c.Space.Within = null;
+        }
+        if (closed)
+            Plate(r.X, r.Y, r.W, r.H);
     }
 
     // A plate in the pods' own greys: a light top and left edge, a dark bottom and right.
