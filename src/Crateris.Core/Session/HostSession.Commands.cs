@@ -90,7 +90,7 @@ public sealed partial class HostSession : ICommandHost
     // As the player's called if they've been in the game, or else by the name they were banned under.
     private string NameOf(Ban ban) => _names.Called(ban.Id) ?? _names.Name(ban.Id, ChatMessage.NameOf(ban.Name));
 
-    public IReadOnlyList<string>? Called(string name) => _names.Whose(name);
+    public IReadOnlyList<string>? Called(string name, bool unclear) => _names.Whose(name, unclear);
 
     public string? BansProblem => Bans.Problem is null ? null : $"{Bans.FileName} couldn't be read, so no one banned before is kept out. The log says why.";
 

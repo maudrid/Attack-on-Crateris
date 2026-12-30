@@ -46,7 +46,7 @@ public class CommandTests : IDisposable
         public IReadOnlyList<NamedPlayer> Banned => Out.Select(n => new NamedPlayer(n, n, "for good")).ToList();
         public string? BansProblem { get; set; }
         public Dictionary<string, string[]> Were { get; } = new(StringComparer.OrdinalIgnoreCase);   // names that are no one's any more
-        public IReadOnlyList<string>? Called(string name) => Were.TryGetValue(name, out var were) ? were
+        public IReadOnlyList<string>? Called(string name, bool unclear) => Were.TryGetValue(name, out var were) ? were
             : Here.Concat(Gone).Concat(Out).Where(n => n.Equals(name, StringComparison.OrdinalIgnoreCase)).ToList() is { Count: > 0 } now ? now : null;
         public IReadOnlyList<string> BanLines => Out.Select(n => $"{n}: for good").ToList();
 
@@ -781,5 +781,59 @@ public class CommandTests : IDisposable
         Assert.Empty(names.Whose("Bob #2")!);
         Assert.Equal("Bob #4", names.Name("b4", "Bob"));
         Assert.Equal("Bob #2", names.Name("b2", "Bob"));   // their own again
+    }
+
+    [ContentFact]
+    public void ANameThatEndsAsANumberOrATimeNeverComesToMeanAnotherEither()
+    {
+        // Two of one such name, one of whom leaves.
+        foreach (string name in new[] { "Bob 2h", "Bob #1", "Alex 3D" })
+        {
+            var game = NewHost();
+            Join(game, 1, "x", name);
+            Join(game, 2, "y", name);
+            string said = $"\"{name}\" has been the name of {name} #1, {name} #2. Write which.";
+            Assert.Equal(said, new ChatCommands(game).Run($"/kick {name}").Lines[0]);
+            game.GuestLeft(1);
+            Assert.Equal(said, new ChatCommands(game).Run($"/kick {name}").Lines[0]);
+            Assert.True(game.InGame(2));
+            new ChatCommands(game).Run($"/kick {name} #2");
+            Assert.False(game.InGame(2));
+        }
+        // One leaves, another's name going on from theirs.
+        var host = NewHost();
+        Join(host, 1, "x", "Ann 2d");
+        Join(host, 2, "y", "Ann 2days");
+        host.GuestLeft(1);
+        new ChatCommands(host).Run("/kick Ann 2d");
+        Assert.True(host.InGame(2));
+        // The number one has for a name isn't given to another.
+        host = NewHost();
+        Join(host, 1, "x", "Bob #1");
+        Join(host, 2, "b1", "Bob");
+        Join(host, 3, "b2", "Bob");
+        Assert.Equal(new[] { "Bob #1 #1", "Bob #2", "Bob #3" }, Names(host).Order(StringComparer.Ordinal));
+        Assert.Equal("\"Bob #1\" has been the name of Bob #1 #1. Write which.", new ChatCommands(host).Run("/kick Bob #1").Lines[0]);
+        // A ban for a time is still read so, though one is called that and the other has left; and shows no red.
+        host = NewHost();
+        Join(host, 1, "b", "Bob");
+        Join(host, 2, "x", "Bob 2h");
+        host.GuestLeft(1);
+        Assert.Null(new ChatCommands(host).Look("/ban Bob 2h").Wrong);
+        new ChatCommands(host).Run("/ban Bob 2h");
+        Assert.Equal("b", Assert.Single(host.Connections.Bans.All).Id);
+    }
+
+    [Fact]
+    public void OfANameManyHaveHadTheLatestAreSaid()
+    {
+        var names = new PlayerNames();
+        for (int i = 0; i < 125; ++i)
+        {
+            names.Name($"b{i}", "Bob");
+            if (i < 124)
+                names.Forget($"b{i}");
+        }
+        Assert.Equal(new[] { names.Called("b124")! }, names.Whose("Bob"));
     }
 }

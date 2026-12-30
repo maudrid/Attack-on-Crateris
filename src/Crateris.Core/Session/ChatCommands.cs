@@ -23,7 +23,8 @@ public interface ICommandHost
     IReadOnlyList<NamedPlayer> Banned { get; }
 
     /// <summary>Those who have been called this since hosting began, as they're called now, in the game or not; null if no one has.</summary>
-    IReadOnlyList<string>? Called(string name);
+    /// <param name="unclear">A name that ends as a number or a time too (<see cref="PlayerNames.Whose"/>).</param>
+    IReadOnlyList<string>? Called(string name, bool unclear);
 
     /// <summary>Puts a player out: what to answer.</summary>
     IReadOnlyList<string> Kick(string id);
@@ -83,9 +84,9 @@ public sealed class ChatCommands
     private ChatCommands(ICommandHost? host, string? none)
     {
         (_host, _none) = (host, none);
-        var here = new NameWord("NAME", () => _host!.Players(gone: false), n => _host!.Called(n), "No player called \"{0}\" is in the game.");
-        var known = new NameWord("NAME", () => _host!.Players(gone: true), n => _host!.Called(n), "No player called \"{0}\" has been in the game.");
-        var banned = new NameWord("NAME", () => _host!.Banned, n => _host!.Called(n), "No player called \"{0}\" is banned.");
+        var here = new NameWord("NAME", () => _host!.Players(gone: false), (n, unclear) => _host!.Called(n, unclear), "No player called \"{0}\" is in the game.");
+        var known = new NameWord("NAME", () => _host!.Players(gone: true), (n, unclear) => _host!.Called(n, unclear), "No player called \"{0}\" has been in the game.");
+        var banned = new NameWord("NAME", () => _host!.Banned, (n, unclear) => _host!.Called(n, unclear), "No player called \"{0}\" is banned.");
         _table = new Command[]
         {
             new("kick", "puts a player out of the game. They may join again at once.", "/kick Bob", false, new Word[] { here },
@@ -247,7 +248,7 @@ public sealed class ChatCommands
 
     // A player's name, which may have spaces: the longest whole one that's there, else as much of a name's start as only
     // one has. A whole name that was someone's, but is none of these players' now, is never taken for the start of another's.
-    private sealed record NameWord(string Label, Func<IReadOnlyList<NamedPlayer>> Known, Func<string, IReadOnlyList<string>?> Called, string Unknown) : Word(Label)
+    private sealed record NameWord(string Label, Func<IReadOnlyList<NamedPlayer>> Known, Func<string, bool, IReadOnlyList<string>?> Called, string Unknown) : Word(Label)
     {
         private IEnumerable<NamedPlayer> Fit(string typed) => Known().Where(p => p.Name.StartsWith(typed, StringComparison.OrdinalIgnoreCase));
 
@@ -269,11 +270,13 @@ public sealed class ChatCommands
             {
                 if (known.FirstOrDefault(p => Same(p.Name, rest[..cut])) is { } whole)
                     return (whole.Id, cut);
-                if (Called(rest[..cut]) is not null)
+                if (Called(rest[..cut], false) is not null)
                     return null;
             }
             foreach (int cut in Cuts(rest, last))
-                if (Fit(rest[..cut]).ToList() is { Count: > 0 } fit)
+                if (Called(rest[..cut], true) is not null)
+                    return null;
+                else if (Fit(rest[..cut]).ToList() is { Count: > 0 } fit)
                     return fit.Count == 1 ? (fit[0].Id, cut) : null;
             return null;
         }
@@ -281,7 +284,7 @@ public sealed class ChatCommands
         public override string Problem(string rest, bool last)
         {
             foreach (int cut in Cuts(rest, last))
-                if (Called(rest[..cut]) is { } now)
+                if ((Called(rest[..cut], false) ?? Called(rest[..cut], true)) is { } now)
                     return now.Count == 0 || now.Any(n => Same(n, rest[..cut])) ? Say(rest[..cut])
                         : $"\"{Quoted(rest[..cut])}\" has been the name of {Listed(now)}. Write which.";
             foreach (int cut in Cuts(rest, last))

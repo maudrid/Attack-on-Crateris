@@ -18,13 +18,16 @@ namespace Crateris.Core.Session;
 /// </summary>
 public sealed class PlayerNames
 {
-    /// <summary>How many given names are kept, besides those that are someone's now: the latest.</summary>
+    /// <summary>How many given names are kept in all: the latest, those in use never dropped.</summary>
     public const int MostKept = 1000;
 
-    private const int MostHolders = 20;   // of one name noted: past two it's no one's anyhow
+    private const int MostHolders = 20;   // of one name noted, the latest: past two it's no one's anyhow
 
     // Every name given, and who has been called so: one of several is no one's any more, and each of them has a number.
-    private readonly Dictionary<string, List<string>> _given = new(StringComparer.OrdinalIgnoreCase);
+    // One that ends as a number or a time is never anyone's as it stands (Unclear), only noted.
+    private sealed record Given(List<string> Ids, bool Unclear);
+
+    private readonly Dictionary<string, Given> _given = new(StringComparer.OrdinalIgnoreCase);
     private readonly Queue<string> _order = new();
     private readonly Dictionary<string, (string Name, string Called)> _now = new();
 
@@ -32,8 +35,9 @@ public sealed class PlayerNames
     public string? Called(string id) => _now.TryGetValue(id, out var now) ? now.Called : null;
 
     /// <summary>Those who have been called this, as they're called now; null if no one has.</summary>
-    public IReadOnlyList<string>? Whose(string name) =>
-        _given.TryGetValue(name, out var ids) ? ids.Select(Called).OfType<string>().ToList() : null;
+    /// <param name="unclear">Those whose own name it is too, though they're only called by it with a number after it, as it ends as a number or a time (<c>Bob 2h</c>).</param>
+    public IReadOnlyList<string>? Whose(string name, bool unclear = false) =>
+        _given.TryGetValue(name, out var given) && (unclear || !given.Unclear) ? given.Ids.Select(Called).OfType<string>().ToList() : null;
 
     /// <summary>A player of this name is among them: what they're called.</summary>
     public string Name(string id, string name)
@@ -42,15 +46,20 @@ public sealed class PlayerNames
             return now.Called;
         string called = name;
         if (EndsLikeMore(name))
+        {
+            if (!_given.TryGetValue(name, out var noted))
+                Give(id, name, unclear: true);
+            else if (noted.Unclear)
+                Hold(noted.Ids, id);
             called = Numbered(id, name);
-        else if (!_given.TryGetValue(name, out var ids))
+        }
+        else if (!_given.TryGetValue(name, out var given))
             Give(id, name);
-        else if (ids.Count > 1 || ids[0] != id)
+        else if (given.Ids is var ids && (ids.Count > 1 || ids[0] != id))
         {
             if (ids.Count == 1 && _now.TryGetValue(ids[0], out var other) && other.Called.Equals(name, StringComparison.OrdinalIgnoreCase))
                 _now[ids[0]] = (other.Name, Numbered(ids[0], other.Name));
-            if (!ids.Contains(id) && ids.Count < MostHolders)
-                ids.Add(id);
+            Hold(ids, id);
             called = Numbered(id, name);
         }
         _now[id] = (name, called);
@@ -71,17 +80,26 @@ public sealed class PlayerNames
         for (int n = 1; ; ++n)
         {
             string called = $"{name} #{n}";
-            if (!_given.TryGetValue(called, out var ids))
+            if (!_given.TryGetValue(called, out var given))
                 Give(id, called);
-            else if (ids[0] != id)
+            else if (given.Unclear || given.Ids[0] != id)
                 continue;
             return called;
         }
     }
 
-    private void Give(string id, string called)
+    private static void Hold(List<string> ids, string id)
     {
-        _given.Add(called, new List<string> { id });
+        if (ids.Contains(id))
+            return;
+        if (ids.Count == MostHolders)
+            ids.RemoveAt(0);
+        ids.Add(id);
+    }
+
+    private void Give(string id, string called, bool unclear = false)
+    {
+        _given.Add(called, new(new() { id }, unclear));
         _order.Enqueue(called);
     }
 
@@ -91,7 +109,7 @@ public sealed class PlayerNames
         for (int tries = _order.Count; tries > 0 && _order.Count > MostKept; --tries)
         {
             string name = _order.Dequeue();
-            if (_given[name].Any(id => _now.TryGetValue(id, out var now)
+            if (_given[name].Ids.Any(id => _now.TryGetValue(id, out var now)
                 && (now.Called.Equals(name, StringComparison.OrdinalIgnoreCase) || now.Name.Equals(name, StringComparison.OrdinalIgnoreCase))))
                 _order.Enqueue(name);
             else
