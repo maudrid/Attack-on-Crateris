@@ -91,14 +91,27 @@ public static class ContentInstaller
         if (Path.GetFullPath(source) == Path.GetFullPath(destination))
         {
             // Already in place: just check it.
-            using var stream = File.OpenRead(source);
+            using var stream = OpenOwn(source);
             string actual = Convert.ToHexString(await SHA256.HashDataAsync(stream, cancel).ConfigureAwait(false)).ToLowerInvariant();
             if (!string.Equals(actual, expectedSha256, StringComparison.OrdinalIgnoreCase))
                 throw NotOfficial(source, actual, expectedSha256, deleted: false, title);
             return;
         }
-        await using var input = File.OpenRead(source);
+        await using var input = OpenOwn(source);
         await Install(input, input.Length, destination, source, progress, cancel, expectedSha256, Timeout.InfiniteTimeSpan, title).ConfigureAwait(false);
+    }
+
+    // The player's own file, one that can't be read told as any other failure.
+    private static FileStream OpenOwn(string source)
+    {
+        try
+        {
+            return File.OpenRead(source);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            throw new ContentPackageException($"{source} couldn't be read: {e.Message}", e);
+        }
     }
 
     // The destinations being installed now: a second install of one (the about screen's add-on row while the
@@ -204,7 +217,7 @@ public static class ContentInstaller
     private sealed class TooBigException : Exception;
 
     private static ContentPackageException NotOfficial(string what, string actual, string expected, bool deleted, string? title) =>
-        new($"{what} isn't the official UQM 0.8.0 {title ?? "content"} (SHA-256 {actual}, expected {expected})"
+        new($"{what} isn't the official UQM 0.8.0 {title ?? "content"} (SHA-256 {actual[..12]}..., expected {expected[..12]}...)"
             + (deleted ? "; it was not kept." : "."));
 
     private static void TryDelete(string path)

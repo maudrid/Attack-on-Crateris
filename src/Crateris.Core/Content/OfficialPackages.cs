@@ -55,6 +55,16 @@ public static class OfficialPackages
         Path.Combine(userFolder, ContentLocation.UserSubfolder, package.FileName);
 
     /// <summary>
+    /// The player's own copy of a package in a folder they chose, by its
+    /// file name, or null: in the folder itself, or in UQM's own folders for
+    /// them inside it (<c>packages</c> for the content, <c>addons</c>), so
+    /// an installed UQM's <c>content</c> folder has them all. Its hash isn't
+    /// checked here but as it's copied.
+    /// </summary>
+    public static string? FindIn(string folder, OfficialPackage package) =>
+        new[] { "", "packages", "addons" }.Select(sub => Path.Combine(folder, sub, package.FileName)).FirstOrDefault(File.Exists);
+
+    /// <summary>
     /// Whether an add-on is in place: its file where the game keeps it, at
     /// its size. Its hash was checked when it was installed, and is again
     /// when it's opened (<see cref="AddonPackage.Open(string, OfficialPackage, bool)"/>).

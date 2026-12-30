@@ -8,8 +8,12 @@
 
 namespace Crateris.Core.Content;
 
-/// <summary>A package to fetch and where to keep it; <see cref="Required"/> if the game needs it (the content).</summary>
-public sealed record DownloadStep(OfficialPackage Package, string Destination, bool Required = false);
+/// <summary>
+/// A package to fetch and where to keep it; <see cref="Required"/> if the
+/// game needs it (the content); <see cref="CopyFrom"/> the player's own
+/// file, copied instead of downloading.
+/// </summary>
+public sealed record DownloadStep(OfficialPackage Package, string Destination, bool Required = false, string? CopyFrom = null);
 
 /// <summary>How a run of downloads ended.</summary>
 public enum DownloadOutcome
@@ -31,8 +35,8 @@ public enum DownloadOutcome
 public sealed record DownloadResult(DownloadOutcome Outcome, IReadOnlyList<string> Problems, IReadOnlyList<OfficialPackage> Installed);
 
 /// <summary>
-/// The first-run screen's downloads, in order: the content, then each
-/// optional add-on the player ticked. A required package that fails stops
+/// The first-run screen's downloads and copies, in order: the content, then
+/// each optional add-on the player ticked. A required package that fails stops
 /// the run; an optional one that fails is noted and the next is tried, as
 /// the game doesn't need it. Cancelling stops the whole run. Each step's
 /// starting callback runs on the caller's synchronization context (the
@@ -55,7 +59,10 @@ public static class PackageDownloads
             {
                 // Back on the caller's context (no ConfigureAwait(false)): the next step's starting callback sets the
                 // first-run screen's nodes, which Godot allows only on its main thread (audit finding F13).
-                await ContentInstaller.Download(http, step.Package, step.Destination, progress, cancel, stallTimeout);
+                if (step.CopyFrom is { } source)
+                    await ContentInstaller.CopyFrom(source, step.Package, step.Destination, progress, cancel);
+                else
+                    await ContentInstaller.Download(http, step.Package, step.Destination, progress, cancel, stallTimeout);
                 installed.Add(step.Package);
             }
             catch (OperationCanceledException) when (cancel.IsCancellationRequested)

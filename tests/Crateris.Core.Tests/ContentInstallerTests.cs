@@ -268,6 +268,68 @@ public sealed class ContentInstallerTests : IDisposable
         Assert.False(File.Exists(steps[2].Destination));
     }
 
+    // The first-run screen's "Use files I already have": what's in the folder is copied, in the same run as downloads.
+    [Fact]
+    public async Task ARunCopiesThePlayersOwnFilesAndDownloadsTheRest()
+    {
+        string own = Path.Combine(_dir, "own.uqm"), bad = Path.Combine(_dir, "bad.uqm");
+        File.WriteAllBytes(own, _package);
+        File.WriteAllText(bad, "something else");
+        using var http = new HttpClient();
+        // "missing" is a 404: a copy never asks the server.
+        var steps = new[] { Step("missing", "content", required: true) with { CopyFrom = own }, Step("missing", "voice") with { CopyFrom = bad },
+            Step("missing", "gone") with { CopyFrom = Path.Combine(_dir, "nothing.uqm") }, Step("package", "music") };
+        var r = await PackageDownloads.Run(http, steps);
+        Assert.Equal(DownloadOutcome.OptionalFailed, r.Outcome);
+        Assert.Equal(new[] { "content", "music" }, r.Installed.Select(p => p.Title));
+        Assert.Equal(2, r.Problems.Count);
+        Assert.Contains("isn't the official UQM 0.8.0 voice", r.Problems[0]);
+        Assert.Contains("nothing.uqm doesn't exist", r.Problems[1]);
+        Assert.Equal(_package, File.ReadAllBytes(steps[0].Destination));
+        Assert.Equal(_package, File.ReadAllBytes(own));   // the player's own is left alone
+        Assert.False(File.Exists(steps[1].Destination));
+
+        var wrong = await PackageDownloads.Run(http, new[] { Step("package", "needed", required: true) with { CopyFrom = bad }, Step("package", "after") });
+        Assert.Equal((DownloadOutcome.RequiredFailed, 0), (wrong.Outcome, wrong.Installed.Count));
+    }
+
+    [Fact]
+    public async Task AnOwnFileThatCantBeReadIsToldAsAProblem()
+    {
+        string locked = Path.Combine(_dir, "locked.uqm");
+        File.WriteAllBytes(locked, _package);
+        using var held = new FileStream(locked, FileMode.Open, FileAccess.ReadWrite, FileShare.None);   // as another program holding it
+        using var http = new HttpClient();
+        var r = await PackageDownloads.Run(http, new[] { Step("package", "voice") with { CopyFrom = locked } });
+        Assert.Equal(DownloadOutcome.OptionalFailed, r.Outcome);
+        Assert.Contains("locked.uqm couldn't be read", Assert.Single(r.Problems));
+    }
+
+    [Fact]
+    public void AFoldersPackagesAreFoundByNameAndInUqmsOwnFolders()
+    {
+        string flat = Path.Combine(_dir, "flat"), uqm = Path.Combine(_dir, "uqm");
+        foreach (string d in new[] { flat, Path.Combine(uqm, "packages"), Path.Combine(uqm, "addons") })
+            Directory.CreateDirectory(d);
+        string Put(params string[] at)
+        {
+            string file = Path.Combine(at);
+            File.WriteAllText(file, "x");
+            return file;
+        }
+        string content = Put(flat, "uqm-0.8.0-content.uqm"), music = Put(flat, "uqm-0.8.0-3domusic.uqm");
+        Assert.Equal(content, OfficialPackages.FindIn(flat, OfficialPackages.Content));
+        Assert.Equal(music, OfficialPackages.FindIn(flat, OfficialPackages.Music));
+        Assert.Null(OfficialPackages.FindIn(flat, OfficialPackages.Voice));
+
+        // An installed UQM's content folder: content/packages and content/addons.
+        content = Put(uqm, "packages", "uqm-0.8.0-content.uqm");
+        string voice = Put(uqm, "addons", "uqm-0.8.0-voice.uqm");
+        Assert.Equal(content, OfficialPackages.FindIn(uqm, OfficialPackages.Content));
+        Assert.Equal(voice, OfficialPackages.FindIn(uqm, OfficialPackages.Voice));
+        Assert.Null(OfficialPackages.FindIn(Path.Combine(_dir, "no such folder"), OfficialPackages.Content));
+    }
+
     [Fact]
     public void TheContentIsKeptWhereItAlwaysWas()
     {

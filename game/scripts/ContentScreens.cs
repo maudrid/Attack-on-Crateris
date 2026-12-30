@@ -110,12 +110,27 @@ public abstract partial class NoticeScreen : PanelContainer
         if (!_covered && IsInsideTree())
             button.GrabFocus();
     }
+
+    /// <summary>
+    /// Left and Right stay in a row of buttons: at its ends (of those that
+    /// can be chosen now) Godot would go on to the nearest in another row.
+    /// </summary>
+    protected static void KeepInRow(IEnumerable<Control> row)
+    {
+        var usable = row.Where(b => b.Visible && b.FocusMode != FocusModeEnum.None).ToList();
+        foreach (var button in usable)
+        {
+            button.FocusNeighborLeft = button == usable[0] ? "." : "";
+            button.FocusNeighborRight = button == usable[^1] ? "." : "";
+        }
+    }
 }
 
 /// <summary>
 /// The first-run screen: the content notice, a Download button (no "I
-/// agree": the license needs no acceptance), "Use a file I already have",
-/// progress, and what went wrong if it did. When the package is in place
+/// agree": the license needs no acceptance), "Use files I already have" (a
+/// folder of the player's own), both for the content and the ticked
+/// add-ons, progress, and what went wrong if it did. When the package is in place
 /// and checked, <see cref="Installed"/> gets its path.
 /// </summary>
 public partial class FirstRunScreen : NoticeScreen
@@ -127,16 +142,15 @@ public partial class FirstRunScreen : NoticeScreen
     private bool _contentDone;   // the content is in place: a try again fetches only the add-ons
     private readonly Label _status = new() { AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(640, 0) };
     private readonly ProgressBar _bar = new() { CustomMinimumSize = new Vector2(640, 20), Visible = false };
-    private readonly Button _download = new() { Text = $"Download ({ContentPackage.OfficialSize / 1e6:0.0} MB)" };
-    private readonly Button _useFile = new() { Text = "Use a file I already have..." };
+    private readonly Button _download = new();   // its size: what it would fetch (Offer)
+    private readonly Button _useFiles = new() { Text = "Use files I already have..." };
     private readonly Button _cancelButton = new() { Text = "Cancel", Visible = false };
     private readonly Button _quit = new() { Text = "Quit" };
     private readonly FileDialog _picker = new()
     {
-        FileMode = FileDialog.FileModeEnum.OpenFile,
+        FileMode = FileDialog.FileModeEnum.OpenDir,
         Access = FileDialog.AccessEnum.Filesystem,
-        Filters = new[] { "*.uqm ; UQM content package" },
-        Title = "Choose uqm-0.8.0-content.uqm",
+        Title = $"Choose the folder with {ContentPackage.FileName}",
         UseNativeDialog = true,
     };
     private CancellationTokenSource? _cancel;
@@ -171,6 +185,7 @@ public partial class FirstRunScreen : NoticeScreen
             };
             Allow(tick, !have && _userFolder != "");
             NoticeLabels.LightBoxes(tick);
+            tick.Toggled += _ => Offer();
             _addons.Add((package, tick));
             addons.AddChild(tick);
         }
@@ -182,7 +197,7 @@ public partial class FirstRunScreen : NoticeScreen
         var buttons = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
         buttons.AddThemeConstantOverride("separation", 16);
         buttons.AddChild(_download);
-        buttons.AddChild(_useFile);
+        buttons.AddChild(_useFiles);
         buttons.AddChild(_cancelButton);
         buttons.AddChild(_continue);
         buttons.AddChild(_quit);
@@ -192,10 +207,11 @@ public partial class FirstRunScreen : NoticeScreen
         AddChild(_picker);
 
         _status.Text = problem ?? "";
+        Offer();
         Focus(_download);
         _download.Pressed += Download;
-        _useFile.Pressed += () => _picker.PopupCentered(new Vector2I(800, 500));
-        _picker.FileSelected += UseFile;
+        _useFiles.Pressed += () => _picker.PopupCentered(new Vector2I(800, 500));
+        _picker.DirSelected += UseFolder;
         _cancelButton.Pressed += () => _cancel?.Cancel();
         _continue.Pressed += () => Installed?.Invoke(_destination);
         _quit.Pressed += () =>
@@ -222,7 +238,25 @@ public partial class FirstRunScreen : NoticeScreen
         var steps = new List<DownloadStep>();
         if (!_contentDone)
             steps.Add(new DownloadStep(OfficialPackages.Content, _destination, Required: true));
+        steps.AddRange(TickedAddons());
         Fetch(steps, "Downloading from the Ur-Quan Masters project...");
+    }
+
+    // The two ways to get what's still wanted, the content and the ticked add-ons, with the download's size: neither
+    // once there's nothing left to get.
+    private void Offer()
+    {
+        long size = (_contentDone ? 0 : OfficialPackages.Content.Size) + TickedAddons().Sum(s => s.Package.Size);
+        _download.Text = size > 0 ? $"Download ({size / 1e6:0.0} MB)" : "Download";
+        Allow(_download, size > 0);
+        Allow(_useFiles, size > 0);
+        KeepInRows();
+    }
+
+    private void KeepInRows()
+    {
+        KeepInRow(_addons.Select(a => a.Box));
+        KeepInRow(new[] { _download, _useFiles, _cancelButton, _continue, _quit });
     }
 
     // The ticked add-ons not yet here (the boxes are locked while busy, so not their Disabled).
@@ -230,9 +264,9 @@ public partial class FirstRunScreen : NoticeScreen
         _addons.Where(a => a.Box.ButtonPressed && _userFolder != "" && !OfficialPackages.IsInstalled(_userFolder, a.Package))
             .Select(a => new DownloadStep(a.Package, OfficialPackages.StoredPath(_userFolder, a.Package)));
 
-    private async void Fetch(List<DownloadStep> steps, string busy)
+    // missing: ticked add-ons that weren't in the player's folder, to offer as downloads after.
+    private async void Fetch(List<DownloadStep> steps, string busy, IReadOnlyList<OfficialPackage>? missing = null, string folder = "")
     {
-        steps.AddRange(TickedAddons());
         Busy(busy);
         using var http = new System.Net.Http.HttpClient();
         http.DefaultRequestHeaders.UserAgent.ParseAdd("AttackOnCrateris/0.1");
@@ -240,13 +274,19 @@ public partial class FirstRunScreen : NoticeScreen
         try
         {
             result = await PackageDownloads.Run(http, steps,
-                step => { _status.Text = step.Required ? busy : $"Downloading the {step.Package.Title} ({step.Package.SizeText})..."; _bar.Value = 0; },
+                step =>
+                {
+                    _status.Text = step.CopyFrom is not null ? $"Copying the {step.Package.Title}..."
+                        : step.Required ? busy : $"Downloading the {step.Package.Title} ({step.Package.SizeText})...";
+                    _bar.Value = 0;
+                },
                 new Progress<InstallProgress>(ShowProgress), _cancel!.Token);
         }
         catch (Exception e)
         {
             // Run reports what it expects; anything else is unexpected, but still told.
             ShowFailure(e.Message);
+            OfferContinue(_contentDone);
             return;
         }
         foreach (var package in result.Installed)
@@ -255,17 +295,22 @@ public partial class FirstRunScreen : NoticeScreen
                 _contentDone = true;
             foreach (var (p, tick) in _addons.Where(a => a.Package == package))
             {
-                tick.Text = $"{p.Title}: downloaded";
+                tick.Text = $"{p.Title}: here";
                 Allow(tick, false);
             }
         }
         switch (result.Outcome)
         {
+            case DownloadOutcome.Done when missing is { Count: > 0 }:
+                Ask(NotThere(missing, folder) + " Download to get what's missing, or Continue without.");
+                OfferContinue(true);
+                Focus(_download);   // they were asked for
+                break;
             case DownloadOutcome.Done:
                 Done();
                 break;
             case DownloadOutcome.RequiredFailed:
-                ShowFailure(string.Join(" ", result.Problems) + " You can try again, or use a file you already have.");
+                ShowFailure(string.Join(" ", result.Problems) + " You can try again, or use files you already have.");
                 break;
             case DownloadOutcome.Cancelled:
                 ShowFailure("Cancelled.");
@@ -273,15 +318,25 @@ public partial class FirstRunScreen : NoticeScreen
                 break;
             case DownloadOutcome.OptionalFailed:
                 // The game can start; the add-ons can be fetched again here or later from the about screen.
-                ShowFailure(string.Join(" ", result.Problems) + " The game doesn't need them: Continue to play, or Download to try again.");
+                ShowFailure(string.Join(" ", result.Problems) + (missing is { Count: > 0 } ? " " + NotThere(missing, folder) : "")
+                    + " The game doesn't need them: Continue to play, or Download to try again.");
                 OfferContinue(true);
                 break;
         }
     }
 
+    // "The 3DO voiceovers and the 3DO music aren't in FOLDER."
+    private static string NotThere(IReadOnlyList<OfficialPackage> missing, string folder)
+    {
+        string names = string.Join(" and the ", missing.Select(p => p.Title));
+        bool one = missing.Count == 1 && missing[0] == OfficialPackages.Music;   // the music is; the voiceovers are
+        return $"The {names} {(one ? "isn't" : "aren't")} in {folder}.";
+    }
+
     private void OfferContinue(bool offered)
     {
         _continue.Visible = offered;
+        KeepInRows();
         if (offered)
             Focus(_continue);
     }
@@ -296,34 +351,33 @@ public partial class FirstRunScreen : NoticeScreen
         }
     }
 
-    /// <summary>Acts as if the player chose <paramref name="path"/> with "Use a file I already have" (testing).</summary>
-    public void Choose(string path) => UseFile(path);
+    /// <summary>Acts as if the player chose <paramref name="folder"/> with "Use files I already have" (testing).</summary>
+    public void Choose(string folder) => UseFolder(folder);
 
-    private async void UseFile(string path)
+    // The player's own files, from the folder they're in: the content must be there (unless it's in place already);
+    // a ticked add-on that isn't is offered as a download once the rest are copied (the owner, 2026-12-30).
+    private void UseFolder(string folder)
     {
-        Busy($"Checking {path}...");
-        try
+        var steps = new List<DownloadStep>();
+        if (!_contentDone)
         {
-            await ContentInstaller.CopyFrom(path, _destination, new Progress<InstallProgress>(ShowProgress), _cancel!.Token);
-            _contentDone = true;
+            if (OfficialPackages.FindIn(folder, OfficialPackages.Content) is not { } content)
+            {
+                ShowFailure($"{OfficialPackages.Content.FileName} isn't in {folder}. Choose the folder it's in, or download it.");
+                Focus(_useFiles);
+                return;
+            }
+            steps.Add(new DownloadStep(OfficialPackages.Content, _destination, Required: true, CopyFrom: content));
         }
-        catch (OperationCanceledException)
+        var missing = new List<OfficialPackage>();
+        foreach (var step in TickedAddons())
         {
-            ShowFailure("Cancelled.");
-            OfferContinue(_contentDone);   // content already in place is kept
-            return;
+            if (OfficialPackages.FindIn(folder, step.Package) is { } own)
+                steps.Add(step with { CopyFrom = own });
+            else
+                missing.Add(step.Package);
         }
-        catch (Exception e)
-        {
-            ShowFailure(e.Message);
-            OfferContinue(_contentDone);
-            return;
-        }
-        // Then the ticked add-ons, if any, downloaded as with Download.
-        if (TickedAddons().Any())
-            Fetch(new List<DownloadStep>(), "Downloading the add-ons...");
-        else
-            Done();
+        Fetch(steps, $"Looking in {folder}...", missing, folder);
     }
 
     private void Busy(string text)
@@ -331,11 +385,12 @@ public partial class FirstRunScreen : NoticeScreen
         _cancel?.Dispose();
         _cancel = new CancellationTokenSource();
         Allow(_download, false);
-        Allow(_useFile, false);
+        Allow(_useFiles, false);
         _continue.Visible = false;
         foreach (var (package, tick) in _addons)
             Allow(tick, false);
         _cancelButton.Visible = true;
+        KeepInRows();
         Focus(_cancelButton);
         _bar.Visible = true;
         _bar.Value = 0;
@@ -348,19 +403,32 @@ public partial class FirstRunScreen : NoticeScreen
             _bar.Value = 100.0 * p.Done / total;
     }
 
-    /// <summary>Shows what went wrong and lets the player try again.</summary>
-    public void ShowFailure(string message)
+    /// <summary>The package put in place couldn't be opened after all: it's to be got again.</summary>
+    public void Refused(string message)
     {
-        Allow(_download, true);
-        Allow(_useFile, true);
+        _contentDone = false;
+        OfferContinue(false);
+        ShowFailure(message);
+    }
+
+    // Shows what went wrong and lets the player try again.
+    private void ShowFailure(string message)
+    {
+        Ask(message);
+        GD.PrintErr(message);
+    }
+
+    // Nothing under way: the choices again, with what the player should know.
+    private void Ask(string message)
+    {
         // The add-ons not yet here can be ticked again.
         foreach (var (package, tick) in _addons)
             Allow(tick, _userFolder != "" && !OfficialPackages.IsInstalled(_userFolder, package));
         _cancelButton.Visible = false;
-        Focus(_download);
+        Offer();
+        Focus(_download.Disabled ? _quit : _download);
         _bar.Visible = false;
         _status.Text = message;
-        GD.PrintErr(message);
     }
 
     private void Done()

@@ -439,7 +439,7 @@ public partial class Main : Node2D
             catch (ContentPackageException e)
             {
                 GD.PrintErr(e.Message);
-                _firstRun!.ShowFailure(e.Message);
+                _firstRun!.Refused(e.Message);
                 return;
             }
             Log($"Content installed: {path}");
@@ -453,8 +453,8 @@ public partial class Main : Node2D
         AboutOnTop();
         foreach (string addon in _options.FirstRunTick)
             _firstRun.Tick(addon);
-        if (_options.FirstRunUse is { } file)
-            _firstRun.Choose(file);
+        if (_options.FirstRunUse is { } folder)
+            _firstRun.Choose(folder);
     }
 
     /// <summary>

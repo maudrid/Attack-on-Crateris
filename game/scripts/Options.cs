@@ -42,8 +42,8 @@ namespace Crateris.Game;
 /// host, a frame each, the map itself not opened: stage 6b item 2; mapkey:NAME:N holds a key down on the player's own
 /// star map for N frames, NAME a key as UQM's menu.key names it (Up, Down, Left, Right, Return, Escape, Tab, PageUp,
 /// PageDown, /, F6...), and maptype:TEXT types TEXT on it (its search): stage 6b item 7), and chat:TEXT writes TEXT to the other players (docs/plans/chat.md),
-/// --first-run-use FILE (the first-run screen acts as if the player chose
-/// that file), --quit-after FRAMES, --quit-after-join FRAMES (host), --report FILE (write what happened as JSON),
+/// --first-run-use DIR (the first-run screen acts as if the player chose
+/// that folder), --quit-after FRAMES, --quit-after-join FRAMES (host), --report FILE (write what happened as JSON),
 /// --save FILE (the game saved to this file, not to an autosave; a relative path, a bare name too, is from Godot's
 /// working folder: the project's under --path; written whole or not at all, a failed write logged: audit finding F08),
 /// --saves DIR (the saves' folder, its slots and each game's autosave, instead of the user folder's saves/: stage 6a
@@ -243,7 +243,7 @@ public sealed class Options
     /// <summary>--show-about: the about screen is open from the start (testing, screenshots).</summary>
     public bool ShowAbout { get; private set; }
 
-    /// <summary>--first-run-use FILE: the first-run screen acts as if the player chose this file (testing).</summary>
+    /// <summary>--first-run-use DIR: the first-run screen acts as if the player chose this folder of files (testing).</summary>
     public string? FirstRunUse { get; private set; }
 
     /// <summary>--bad-save-new-game: the save error screen acts as if the player chose a new game (testing).</summary>
