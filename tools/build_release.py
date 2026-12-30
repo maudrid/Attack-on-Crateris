@@ -207,11 +207,18 @@ def git(*command):
 
 
 def run(command, what, **options):
-    """Runs a step, showing its output only if it fails."""
-    done = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace", **options)
-    if done.returncode:
-        raise Failed(f"{what} failed (exit code {done.returncode}):\n{done.stdout[-6000:]}")
-    return done.stdout
+    """Runs a step, showing its output only if it fails. If this script is stopped, so is all the step started."""
+    process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace",
+                               start_new_session=True, **options)
+    try:
+        said, _ = process.communicate()
+    except BaseException:
+        os.killpg(process.pid, signal.SIGKILL)   # Godot's dotnet too, which would go on by itself
+        process.wait()
+        raise
+    if process.returncode:
+        raise Failed(f"{what} failed (exit code {process.returncode}):\n{said[-6000:]}")
+    return said
 
 
 def write(path, text, windows):
@@ -249,9 +256,9 @@ def export(program, name, version, scratch):
     os.makedirs(folder)
     # PathMap (MSBuild reads properties from the environment): the assemblies name their sources by the path in the
     # repository, not by where it is on this computer. Source Link would put that place in the debug symbols all the
-    # same. The reused build servers would outlive the run.
+    # same. The reused build servers would outlive the run. Godot has the C# code built in TMPDIR.
     env = os.environ | {"PathMap": f"{ROOT}={MAPPED}", "EnableSourceLink": "false",
-                        "MSBUILDDISABLENODEREUSE": "1", "UseSharedCompilation": "false"}
+                        "MSBUILDDISABLENODEREUSE": "1", "UseSharedCompilation": "false", "TMPDIR": scratch}
     said = run([program, "--headless", "--path", GAME, "--export-release", build["preset"], os.path.join(folder, build["executable"])],
                f"Exporting for {build['preset']}", env=env)
     if not os.path.exists(os.path.join(folder, build["executable"])):   # Godot can fail and still exit with 0
@@ -284,7 +291,9 @@ def pack(folder, path):
     # computers they were made on (/root, /home/runner). The debug symbols keep a path in pieces, which this can't
     # see, but the same compiler run writes the assembly, which holds it whole.
     home = os.path.expanduser("~")
-    private = {f"{ROOT}/src/", f"{ROOT}/game/", f"{home}/", f"{os.path.realpath(home)}/"} - {f"{MAPPED}/src/", f"{MAPPED}/game/"}
+    private = {f"{ROOT}/src/", f"{ROOT}/game/"} - {f"{MAPPED}/src/", f"{MAPPED}/game/"}
+    private |= {f"{place}/" for place in (home, os.path.realpath(home))
+                if place.strip("/") and not f"{MAPPED}/".startswith(f"{place}/")}   # a container's may be /, which says nothing
     for where, _, files in os.walk(folder):
         for file in files:
             if file.endswith(".uqm"):
