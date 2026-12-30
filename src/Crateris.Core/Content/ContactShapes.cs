@@ -29,12 +29,12 @@ public sealed class ContactShapes
     {
         Sheets = sheets;
         IpFlagship = sheets["graphics.flagship"];
-        IpEscort = EscortSize.Of(IpFlagship);
+        IpEscort = EscortSize.InFlight(IpFlagship);
         Worlds = sheets["graphics.planets"];
         Junk = sheets["graphics.orbitbackground"];
         IpPoint = sheets["graphics.stars"][^1];
         HyperFlagship = sheets["ship.flagship.graphics.hyperspace"];
-        HyperEscort = EscortSize.Of(HyperFlagship);
+        HyperEscort = EscortSize.InFlight(HyperFlagship);
         HyperStars = sheets["graphics.hyperstars"];
         QuasiStars = sheets["graphics.quasispace"];
         HyperPoint = sheets["graphics.ambient"][^1];

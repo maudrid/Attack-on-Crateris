@@ -16,9 +16,12 @@ namespace Crateris.Core.Content;
 /// An escort's size: three quarters of the flagship, whose pictures it
 /// flies with, in battle, hyperspace and star systems alike (the owner,
 /// 2026-12-30; UQM has no such ship). Its shape for contact shrinks with
-/// it, and so do the places its guns fire from. The
-/// screens draw the flagship's pictures smaller rather than pictures made
-/// smaller, so nothing of them is lost where the screen has the room.
+/// it, and so do the places its guns fire from. The shape is the one each
+/// view draws: a battle's in whole pixels (<see cref="Of(IntersectFrame)"/>),
+/// a star system's and hyperspace's at the exact size
+/// (<see cref="InFlight(IntersectFrame)"/>). The screens draw the
+/// flagship's pictures smaller rather than pictures made smaller, so
+/// nothing of them is lost where the screen has the room.
 /// </summary>
 public static class EscortSize
 {
@@ -72,7 +75,42 @@ public static class EscortSize
         return new IntersectFrame(r.Width, r.Height, r.HotSpotX, r.HotSpotY, mask);
     }
 
-    /// <summary>Every frame of a sheet at an escort's size.</summary>
+    /// <summary>
+    /// A frame's shape at an escort's size as star systems and hyperspace
+    /// draw it, shrunk about its hot spot to the exact size, not to whole
+    /// pixels: a pixel is solid if the picture is at the pixel's middle.
+    /// </summary>
+    public static IntersectFrame InFlight(IntersectFrame f)
+    {
+        // To the nearest pixel each side of the hot spot; one whose middle is on the edge counts on the first side only.
+        static (int Length, int Hot) Around(int length, int hot)
+        {
+            int before = FloorDiv(2 * hot * Numerator + Denominator, 2 * Denominator);
+            int after = -FloorDiv(-2 * (length - hot) * Numerator + Denominator, 2 * Denominator);
+            return (Math.Max(before + after, Math.Min(length, 1)), before);
+        }
+        static int From(int at, int hot, int wholeHot, int wholeLength) =>
+            Math.Clamp(FloorDiv((2 * (at - hot) + 1) * Denominator, 2 * Numerator) + wholeHot, 0, wholeLength - 1);
+
+        var (w, hx) = Around(f.Width, f.HotSpotX);
+        var (h, hy) = Around(f.Height, f.HotSpotY);
+        byte[]? mask = null;
+        if (f.Mask is { } whole)
+        {
+            mask = new byte[w * h];
+            for (int y = 0; y < h; ++y)
+                for (int x = 0; x < w; ++x)
+                    mask[y * w + x] = whole[From(y, hy, f.HotSpotY, f.Height) * f.Width + From(x, hx, f.HotSpotX, f.Width)];
+        }
+        return new IntersectFrame(w, h, hx, hy, mask);
+    }
+
+    /// <summary>Every frame of a sheet as <see cref="InFlight(IntersectFrame)"/> has it.</summary>
+    public static IReadOnlyList<IntersectFrame> InFlight(IReadOnlyList<IntersectFrame> frames) => frames.Select(InFlight).ToArray();
+
+    private static int FloorDiv(int a, int b) => (a - ((a % b) + b) % b) / b;
+
+    /// <summary>Every frame of a sheet at an escort's size, as a battle draws it.</summary>
     public static IReadOnlyList<IntersectFrame> Of(IReadOnlyList<IntersectFrame> frames) => frames.Select(Of).ToArray();
 
     private static int Side(int length) => Math.Max(Of(length), Math.Min(length, 1));

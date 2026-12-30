@@ -85,7 +85,7 @@ public class EscortSizeTests
             for (int f = 0; f < facings; ++f)
             {
                 double share = small[f].Mask!.Sum(m => m) / (double)whole[f].Mask!.Sum(m => m);
-                Assert.InRange(share, 0.45, 0.65);   // 9/16, give or take the edges (a system's ships are 7 to 13 pixels long)
+                Assert.InRange(share, 0.45, 0.65);   // 9/16, give or take the edges (a system's ships are 13 to 15 pixels long)
                 // Its middle is solid: put right on a star or a world, it's on it.
                 Assert.Equal(1, small[f].Mask![small[f].HotSpotY * small[f].Width + small[f].HotSpotX]);
             }
@@ -127,6 +127,32 @@ public class EscortSizeTests
                     Assert.True(solid == (raster.Rgba[(y * ScreenRaster.Width + x) * 4] == 255), $"facing {f} at {x - 100}, {y - 100}");
                 }
         }
+    }
+
+    [ContentFact]
+    public void InASystemAndHyperspaceItsShapeIsThePictureAtEachPixelsMiddle()
+    {
+        // As SpriteTextures.Draw places it: the whole picture times the size, its hot spot (times the size) at the ship's place.
+        var shapes = TestContent.Shapes!;
+        double size = EscortSize.Drawn(ShipKind.Escort);
+        foreach (var (whole, small) in new[] { (shapes.IpFlagship, shapes.IpEscort), (shapes.HyperFlagship, shapes.HyperEscort) })
+            for (int f = 0; f < UqmMath.Facings; ++f)
+            {
+                static bool Solid(IntersectFrame s, int x, int y) =>
+                    x >= 0 && y >= 0 && x < s.Width && y < s.Height && s.Mask![y * s.Width + x] != 0;
+                for (int y = -30; y < 30; ++y)
+                    for (int x = -30; x < 30; ++x)
+                    {
+                        double px = (x + 0.5) / size + whole[f].HotSpotX, py = (y + 0.5) / size + whole[f].HotSpotY;
+                        if (px == Math.Floor(px) || py == Math.Floor(py))
+                            continue;   // a middle right between two of the picture's pixels: either
+                        Assert.True(Solid(whole[f], (int)Math.Floor(px), (int)Math.Floor(py)) == Solid(small[f], x + small[f].HotSpotX, y + small[f].HotSpotY),
+                            $"facing {f} at {x}, {y}");
+                    }
+            }
+        // One pixel stays one.
+        var dot = EscortSize.InFlight(new IntersectFrame(1, 1, 0, 0, new byte[] { 1 }));
+        Assert.Equal((1, 1, 0, 0, (byte)1), (dot.Width, dot.Height, dot.HotSpotX, dot.HotSpotY, dot.Mask![0]));
     }
 
     [ContentFact]

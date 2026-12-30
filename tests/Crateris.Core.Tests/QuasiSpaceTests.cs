@@ -786,17 +786,20 @@ public class QuasiSpaceGameTests
     [InlineData(true)]
     public void AnEscortReachesAStarAndAPortalFromNearerThanTheFlagship(bool appearing)
     {
-        // Its nose 17 pixels ahead, the flagship's 23 (EscortSize): the picture's own size aside, 6 pixels between them.
+        // Its nose is 17 pixels ahead, the flagship's 23 (EscortSize): a universe unit is 4.8 pixels up or down, so one unit nearer.
         var star = Systems.Value.Map.Stars.First(s => s.X > 1000 && s.X < 9000 && s.Y > 1000 && s.Y < 9000);
         int Star(string id) => Reach(id, star.X, star.Y, appearing, (_, s) => s.Flight.StarJustLeft == star.Number);
         int Portal(string id) => Reach(id, StarMap.ArilouPortalX, StarMap.ArilouPortalY, appearing,
             (_, s) => s.ArilouSpaceSide == 1 || s.Entry is { Crossing: true });
-        int pixels = Core.Uqm.Units.UniverseToLogY(0) - Core.Uqm.Units.UniverseToLogY(100);   // 100 universe units, in quarters of a pixel
         foreach (var reach in new Func<string, int>[] { Star, Portal })
-            Assert.InRange((reach("h") - reach("g1")) * Math.Abs(pixels) / 400.0, 4, 8);   // a universe unit is a pixel or two
+            Assert.Equal(1, reach("h") - reach("g1"));
         // And how near things are to be in one place for it: the most of its shape's reach, 27 pixels and 20.
         var world = NewGame();
         Assert.Equal((world.Settings.BattleMarkerReach + 27, world.Settings.BattleMarkerReach + 20),
+            (world.PlaceReach(world.Host.Ship), world.PlaceReach(world.Find("g1")!.Ship)));
+        foreach (var id in new[] { "h", "g1" })
+            world.PutInSystem(id, star.Number);
+        Assert.Equal((world.Settings.BattleMarkerReach + 9, world.Settings.BattleMarkerReach + 7),
             (world.PlaceReach(world.Host.Ship), world.PlaceReach(world.Find("g1")!.Ship)));
     }
 
