@@ -418,6 +418,7 @@ public sealed class ClientSettingsTests : IDisposable
         // The same key in its own slot changes nothing.
         Assert.Equal(d, d.With(FlightControl.Thrust, 0, "Up"));
         // The port's own keys are refused, and slots past the three.
+        Assert.Equal(new[] { "F1", "F3", "F10", "F11", "P", "Pause", "T", "G" }, FlightKeys.Reserved);
         foreach (var key in FlightKeys.Reserved.Append("f10").Append("pause"))
             Assert.Throws<ArgumentException>(() => d.With(FlightControl.Thrust, 0, key));
         Assert.Throws<ArgumentOutOfRangeException>(() => d.With(FlightControl.Thrust, FlightKeys.Slots, "W"));

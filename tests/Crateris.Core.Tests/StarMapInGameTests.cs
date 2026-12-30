@@ -565,6 +565,28 @@ public class StarMapInGameTests
     }
 
     [ContentFact]
+    public void AnArrowHeldAsTheChatOpensMovesTheMapNoMore()
+    {
+        var world = GuestInHyperspace();
+        var me = Session(world, "guest");
+        me.PressMenu(MenuKey.Cancel);
+        me.PressMenu(MenuKey.Select);
+        for (int i = 0; i < 200 && me.StarMap!.Walking; ++i)
+            Run(world, me);
+        Run(world, me);
+        var start = me.StarMap!.Screen.Cursor;
+        me.StarMapKeyDown(Key("Right"));
+        Run(world, me, 12);
+        var moved = me.StarMap!.Screen.Cursor;
+        Assert.NotEqual(start, moved);
+        me.OpenChat();
+        Assert.NotNull(me.Chat.Entry);
+        Run(world, me, 24);
+        Assert.Equal(moved, me.StarMap!.Screen.Cursor);
+        Assert.True(me.StarMapOpen);
+    }
+
+    [ContentFact]
     public void PAndPauseAreTheHostsPauseOutsideTheSearchAndAlwaysUnderThePauseAndKeysGoNowhereUnderIt()
     {
         var world = GuestInHyperspace();
@@ -576,11 +598,15 @@ public class StarMapInGameTests
             Run(world, me);
         Run(world, me);
         Assert.Equal(StarMapKey.Map, me.StarMapKeyFor(pauseKey: false, host: true));
+        Assert.True(me.ChatHasKey);   // T is the chat's on the map
         Assert.Equal(StarMapKey.Game, me.StarMapKeyFor(pauseKey: true, host: true));    // the host's pause
         Assert.Equal(StarMapKey.Map, me.StarMapKeyFor(pauseKey: true, host: false));    // a guest's P: the map's
-        // In the search, P is typed.
+        // In the search, P is typed, and T.
         Tap(world, me, "/");
         Assert.True(me.StarMap!.Screen.Searching);
+        Assert.False(me.ChatHasKey);
+        me.OpenChat();
+        Assert.Null(me.Chat.Entry);
         Assert.Equal(StarMapKey.Map, me.StarMapKeyFor(pauseKey: true, host: true));
         // Under the host's pause: P or Pause lifts it, search or not (review round 1: else nothing could), and the
         // other keys go nowhere.

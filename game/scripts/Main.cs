@@ -792,6 +792,7 @@ public partial class Main : Node2D
             _player.PickScreen = _host.World.PickScreenFor(_host.HostId);   // the host's pick screen in a battle (item 8)
             var host = _host;
             _player.GuestCount = () => host.Guests;   // a --script's guests:N steps (the network test's host waits on its guests)
+            _player.ChatReaders = () => host.GuestPeers.Count();
         }
         // A new game starts in the Sol system, as UQM's, unless a testing start puts the host elsewhere.
         if (_menuGame || !_options.PlacesHost)
@@ -2271,7 +2272,7 @@ public partial class Main : Node2D
                     if (_sellingView.CanCount(talk.LinesKey))
                     {
                         var seen = _taken.TakeHeld(_down.Select(d => ((long)d.Key, (long)d.Value)),
-                            _about.Visible || player.Scripted, (long)Key.F1);
+                            _about.Visible || player.Scripted || player.Chat.Entry is not null, (long)Key.F1);
                         var held = seen.Select(k => (Key)k).ToList();
                         if (talk.Sale is { } sale)
                             _sellingView.Count(sale, talk.LinesKey, held);
@@ -2297,7 +2298,8 @@ public partial class Main : Node2D
         if (!_commView.Visible || player.ShownTalk is null)
             _sellingView.ShowCredits(null);
         _sellingView.Visible = _commView.Visible && _sellingView.Showing;
-        // The encounter screen, drawn once a meeting; the battle-won screen run on with the keys held, and its
+        // The encounter screen, drawn once a meeting; the battle-won screen run on with the keys held (not those
+        // typed in the chat, nor held on from it or another screen), and its
         // tally closed at its end (headless, at once: nothing to show it on).
         if (screen == PlayerScreen.BattleWon && Headless)
             player.CloseTally();
@@ -2311,7 +2313,8 @@ public partial class Main : Node2D
         _encounterView.Visible = !Headless && (screen == PlayerScreen.Encounter && player.Meeting is { } met
             ? !player.EncounterHeld && _encounterView.ShowEncounter(met)
             : screen == PlayerScreen.BattleWon && _encounterView.ShowTally(player,
-                !player.Scripted && !_about.Visible && _down.Count > 0, !player.Scripted && Held(Key.Escape)));
+                !player.Scripted && !_about.Visible && player.Chat.Entry is null && _down.Values.Any(key => _taken.Free((long)key)),
+                !player.Scripted && Held(Key.Escape)));
         // The tally closed into the talk waiting behind it: a key held mustn't skip that talk's lines by its repeats,
         // and the talk's screen is shown at once, so a key pressed before the next frame doesn't answer it unseen.
         if (screen == PlayerScreen.BattleWon && player.Tally is null && player.Me?.Activity == Activity.Talk)
@@ -2462,7 +2465,7 @@ public partial class Main : Node2D
     // there and then, the game's again only once they've come up: their repeats mustn't leave outfitting, the
     // Manifest, or move a reply (a guest's talk comes between frames, before the next key's handled). So are those
     // held as the rescue screen opens (the ship flying into the wreck): their repeats mustn't choose for the
-    // player, nor a held Enter give at once.
+    // player, nor a held Enter give at once. And those held as the chat's line closes (its Enter or Esc).
     private void TradeClosed() =>
         _taken.TakeHeld(_down.Select(d => ((long)d.Key, (long)d.Value)), shut: true, except: (long)Key.F1);
 

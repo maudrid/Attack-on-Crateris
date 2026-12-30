@@ -30,8 +30,14 @@ public sealed partial class PlayerSession
     public bool ChatHasKey => Chat.Entry is null && NameEntry is null && QuitBox is null && !SaveScreenUp
         && !(StarMapHasKeys && _map!.Screen.Searching) && Screen is not (PlayerScreen.Intro or PlayerScreen.GameOver);
 
-    // The host with no guest (the game tells the host's session how many there are); a guest always has the host.
-    private bool Alone => _guestCount?.Invoke() == 0;
+    /// <summary>
+    /// How many others read what the host writes, set by the host's game: the
+    /// guests in the game, one watching the intro not yet (<see cref="GuestCount"/>
+    /// counts them). None if not set: a guest, who always has the host.
+    /// </summary>
+    public Func<int>? ChatReaders { get; set; }
+
+    private bool Alone => ChatReaders?.Invoke() == 0;
 
     /// <summary>
     /// T: the chat's line opens, whatever the player is doing, over what's

@@ -139,6 +139,7 @@ public class GameMenuTests
         // Save: the Save screen is the game's to open (once); the menu takes no keys meanwhile.
         me.PressMenu(MenuKey.Select);
         Assert.True(me.SaveScreenUp);
+        Assert.False(me.ChatHasKey);   // its names are typed: T is a letter
         Assert.True(me.TakeSaveScreen());
         Assert.Null(me.TakeSaveScreen());
         me.PressMenu(MenuKey.Down);

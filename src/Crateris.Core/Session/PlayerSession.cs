@@ -167,6 +167,7 @@ public sealed partial class PlayerSession
             Chat = Chat,
         };
         fresh._guestCount = _guestCount;
+        fresh.ChatReaders = ChatReaders;
         fresh.Logged = Logged;
         fresh.TradeClosed = TradeClosed;
         fresh.RescueOpened = RescueOpened;

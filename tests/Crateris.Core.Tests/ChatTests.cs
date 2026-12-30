@@ -299,15 +299,45 @@ public class ChatTests
     public void AloneTheHostIsToldThereIsNoOneToWriteTo()
     {
         var host = NewHost();
-        var me = new PlayerSession(Systems, null, "host", 32) { GuestCount = () => host.Guests };
+        var me = new PlayerSession(Systems, null, "host", 32) { GuestCount = () => host.Guests, ChatReaders = () => host.GuestPeers.Count() };
         me.Observe(host.World.Snapshot());
         me.OpenChat();
         Assert.Null(me.Chat.Entry);
         Assert.Equal(PlayerSession.ChatAlone, me.Notice);
         Assert.DoesNotContain("T: write to the other players", me.StatusLines());
-        host.Hello(1, "a", "Ann", Protocol.Version);
+        // One watching the intro reads nothing yet.
+        Assert.Equal(JoinResult.Intro, host.Hello(1, "a", "Ann", Protocol.Version, intro: true).Result);
+        Assert.Equal(1, me.GuestCount!());
+        me.OpenChat();
+        Assert.Null(me.Chat.Entry);
+        Assert.NotNull(host.GuestIntroShown(1));
         me.OpenChat();
         Assert.NotNull(me.Chat.Entry);
+        Assert.Equal(1, me.ForLoadedGame(1).ChatReaders!());
+    }
+
+    [ContentFact]
+    public void WithTheLineOpenTheArrowsDontMoveTheLandingSite()
+    {
+        var host = NewHost();
+        host.Hello(1, "a", "Ann", Protocol.Version);
+        host.World.PutInOrbit("a", 82, 2, 1);
+        var me = new PlayerSession(Systems, null, "a", 32);
+        me.Observe(host.World.Snapshot());
+        me.NextInput(ShipInput.None);
+        me.PressMenu(MenuKey.Select);   // Scan
+        for (int i = 0; i < 8 && me.OrbitMenu!.Selected != OrbitMenuItem.DispatchLander; ++i)
+            me.PressMenu(MenuKey.Down);
+        me.PressMenu(MenuKey.Select);
+        Assert.True(me.OrbitMenu!.Picking);
+        (int, int) Site() => (me.OrbitMenu!.Site!.X, me.OrbitMenu.Site.Y);
+        var start = Site();
+        me.OpenChat();
+        me.Advance(0.5, HeldKeys.Right);
+        Assert.Equal(start, Site());
+        me.PressChat(TextKey.Cancel, null);
+        me.Advance(0.5, HeldKeys.Right);
+        Assert.NotEqual(start, Site());
     }
 
     [ContentFact]
