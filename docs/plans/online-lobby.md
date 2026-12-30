@@ -12,7 +12,7 @@ Joining by address stays, and needs no service.
 
 ## The host's two choices
 
-Asked before a game is hosted: New Game's Host, a save picked on Load Game, and Super Melee.
+Asked before a game is hosted: New Game's Host, a save picked on Load Game, and Super Melee (only the password there, until it has chat to kick and ban with: see "Kick and ban").
 
 | | No password | Password |
 | --- | --- | --- |
@@ -63,7 +63,7 @@ The service only introduces players to each other. The game's traffic never goes
 
 1. The host's game finds its public address and port by asking a STUN server (`stun.cloudflare.com`, free) from the game's own UDP port, before ENet takes that port. It keeps the router's opening alive with a small packet every 20 seconds or so (`ENetConnection.SocketSend`). This is over IPv4 on both sides, so the two addresses can reach each other; an IPv6 address is an extra one to try. ENet gives no way to ask STUN again while it has the port, so if the router restarts mid-game the code would lead nowhere: the WebSocket goes over IPv4 too, and each time it connects the service tells the host's game the address it sees; the game compares it with the last one and, if it changed, tells the host to host again; after any other break the host screen says the code may no longer work.
 2. It opens a WebSocket to the service and is given a code. The code lasts as long as the host is connected; after a short break the host takes the same code back with a secret it was given.
-3. A guest's game sends the code to the service (or picks a game from the list) and is given a token, good for one join, which the host's game is sent too, with the player's id (and key, from item 5): one that's banned is refused here. If there's a password, it's asked for and checked next. Only then does the guest's game ask STUN for its own public address, so its router's opening is fresh. The service then gives the guest's address to the host's game, and the host's to the guest only once the host's game has answered that it isn't a banned one.
+3. A guest's game sends the code to the service (or picks a game from the list) and is given a token, good for one join, which the host's game is sent too, with a hash of the player's id and that token (and of their key, from item 5): the host's game makes the same from each banned one, and a match is refused here. The id itself isn't sent through the service, as until item 5 it's all it takes to claim a ship. If there's a password, it's asked for and checked next. Only then does the guest's game ask STUN for its own public address, so its router's opening is fresh. The service then gives the guest's address to the host's game, and the host's to the guest only once the host's game has answered that it isn't a banned one.
 4. The host sends a small packet to the guest's address several times a second, which opens the host's router for it (hole punching), until the guest's hello arrives or 30 seconds pass. The guest connects with ENet from the same local port (`CreateClient`'s `localPort`), trying in turn, about 4 seconds each (ENet's own limit is 30): the host's home-network address if both have the same public address, the STUN address, then the UPnP port if the router opened one.
 5. From then on it's a join as today, the hello carrying the token as well. The host's game checks it itself: the service introduces players, but doesn't decide who gets in.
 
@@ -74,7 +74,7 @@ The service only introduces players to each other. The game's traffic never goes
 - A Cloudflare Worker with one Durable Object, in `server/lobby/` (TypeScript), under the project's licence. The game's address for it is a setting, so anyone can run their own.
 - **The list looks after itself.** Each host's entry is kept with its WebSocket and goes when that closes. A host that crashes may never close it, so each host pings every 30 seconds and one silent for 90 is hidden; the Durable Object answers pings without waking (`setWebSocketAutoResponse`). A host taking its code back replaces its old connection. Durable Objects sleep between messages (WebSocket hibernation), so an idle host costs next to nothing.
 - **Cost:** nothing expected. The free plan has 100,000 requests a day; a join takes a handful and each look at the list takes one. If the allowance runs out, codes and the list stop until the next day and joining by address goes on working.
-- **What it sees:** players' internet addresses, while a host is connected or a join is being made. It stores none of them: only a code and its secret's hash, until an hour after the host's connection ends. Limits on tries per address stop codes being guessed. The README says all this.
+- **What it sees:** players' internet addresses, while a host is connected or a join is being made. It passes on hashed ids, which it can't turn back, and stores neither: only a code and its secret's hash, until an hour after the host's connection ends. Limits on tries per address stop codes being guessed. The README says all this.
 
 ## What an open list changes
 
@@ -99,7 +99,7 @@ Codes first (items 1 to 4), then the list (5 and 6), then `/set` and the documen
 0. **Kick and ban in the story game (M).** The table of commands (made for `/set` to join later), the commands, Tab completing them, their answers, the list of bans and its file, the refusal at the hello and what the player's told (a protocol change). By id and address; the key, the code and the password join them in items 4 and 5. Tests; a scenario in the network test.
 
 1. **A trial between two real networks (S).** Hole punching with Godot's ENet, addresses swapped by hand, no service: does ENet take the port STUN used, does the opening stay alive for 10 minutes, does a guest get in with UPnP off? Needs a second connection, such as a phone's hotspot, and tells us whether the rest is worth building.
-2. **The service, codes only (M).** Codes, taking one back, changing one, a guest's id and address to the host's game first and its yes or no, swapping addresses, limits, its version. Tests run on this computer without Cloudflare.
+2. **The service, codes only (M).** Codes, taking one back, changing one, a guest's hashed id and address to the host's game first and its yes or no, swapping addresses, limits, its version. Tests run on this computer without Cloudflare.
 3. **The game's side, without screens (M).** In `src/Crateris.Core/Net/`: a STUN client, a lobby client, the order addresses are tried in. Tests against a local stand-in.
 4. **Codes in the game (M).** The host screen shows the code, which a ban changes; the join screen's Host line takes a code or an address; Setup's Network page can turn it off, and so can `--no-lobby`. The host screen warns when the router's own address isn't a public one (the provider shares it, so a forwarded port won't work); today it says the port is open. The README gets the Tailscale way. **Then stop for the owner to try it with friends.**
 5. **The password, and who's who (M).** The host's choices screen with the password, opened again during a game (the game menu; Super Melee's setup screen); the service passing the password's number and answer on before addresses, and limiting wrong tries; the password typed on the join screen, for the code and the address; bans by key too, with a new password asked for; ids no longer enough to take someone's ship. The checks are the host's game's. It must also settle:
@@ -119,5 +119,6 @@ Answered (2026-12-30): the host chooses whether to advertise and whether to set 
 3. **Bans in every game you host, and by internet address too** (for 7 days at most)? Recommended: yes to both, as an id alone is easily changed.
 4. **Names strangers see.** Recommended: no filter or reporting to begin with, only cleaned as chat's are and kept short; whoever runs the service can hide an entry.
 5. **Going public.** `design.md`'s open items want the UQM community and a lawyer asked before a public release. Does advertising wait for them? Recommended: yes, but not codes between friends.
+6. **Chat in Super Melee** (`chat.md`'s item 3) brings the commands there. Needed only before a Super Melee can be advertised.
 
 For item 4, not before: the owner signs in to Cloudflare on this computer and says yes to the deploy. The service's address is a free `workers.dev` one, which shows the account's subdomain to anyone who looks, unless a domain is wanted.
