@@ -41,13 +41,15 @@ public sealed record DownloadResult(DownloadOutcome Outcome, IReadOnlyList<strin
 /// the game doesn't need it. Cancelling stops the whole run. Each step's
 /// callbacks, as it starts and once it's in place or has failed (with why),
 /// run on the caller's synchronization context (the game's main thread), as
-/// the run's own code after each download does.
+/// the run's own code after each download does. A step that <c>skip</c> says
+/// isn't wanted any more, as its turn comes, is passed over.
 /// </summary>
 public static class PackageDownloads
 {
     public static async Task<DownloadResult> Run(HttpClient http, IReadOnlyList<DownloadStep> steps,
         Action<DownloadStep>? starting = null, IProgress<InstallProgress>? progress = null,
-        CancellationToken cancel = default, TimeSpan? stallTimeout = null, Action<DownloadStep, string?>? ended = null)
+        CancellationToken cancel = default, TimeSpan? stallTimeout = null, Action<DownloadStep, string?>? ended = null,
+        Func<DownloadStep, bool>? skip = null)
     {
         var problems = new List<string>();
         var installed = new List<OfficialPackage>();
@@ -55,6 +57,8 @@ public static class PackageDownloads
         {
             if (cancel.IsCancellationRequested)
                 return new DownloadResult(DownloadOutcome.Cancelled, problems, installed);
+            if (skip?.Invoke(step) == true)
+                continue;
             starting?.Invoke(step);
             try
             {

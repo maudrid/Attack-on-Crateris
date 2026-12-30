@@ -82,7 +82,7 @@ public sealed class FirstRunFilesTests : IDisposable
         File.WriteAllBytes(at, _bytes[package.FileName]);
     }
 
-    private Task<string?> Get(bool download, CancellationToken cancel = default) => _files.Get(_http, download, () => { }, cancel);
+    private Task<bool> Get(bool download, CancellationToken cancel = default) => _files.Get(_http, download, () => { }, cancel);
 
     private (PackageState Content, PackageState Voice, PackageState Music) States =>
         (_files.StateOf(_content), _files.StateOf(_voice), _files.StateOf(_music));
@@ -101,7 +101,7 @@ public sealed class FirstRunFilesTests : IDisposable
         Assert.Equal(1300, _files.DownloadSize);
         Assert.False(_files.CanPlay);
 
-        Assert.Null(await Get(download: true));
+        Assert.True(await Get(download: true));
         Assert.Equal(new[] { "content.uqm", "music.uqm" }, _asked);
         Assert.Equal((PackageState.Downloaded, PackageState.NotFound, PackageState.Downloaded), States);
         Assert.True(_files.CanPlay);
@@ -122,14 +122,14 @@ public sealed class FirstRunFilesTests : IDisposable
         Assert.Equal(5000, _files.DownloadSize);   // the voice alone
         Assert.True(_files.HasCopies);
 
-        Assert.Null(await Get(download: false));
+        Assert.True(await Get(download: false));
         Assert.Empty(_asked);   // nothing from the network
         Assert.Equal((PackageState.Found, PackageState.NotFound, PackageState.Found), States);
         Assert.True(_files.CanPlay);
         Assert.False(_files.HasCopies);
         Assert.Equal(_bytes["music.uqm"], File.ReadAllBytes(OfficialPackages.StoredPath(User, _music)));
 
-        Assert.Null(await Get(download: true));
+        Assert.True(await Get(download: true));
         Assert.Equal(new[] { "voice.uqm" }, _asked);
         Assert.Equal(PackageState.Downloaded, _files.StateOf(_voice));
     }
@@ -141,9 +141,9 @@ public sealed class FirstRunFilesTests : IDisposable
         Assert.False(_files.LookIn(Folder("music")));
         Assert.Equal((PackageState.NotFound, PackageState.NotFound, PackageState.Found), States);
         Assert.Equal(1000, _files.DownloadSize);
-        Assert.Null(await Get(download: false));
+        Assert.True(await Get(download: false));
         Assert.False(_files.CanPlay);
-        Assert.Null(await Get(download: true));
+        Assert.True(await Get(download: true));
         Assert.Equal(new[] { "content.uqm" }, _asked);
         Assert.True(_files.CanPlay);
         Assert.True(_files.LookIn(Folder()));   // the content is here already: none is missed
@@ -160,7 +160,7 @@ public sealed class FirstRunFilesTests : IDisposable
         _files.Tick(_voice, true);
         Assert.Equal(0, _files.DownloadSize);
         Assert.True(_files.HasCopies);
-        Assert.Null(await Get(download: false));
+        Assert.True(await Get(download: false));
         Assert.True(_files.IsHere(_voice));
         Assert.Empty(_asked);
     }
@@ -182,13 +182,13 @@ public sealed class FirstRunFilesTests : IDisposable
         _files.Tick(_voice, true);
         _files.Tick(_music, true);
         _files.LookIn(Folder("content", "!voice", "music"));
-        string? problem = await Get(download: false);
-        Assert.Contains("isn't the official UQM 0.8.0 voice", problem);
+        Assert.False(await Get(download: false));
+        Assert.StartsWith("voice.uqm isn't the official UQM 0.8.0 voice", _files.Message);   // by its name, not its whole path
         Assert.Equal((PackageState.Found, PackageState.Unusable, PackageState.Found), States);
         Assert.Equal(5000, _files.DownloadSize);
         Assert.False(_files.HasCopies);   // not tried again
         Assert.True(_files.CanPlay);      // it isn't needed
-        Assert.Null(await Get(download: true));
+        Assert.True(await Get(download: true));
         Assert.Equal(PackageState.Downloaded, _files.StateOf(_voice));
     }
 
@@ -197,13 +197,14 @@ public sealed class FirstRunFilesTests : IDisposable
     {
         _files.Tick(_music, true);
         _files.LookIn(Folder("!content", "music"));
-        Assert.NotNull(await Get(download: false));
+        Assert.False(await Get(download: false));
         Assert.Equal((PackageState.Unusable, PackageState.NotFound, PackageState.Found), States);
+        Assert.True(_files.IsHere(_music));   // copied all the same
         Assert.False(_files.CanPlay);
         Assert.Equal(1000, _files.DownloadSize);
-        Assert.Null(await Get(download: true));
-        Assert.Equal(new[] { "content.uqm" }, _asked);   // the music copied in the same run
-        Assert.True(_files.IsHere(_music) && _files.CanPlay);
+        Assert.True(await Get(download: true));
+        Assert.Equal(new[] { "content.uqm" }, _asked);
+        Assert.True(_files.CanPlay);
     }
 
     [Fact]
@@ -211,12 +212,13 @@ public sealed class FirstRunFilesTests : IDisposable
     {
         _files.Tick(_music, true);
         _broken.Add("music.uqm");
-        Assert.Contains("404", await Get(download: true));
+        Assert.False(await Get(download: true));
+        Assert.Contains("404", _files.Message);
         Assert.Equal((PackageState.Downloaded, PackageState.NotFound, PackageState.DownloadFailed), States);
         Assert.True(_files.CanPlay);
         Assert.Equal(300, _files.DownloadSize);
         _broken.Clear();
-        Assert.Null(await Get(download: true));
+        Assert.True(await Get(download: true));
         Assert.Equal(PackageState.Downloaded, _files.StateOf(_music));
         Assert.Equal(new[] { "content.uqm", "music.uqm", "music.uqm" }, _asked);   // the content once
     }
@@ -235,7 +237,8 @@ public sealed class FirstRunFilesTests : IDisposable
             Assert.Equal((PackageState.Downloaded, PackageState.Downloading, PackageState.NotFound), States);   // each said as it comes
             cancel.Cancel();
         };
-        Assert.Equal("Cancelled.", await Get(download: true, cancel.Token));
+        Assert.False(await Get(download: true, cancel.Token));
+        Assert.Equal("Cancelled.", _files.Message);
         Assert.False(_files.Busy);
         Assert.Equal((PackageState.Downloaded, PackageState.NotFound), (_files.StateOf(_content), _files.StateOf(_voice)));
         Assert.True(_files.CanPlay && _files.CanTick(_voice));
@@ -250,11 +253,12 @@ public sealed class FirstRunFilesTests : IDisposable
         string folder = Folder("content");
         _files.LookIn(folder);
         Assert.Equal(0, _files.DownloadSize);
-        Assert.Equal("Cancelled.", await Get(download: false, cancel.Token));
+        Assert.False(await Get(download: false, cancel.Token));
+        Assert.Equal("Cancelled.", _files.Message);
         Assert.Equal(PackageState.NotFound, _files.StateOf(_content));
         Assert.Equal(1000, _files.DownloadSize);   // a way on: Download, or the folder again
         _files.LookIn(folder);
-        Assert.Null(await Get(download: false));
+        Assert.True(await Get(download: false));
         Assert.True(_files.CanPlay);
     }
 
@@ -275,7 +279,7 @@ public sealed class FirstRunFilesTests : IDisposable
             if (name == "music.uqm")
                 PutInPlace(_music);
         };
-        Assert.Null(await Get(download: true));
+        Assert.True(await Get(download: true));
         Assert.Equal(PackageState.Found, _files.StateOf(_music));
     }
 
@@ -287,11 +291,103 @@ public sealed class FirstRunFilesTests : IDisposable
         _files.LookIn(Folder("content"));
         await Get(download: false);
         Assert.True(_files.CanPlay);
-        _files.ContentRefused();
+        _files.ContentRefused("no names");
+        Assert.Equal("no names", _files.Message);
         Assert.False(_files.CanPlay || _files.HasCopies);
         Assert.Equal((PackageState.NotFound, 1000L), (_files.StateOf(_content), _files.DownloadSize));
-        Assert.Null(await Get(download: true));
+        Assert.True(await Get(download: true));
         Assert.True(_files.CanPlay);
+    }
+
+    [Fact]
+    public async Task ACancelledDownloadKeepsWhatWasFoundInTheFolder()
+    {
+        using var cancel = new CancellationTokenSource();
+        _files.LookIn(Folder("content", "voice"));
+        await Get(download: false);
+        _files.Tick(_music, true);
+        _downloading = _ => cancel.Cancel();
+        Assert.False(await Get(download: true, cancel.Token));
+        Assert.Equal(PackageState.Found, _files.StateOf(_voice));
+        _files.Tick(_voice, true);
+        Assert.Equal("", _files.Message);   // "Cancelled." till the next choice
+        Assert.True(_files.HasCopyOf(_voice));
+        Assert.False(_files.HasCopyOf(_music));
+        Assert.Equal(300, _files.DownloadSize);
+    }
+
+    [Fact]
+    public async Task WhatWentWrongIsSaidWhileItsFileIsWanted()
+    {
+        _files.ContentRefused("the one here is broken");
+        Assert.Equal("the one here is broken", _files.Message);
+        string folder = Folder("music");
+        _files.LookIn(folder);
+        Assert.Equal($"content.uqm isn't in {folder}.", _files.Message);
+        _files.Tick(_music, true);   // another tick doesn't take it away, nor does copying what is there
+        Assert.True(await Get(download: false));
+        Assert.Equal($"content.uqm isn't in {folder}.", _files.Message);
+        _files.Tick(_voice, true);
+        _broken.Add("voice.uqm");
+        Assert.False(await Get(download: true));
+        Assert.Contains("404", _files.Message);
+        Assert.DoesNotContain("content.uqm", _files.Message);   // it's here now
+        _files.Tick(_voice, false);
+        Assert.Equal("", _files.Message);
+        _files.Tick(_voice, true);
+        Assert.Contains("404", _files.Message);
+        PutInPlace(_voice);   // the about screen got it
+        Assert.Equal("", _files.Message);
+    }
+
+    [Fact]
+    public async Task AFileGoneSinceTheFolderWasChosenIsNotFound()
+    {
+        string folder = Folder("content", "voice");
+        _files.LookIn(folder);
+        await Get(download: false);
+        Directory.Delete(folder, true);
+        _files.Tick(_voice, true);
+        Assert.False(await Get(download: false));
+        Assert.Equal("voice.uqm doesn't exist", _files.Message);
+        Assert.Equal((PackageState.NotFound, 5000L), (_files.StateOf(_voice), _files.DownloadSize));
+    }
+
+    [Fact]
+    public async Task OneTheAboutScreenGotBeforeItsTurnIsntFetchedAgain()
+    {
+        _files.Tick(_music, true);
+        _downloading = _ => PutInPlace(_music);   // while the content downloads
+        Assert.True(await Get(download: true));
+        Assert.Equal(new[] { "content.uqm" }, _asked);
+        Assert.Equal(PackageState.Found, _files.StateOf(_music));
+    }
+
+    [Fact]
+    public async Task ARunIsTheOnlyOne()
+    {
+        string folder = Folder("content");
+        int refused = 0;
+        _downloading = _ =>
+        {
+            Assert.Throws<InvalidOperationException>(() => { _files.LookIn(folder); });
+            Assert.True(Get(download: true).IsFaulted);
+            refused++;
+        };
+        Assert.True(await Get(download: true));
+        Assert.Equal(1, refused);
+        Assert.True(_files.CanPlay);
+    }
+
+    [Fact]
+    public async Task AFolderThatCantBeMadeIsToldAndLeavesAWayOn()
+    {
+        Directory.CreateDirectory(_dir);
+        File.WriteAllText(User, "a file where the user folder should be");
+        Assert.False(await Get(download: true));
+        Assert.Contains("couldn't be made", _files.Message);
+        Assert.Equal((PackageState.DownloadFailed, 1000L), (_files.StateOf(_content), _files.DownloadSize));
+        Assert.False(_files.Busy);
     }
 
     public void Dispose()

@@ -46,10 +46,10 @@ public sealed class FirstRunFiles
     private readonly string _destination;
     private readonly HashSet<OfficialPackage> _ticked = new();
     private readonly HashSet<OfficialPackage> _downloaded = new();
-    private readonly HashSet<OfficialPackage> _failed = new();
-    private readonly HashSet<OfficialPackage> _unusable = new();
+    private readonly Dictionary<OfficialPackage, (PackageState State, string Why)> _trouble = new();   // why it couldn't be got
     private readonly Dictionary<OfficialPackage, string> _own = new();   // found in the player's folder
     private bool _contentHere;
+    private string _note = "";   // how the last run ended, if not as it should
     private DownloadStep? _now;
 
     /// <summary>The files of a game whose user folder is <paramref name="userFolder"/>, its content kept at <paramref name="destination"/>.</summary>
@@ -92,6 +92,7 @@ public sealed class FirstRunFiles
     {
         if (!CanTick(package))
             return;
+        _note = "";
         if (ticked)
             _ticked.Add(package);
         else
@@ -101,9 +102,8 @@ public sealed class FirstRunFiles
     public PackageState StateOf(OfficialPackage package) =>
         Busy && _now?.Package == package ? _now.CopyFrom is null ? PackageState.Downloading : PackageState.Copying
         : IsHere(package) ? _downloaded.Contains(package) ? PackageState.Downloaded : PackageState.Found
-        : _failed.Contains(package) ? PackageState.DownloadFailed
         : _own.ContainsKey(package) ? PackageState.Found
-        : _unusable.Contains(package) ? PackageState.Unusable
+        : _trouble.TryGetValue(package, out var trouble) ? trouble.State
         : PackageState.NotFound;
 
     private IEnumerable<OfficialPackage> Wanted => All.Where(p => IsTicked(p) && !IsHere(p));
@@ -111,50 +111,74 @@ public sealed class FirstRunFiles
     /// <summary>What Download would fetch, in bytes: the files wanted and not found.</summary>
     public long DownloadSize => Wanted.Where(p => !_own.ContainsKey(p)).Sum(p => p.Size);
 
-    /// <summary>Whether a file that's wanted was found in the player's folder and isn't copied yet (one ticked since).</summary>
+    /// <summary>Whether any file that's wanted was found in the player's folder and isn't copied yet.</summary>
     public bool HasCopies => Wanted.Any(_own.ContainsKey);
 
     /// <summary>The content is here and nothing is under way: the game can start, with the add-ons or without.</summary>
     public bool CanPlay => _contentHere && !Busy;
 
-    /// <summary>Looks for every file in a folder of the player's; whether the content is there, or here already.</summary>
+    /// <summary>
+    /// What the player should know: how the last run ended if it was cut
+    /// short, and why each file still wanted and not here couldn't be got.
+    /// A reason goes with its file: once that's here, or unticked, it's no
+    /// longer said.
+    /// </summary>
+    public string Message => string.Join("\n",
+        Wanted.Where(_trouble.ContainsKey).Select(p => _trouble[p].Why).Prepend(_note).Where(m => m != ""));
+
+    /// <summary>Whether a file is in the player's folder, wanted, and not copied yet.</summary>
+    public bool HasCopyOf(OfficialPackage package) => Wanted.Contains(package) && _own.ContainsKey(package);
+
+    /// <summary>
+    /// Looks for every file in a folder of the player's; whether the content
+    /// is there, or here already. Not while a run is under way.
+    /// </summary>
     public bool LookIn(string folder)
     {
+        if (Busy)
+            throw new InvalidOperationException("a run is under way");
         _own.Clear();
-        _unusable.Clear();
-        _failed.Clear();
+        _trouble.Clear();
+        _note = "";
         foreach (var package in All)
         {
             if (OfficialPackages.FindIn(folder, package) is { } file)
                 _own[package] = file;
         }
-        return _contentHere || _own.ContainsKey(Content);
+        if (_contentHere || _own.ContainsKey(Content))
+            return true;
+        _trouble[Content] = (PackageState.NotFound, $"{Content.FileName} isn't in {folder}.");
+        return false;
     }
 
-    /// <summary>The content put in place couldn't be opened after all: it's to be got again.</summary>
-    public void ContentRefused()
+    /// <summary>The content, there before or put in place here, couldn't be opened, and why: it's to be got again.</summary>
+    public void ContentRefused(string why)
     {
         _contentHere = false;
         _downloaded.Remove(Content);
         _own.Remove(Content);   // a copy of the same file would be no better
+        _trouble[Content] = (PackageState.NotFound, why);
     }
 
     /// <summary>
     /// Gets the files wanted: copies those found in the player's folder, and
     /// with <paramref name="download"/> downloads the others.
     /// <paramref name="changed"/> is told of each step and its progress, on
-    /// the caller's synchronization context. Returns what the player should
-    /// know: null if all went well.
+    /// the caller's synchronization context. Whether everything went well;
+    /// if not, <see cref="Message"/> says what didn't. One run at a time.
     /// </summary>
-    public async Task<string?> Get(HttpClient http, bool download, Action changed, CancellationToken cancel)
+    public async Task<bool> Get(HttpClient http, bool download, Action changed, CancellationToken cancel)
     {
+        if (Busy)
+            throw new InvalidOperationException("a run is under way");
+        // Nothing is downloaded once the content's download has failed; what's in the player's folder is copied anyway.
         var steps = Wanted.Where(p => download || _own.ContainsKey(p))
             .Select(p => new DownloadStep(p, p == Content ? _destination : OfficialPackages.StoredPath(_userFolder, p),
-                Required: p == Content, CopyFrom: _own.GetValueOrDefault(p))).ToList();
-        _failed.Clear();
-        var problems = new List<(OfficialPackage Package, string Why)>();
+                Required: p == Content && download, CopyFrom: _own.GetValueOrDefault(p))).ToList();
+        foreach (var step in steps)
+            _trouble.Remove(step.Package);
+        _note = "";
         Busy = true;
-        bool ran = false;
         try
         {
             var result = await PackageDownloads.Run(http, steps, step =>
@@ -172,36 +196,40 @@ public sealed class FirstRunFiles
             }), cancel, ended: (step, why) =>
             {
                 _now = null;
-                if (why is null)
-                {
-                    if (step.Package == Content)
-                        _contentHere = true;
-                    if (step.CopyFrom is null)
-                        _downloaded.Add(step.Package);
-                }
-                else
-                {
-                    problems.Add((step.Package, why));
-                    if (step.CopyFrom is null)
-                        _failed.Add(step.Package);
-                    else if (_own.Remove(step.Package))
-                        _unusable.Add(step.Package);   // so it's to be downloaded
-                }
+                Ended(step, why);
                 changed();
-            });
-            ran = result.Outcome != DownloadOutcome.Cancelled;
-            if (!ran)
-                return "Cancelled.";
-            // One the about screen got meanwhile (both fetching it at once) isn't missing.
-            problems.RemoveAll(p => IsHere(p.Package));
-            return problems.Count > 0 ? string.Join("\n", problems.Select(p => p.Why)) : null;
+            }, skip: step => IsHere(step.Package));   // the about screen got it meanwhile
+            if (result.Outcome == DownloadOutcome.Cancelled)
+                _note = "Cancelled.";
+        }
+        catch (Exception e)
+        {
+            // Run reports what it expects; anything else is unexpected, but still told.
+            _note = e.Message;
         }
         finally
         {
             Busy = false;
             _now = null;
-            if (!ran)
-                _own.Clear();   // what wasn't copied is to be chosen again, or downloaded
+            // What was to be copied and wasn't is to be chosen again, or downloaded.
+            foreach (var step in steps.Where(s => s.CopyFrom is not null && !IsHere(s.Package)))
+                _own.Remove(step.Package);
         }
+        return _note == "" && !steps.Any(s => _trouble.ContainsKey(s.Package) && !IsHere(s.Package));
+    }
+
+    private void Ended(DownloadStep step, string? why)
+    {
+        if (why is null)
+        {
+            if (step.Package == Content)
+                _contentHere = true;
+            if (step.CopyFrom is null)
+                _downloaded.Add(step.Package);
+            return;
+        }
+        _trouble[step.Package] = step.CopyFrom is not { } own ? (PackageState.DownloadFailed, why)
+            : (File.Exists(own) ? PackageState.Unusable : PackageState.NotFound,
+                why.Replace(own, Path.GetFileName(own)));   // the player has just chosen its folder
     }
 }

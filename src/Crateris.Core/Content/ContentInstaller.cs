@@ -146,7 +146,15 @@ public static class ContentInstaller
         IProgress<InstallProgress>? progress, CancellationToken cancel, string expectedSha256, TimeSpan stall, string? title,
         long? most)
     {
-        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(destination))!);
+        string folder = Path.GetDirectoryName(Path.GetFullPath(destination))!;
+        try
+        {
+            Directory.CreateDirectory(folder);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            throw new ContentPackageException($"The folder {folder} couldn't be made: {e.Message}", e);
+        }
         string partial = destination + PartialSuffix;
         string actual;
         using var stalled = CancellationTokenSource.CreateLinkedTokenSource(cancel);

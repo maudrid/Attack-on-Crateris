@@ -434,7 +434,7 @@ public partial class Main : Node2D
             ContentPackage installed;
             try
             {
-                // The installer has just checked the file's hash.
+                // The installer checked the file's hash as it put it in place.
                 installed = ContentPackage.Open(path, expectedSha256: null);
             }
             catch (ContentPackageException e)

@@ -143,7 +143,6 @@ public partial class FirstRunScreen : NoticeScreen
     private const int Wide = 720;
 
     private readonly string _destination;
-    private readonly string? _problem;   // why the content that was there couldn't be used: said till there's another
     private readonly FirstRunFiles _files;
     private readonly List<(OfficialPackage Package, CheckBox Box, Label State)> _rows = new();
     private readonly Label _status = new()
@@ -172,13 +171,14 @@ public partial class FirstRunScreen : NoticeScreen
     {
         NoticeLabels.Opaque(this);
         _destination = destination;
-        _problem = problem;
         _files = new FirstRunFiles(userFolder, destination);
+        if (problem != null)
+            _files.ContentRefused(problem);
         SetAnchorsPreset(LayoutPreset.FullRect);
         var center = new CenterContainer();
         AddChild(center);
         var box = new VBoxContainer { CustomMinimumSize = new Vector2(Wide, 0) };
-        box.AddThemeConstantOverride("separation", 10);
+        box.AddThemeConstantOverride("separation", 8);
         center.AddChild(box);
         var heading = NoticeLabels.Heading(ContentNotice.Title);
         heading.AddThemeFontSizeOverride("font_size", 26);
@@ -189,7 +189,7 @@ public partial class FirstRunScreen : NoticeScreen
         var frame = new StyleBoxFlat { BgColor = new Color(0.11f, 0.11f, 0.13f), BorderColor = new Color(0.35f, 0.35f, 0.4f) };
         frame.SetBorderWidthAll(1);
         frame.SetCornerRadiusAll(4);
-        frame.SetContentMarginAll(14);
+        frame.SetContentMarginAll(12);
         panel.AddThemeStyleboxOverride("panel", frame);
         box.AddChild(panel);
         var files = new VBoxContainer();
@@ -198,7 +198,7 @@ public partial class FirstRunScreen : NoticeScreen
         foreach (var package in _files.All)
             files.AddChild(Row(package));
         files.AddChild(ButtonRow(_download, _useFiles, _cancelButton));
-        _status.AddThemeFontSizeOverride("font_size", 14);
+        _status.AddThemeFontSizeOverride("font_size", 13);   // a reason for each of the three still fits the window
         files.AddChild(_status);
 
         box.AddChild(NoticeLabels.Heading("You can add the optional files later from the about screen (F1)."));
@@ -209,7 +209,7 @@ public partial class FirstRunScreen : NoticeScreen
         box.AddChild(legal);
         AddChild(_picker);
 
-        Show(null);
+        ShowFiles();
         Focus(_download);
         _download.Pressed += () => Get(download: true);
         _useFiles.Pressed += () => _picker.PopupCentered(new Vector2I(800, 500));
@@ -310,8 +310,8 @@ public partial class FirstRunScreen : NoticeScreen
         button.FocusMode = allowed ? FocusModeEnum.All : FocusModeEnum.None;
     }
 
-    // Everything as the files are now, and what the player should know.
-    private void Show(string? message)
+    // Everything as the files are now, and what the player should know (while busy, the rows say it).
+    private void ShowFiles()
     {
         ShowRows();
         long size = _files.DownloadSize;
@@ -321,7 +321,7 @@ public partial class FirstRunScreen : NoticeScreen
         _download.Visible = _useFiles.Visible = !_files.Busy;
         _cancelButton.Visible = _files.Busy;
         Allow(_play, _files.CanPlay);
-        _status.Text = message ?? (_files.IsHere(_files.Content) ? "" : _problem ?? "");
+        _status.Text = _files.Busy ? "" : _files.Message;
         foreach (var (_, tick, _) in _rows)
             KeepInRow(new[] { tick });
         KeepInRow(new[] { _download, _useFiles, _cancelButton });
@@ -341,10 +341,10 @@ public partial class FirstRunScreen : NoticeScreen
     private void Ticked(OfficialPackage package, bool on)
     {
         _files.Tick(package, on);
-        if (_files.HasCopies)
+        if (_files.HasCopyOf(package))
             Get(download: false);   // it was in the folder chosen before
         else
-            Show(null);
+            ShowFiles();
     }
 
     // What to do next: get the rest, or play.
@@ -356,38 +356,30 @@ public partial class FirstRunScreen : NoticeScreen
         if (_files.Busy)
             return;   // looked at as that ends
         var focused = Focused;   // before its box can't be chosen any more, which drops the focus
-        Show(null);
+        ShowFiles();
         if (focused?.FocusMode == FocusModeEnum.None)
             Focus(Next);
     }
 
-    private async void Get(bool download, string? also = null)
+    // next: what has the focus after, if not what comes next.
+    private async void Get(bool download, Button? next = null)
     {
         _cancel?.Dispose();
         _cancel = new CancellationTokenSource();
         using var http = new System.Net.Http.HttpClient();
         http.DefaultRequestHeaders.UserAgent.ParseAdd("AttackOnCrateris/0.1");
-        string? problem;
-        try
+        var getting = _files.Get(http, download, ShowRows, _cancel.Token);
+        if (_files.Busy)
         {
-            var getting = _files.Get(http, download, ShowRows, _cancel.Token);
-            if (_files.Busy)
-            {
-                Show("");
-                Focus(_cancelButton);
-            }
-            problem = await getting;
+            ShowFiles();
+            Focus(_cancelButton);
         }
-        catch (Exception e)
-        {
-            // Get reports what it expects; anything else is unexpected, but still told.
-            problem = e.Message;
-        }
-        if (problem != null)
-            GD.PrintErr(problem);
-        Show(problem != null && also != null ? $"{also}\n{problem}" : problem ?? also);
+        bool well = await getting;
+        if (!well)
+            GD.PrintErr(_files.Message);
+        ShowFiles();
         // After a problem the game can still start without what failed, if the content is here.
-        Focus(problem != null && !_play.Disabled ? _play : Next);
+        Focus(next ?? (!well && !_play.Disabled ? _play : Next));
     }
 
     /// <summary>Ticks an add-on, by its file name (testing).</summary>
@@ -407,21 +399,27 @@ public partial class FirstRunScreen : NoticeScreen
     // those wanted are copied, and Download is left with the rest.
     private void UseFolder(string folder)
     {
-        string? missing = _files.LookIn(folder) ? null : $"{ContentPackage.FileName} isn't in {folder}.";
-        if (_files.HasCopies)
+        if (_files.Busy)
         {
-            Get(download: false, missing);
+            // The desktop's own chooser leaves this window open to the player: Download was chosen meanwhile.
+            _status.Text = "Choose the folder again once this has finished, or cancel it first.";
             return;
         }
-        Show(missing);
-        Focus(missing != null ? _useFiles : Next);
+        var next = _files.LookIn(folder) ? null : _useFiles;   // without the content: another folder?
+        if (_files.HasCopies)
+        {
+            Get(download: false, next);
+            return;
+        }
+        ShowFiles();
+        Focus(next ?? Next);
     }
 
     /// <summary>The package put in place couldn't be opened after all: it's to be got again.</summary>
     public void Refused(string message)
     {
-        _files.ContentRefused();
-        Show(message);
+        _files.ContentRefused(message);
+        ShowFiles();
         Focus(Next);
     }
 }
