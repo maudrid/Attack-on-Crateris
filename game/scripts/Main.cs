@@ -105,6 +105,8 @@ public partial class Main : Node2D
     private ScreenFade _fade = new();
     private FlightPanelView _panelView = null!;   // UQM's frame and status area, beneath the space window's views
     private MessageStrip _strip = null!;   // the port's own messages, at the window's foot
+    private ChatView _chatView = null!;   // what the players write to each other, over the strip
+    private readonly SaveScreenKeys _chatKeys = new();   // the chat's line's keyboard
     private SystemCatalog _systems = null!;
 
     // What the game reads from the UQM content package (checked as the
@@ -323,6 +325,11 @@ public partial class Main : Node2D
         AddChild(logLayer);
         _logView = new HypnosisLogView { Visible = false };
         logLayer.AddChild(_logView);
+        // The chat (docs/plans/chat.md), over the fades and the log too: whatever a player is doing.
+        var chatLayer = new CanvasLayer { Layer = 46 };
+        AddChild(chatLayer);
+        _chatView = new ChatView { Visible = false };
+        chatLayer.AddChild(_chatView);
         // The game over (stage 4a item 12), over every screen but the pause's.
         var gameOverLayer = new CanvasLayer { Layer = 50 };
         AddChild(gameOverLayer);
@@ -1894,6 +1901,7 @@ public partial class Main : Node2D
             _player?.StarMapKeyUp(MenuKeyBindings.Of(UqmKeyName(up) ?? ""));   // the star map's keys (stage 6b item 7)
             SaveScreenKeyUp(up.Keycode);
             _nameKeys.Up(SaveInput(up.Keycode));
+            _chatKeys.Up(SaveInput(up.Keycode));
             MainMenuKeyUp(up.Keycode);
             if (_reportView.Active)
                 _reportView.KeyUp(up.PhysicalKeycode);   // the key itself, whatever the layout
@@ -1913,6 +1921,22 @@ public partial class Main : Node2D
         {
             ToggleFullscreen();
             _taken.Take((long)fk.Keycode);
+            GetViewport().SetInputAsHandled();
+            return;
+        }
+        // The chat's line (docs/plans/chat.md), open, takes every other key, over whatever is under it: typed as UQM's
+        // text entry takes them. The T that opened it types nothing, held; the keys held as it closes aren't the game's
+        // till they've come up, as when the giving screen closes.
+        if (e is InputEventKey { Pressed: true } tk && _player is { Scripted: false, Chat.Entry: not null } writer
+                && _menu is null && !_about.Visible && _saveError is null && _contentError is null)
+        {
+            if (_taken.Pass((long)tk.Keycode, tk.Echo)
+                    && _chatKeys.Down(SaveInput(tk.Keycode), (int)tk.Unicode, tk.Echo, SaveScreenState.Naming) is var (chatKey, written))
+            {
+                writer.PressChat(TextKeyOf(chatKey), written);
+                if (writer.Chat.Entry is null)
+                    TradeClosed();
+            }
             GetViewport().SetInputAsHandled();
             return;
         }
@@ -2010,7 +2034,7 @@ public partial class Main : Node2D
             return;
         }
         // The Settings' name being typed takes every key, as the save screen's naming does (stage 6a item 8): typed
-        // as UQM's text entry takes them, not the game's keys (P, T, F10), the Enter or Esc that ends it taken.
+        // as UQM's text entry takes them, not the game's keys (P, T, G, F10), the Enter or Esc that ends it taken.
         if (_player.NameEntry is not null)
         {
             if (_nameKeys.Down(SaveInput(k.Keycode), (int)k.Unicode, k.Echo, SaveScreenState.Naming) is var (nameKey, typed))
@@ -2053,6 +2077,14 @@ public partial class Main : Node2D
             GetViewport().SetInputAsHandled();
             return;
         }
+        // T opens the chat's line, over any screen that isn't taking letters.
+        if (k.Keycode == Key.T && !k.Echo && (_host != null || _connected) && _player.ChatHasKey)
+        {
+            _player.OpenChat();
+            _taken.Take((long)k.Keycode);
+            GetViewport().SetInputAsHandled();
+            return;
+        }
         // The star map (stage 6b item 7) takes the keys while it's open, by UQM's menu.key (a key's first press; the text
         // typed, its repeats too, for the search), but P or Pause outside the search or under the host's pause (the
         // host's pause). Under the host's pause it takes none (it waits, as the flight menus do), and keys go on to
@@ -2082,8 +2114,8 @@ public partial class Main : Node2D
             GetViewport().SetInputAsHandled();
             return;
         }
-        // T opens and closes the giving screen (item 9).
-        if (k.Keycode == Key.T && !k.Echo && (_host != null || _connected))
+        // G opens and closes the giving screen (item 9; T until the chat took it).
+        if (k.Keycode == Key.G && !k.Echo && (_host != null || _connected))
         {
             _player.ToggleTrade();
             GetViewport().SetInputAsHandled();
@@ -2450,6 +2482,9 @@ public partial class Main : Node2D
         _ => false,
     };
 
+    // Where the alien's picture ends on the communication screen, the line between it and the replies.
+    private static readonly float CommPictureFoot = SisScreen.SpaceAt.Y + CommText.SliderY * SisScreen.Scale;
+
     private void UpdateHud()
     {
         AboutOnTop();
@@ -2474,6 +2509,9 @@ public partial class Main : Node2D
             : (_rescueView.Visible ? RescueView.Words : _player.Place is not null ? new[] { PlayerSession.PlaceKeys } : _givingView.Visible ? _givingView.Words : Array.Empty<string>())
                 .Concat(_player.MessageLines(holdStatus: _host is null && !_connected))
                 .Append(Undrawn(_player.Screen) ? "This screen couldn't be drawn. F3: what's on it, in words." : "").ToList());
+        if (!Headless)
+            _chatView.Show(alone || _menu is not null ? null : _player?.Chat,
+                _player?.Screen == PlayerScreen.Comm ? CommPictureFoot : SisScreen.Window.Y - _strip.Height);
     }
 
     // ---------------------------------------------------- quit / report

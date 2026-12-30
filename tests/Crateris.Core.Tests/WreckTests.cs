@@ -762,22 +762,22 @@ public class WreckTests
         host.ToggleTrade();
         Assert.Equal((null, Gift.Why(TradeRefusal.NoOne)), (host.Trade, host.Notice));
         var lines = host.StatusLines();
-        Assert.DoesNotContain("T: give another player something", lines);
+        Assert.DoesNotContain("G: give another player something", lines);
         Assert.Contains("Ships (2):", lines);
         Assert.Contains(lines, l => l.Contains("(escort) (wreck)"));
         var wreck = new PlayerSession(WorldBattleTests.Systems.Value, null, "g1", TestContent.Shapes.HyperFlagship.Count);
         wreck.Observe(world.Snapshot());
         wreck.ToggleTrade();
         Assert.Equal((null, Gift.Why(TradeRefusal.Wrecked)), (wreck.Trade, wreck.Notice));
-        Assert.DoesNotContain("T: give another player something", wreck.StatusLines());
+        Assert.DoesNotContain("G: give another player something", wreck.StatusLines());
         Assert.DoesNotContain("Arrows: turn and thrust; Esc: the menu", wreck.StatusLines());
         // Revived, both may give again, and g1 fly.
         Assert.Equal(RescueRefusal.None, world.Revive("host", "g1", 2));
         Run(world, 1);
         host.Observe(world.Snapshot());
         wreck.Observe(world.Snapshot());
-        Assert.Contains("T: give another player something", host.StatusLines());
-        Assert.Contains("T: give another player something", wreck.StatusLines());
+        Assert.Contains("G: give another player something", host.StatusLines());
+        Assert.Contains("G: give another player something", wreck.StatusLines());
         Assert.Contains("Arrows: turn and thrust; Esc: the menu", wreck.StatusLines());
         wreck.ToggleTrade();
         Assert.NotNull(wreck.Trade);

@@ -73,7 +73,10 @@ public sealed class PlayerChat
     {
         if (Entry is not { } entry)
             return Pressed.Typing;
-        var step = entry.Step(typed, key);
+        // The characters first, then the key: with an Enter of the same frame the entry wouldn't measure them.
+        if (key is not null && !string.IsNullOrEmpty(typed) && Press(null, typed) == Pressed.Refused)
+            return Pressed.Refused;
+        var step = entry.Step(key is null ? typed : null, key);
         if ((step & TextEntryStep.Done) != 0)
         {
             if (!Say(entry.Text))
@@ -111,12 +114,11 @@ public sealed class PlayerChat
     /// <summary>A message came from the host (the player's own too): kept and shown, cleaned again. Null if there's nothing in it.</summary>
     public ChatMessage? Show(ChatMessage message)
     {
-        if (ChatMessage.Clean(message.Text) is not { } clean)
+        if (message.Cleaned() is not { } clean)
             return null;
-        message = message with { Text = clean };
-        _messages.Add((message, _time + ShownSeconds));
+        _messages.Add((clean, _time + ShownSeconds));
         if (_messages.Count > MostKept)
             _messages.RemoveAt(0);
-        return message;
+        return clean;
     }
 }

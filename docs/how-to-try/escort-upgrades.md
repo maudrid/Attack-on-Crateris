@@ -31,7 +31,7 @@ godot --path game -- --join 127.0.0.1 --name Guest --id guest-1
 
 *[since endgame item 9 a guest's first join plays the intro on its screen first, its escort joining when it ends (Esc ends it); add `--skip-intro` to the guest to follow the steps as written]*
 
-The host gives the guest some resource units (T opens the giving screen; Page Up gives 100 more; Enter gives them). The guest flies into the starbase by Earth (left from where it undocks, a touch of thrust) and docks, then Outfit Starship, Modules:
+The host gives the guest some resource units (G opens the giving screen; Page Up gives 100 more; Enter gives them). The guest flies into the starbase by Earth (left from where it undocks, a touch of thrust) and docks, then Outfit Starship, Modules:
 
 1. **Thrusters and jets.** Up to the drive row (the top), or the jets under it: Enter on an empty slot offers the fusion thruster (or the turning jets), as the flagship's screen does, and Enter buys it for 500. The escort's kit has two of each; it may hold 8 thrusters and 6 jets, and Left and Right pass the plated slots.
 2. **Crew pods and fuel tanks.** In the module row Enter on an empty slot opens the choice on the crew pod (2,000), then the storage bay, the fuel tank (500) and the combat modules; never the high-efficiency fuel system. The kit has one fuel tank; it may hold 4 tanks and 2 crew pods.

@@ -155,20 +155,20 @@ public class HostPauseTests
         var me = new PlayerSession(systems, names, "guest", TestContent.Shapes.HyperFlagship.Count);
         me.Observe(world.Snapshot());
         me.NextInput(ShipInput.None);
-        Assert.Contains("T: give another player something", me.StatusLines());
+        Assert.Contains("G: give another player something", me.StatusLines());
         var selected = me.OrbitMenu!.Selected;
 
         world.SetHostPause(true);
         world.Step();   // a later frame's snapshot (one for the same frame is ignored)
         me.Observe(world.Snapshot());
         Assert.True(me.HostPaused);
-        // The orbit menu's keys wait, the giving screen doesn't open (saying why), and T isn't offered.
+        // The orbit menu's keys wait, the giving screen doesn't open (saying why), and G isn't offered.
         me.PressMenu(MenuKey.Down);
         Assert.Equal(selected, me.OrbitMenu.Selected);
         me.ToggleTrade();
         Assert.Null(me.Trade);
         Assert.Equal("The host has paused the game.", me.Notice);
-        Assert.DoesNotContain("T: give another player something", me.StatusLines());
+        Assert.DoesNotContain("G: give another player something", me.StatusLines());
 
         world.SetHostPause(false);
         world.Step();

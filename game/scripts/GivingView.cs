@@ -39,7 +39,7 @@ public partial class GivingView : Node2D
     public IReadOnlyList<string> Words { get; private set; } = Array.Empty<string>();
 
     /// <summary>The keys, in the message strip.</summary>
-    public const string Keys = "Up, down: the row. Left, right: who, how much (PgUp, PgDn: more). Enter: give. T, Esc, Backspace: close";
+    public const string Keys = "Up, down: the row. Left, right: who, how much (PgUp, PgDn: more). Enter: give. G, Esc, Backspace: close";
 
     public GivingView() => TextureFilter = TextureFilterEnum.Nearest;
 

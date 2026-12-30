@@ -551,7 +551,7 @@ public partial class AboutScreen : PanelContainer
         "Lander: left and right turn, up drives, Space fires, Esc takes off.\n" +
         "Battle: left and right turn, up thrusts, Space fires, Shift is the special weapon, Esc retreats where that's allowed.\n" +
         "Talks: up and down choose a reply, Enter says it, left and right page back and on, Esc skips the lines, then shows the summary.\n" +
-        "T: give another player something. P or Pause: pause the game (the host).\n" +
+        "T: write to the other players. G: give another player something. P or Pause: pause the game (the host).\n" +
         "F1: this screen. F3: debug text. F10: quit. F11: fullscreen.";
 
     public AboutScreen() : this("")

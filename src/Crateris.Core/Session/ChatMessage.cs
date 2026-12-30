@@ -21,18 +21,25 @@ public sealed record ChatMessage(string FromId, string From, string Text)
     /// <summary>The most characters (code points) a message has.</summary>
     public const int MostChars = 200;
 
+    /// <summary>The most characters a writer's name has in the chat: what a player's name may have (<see cref="Net.Protocol.MostNameChars"/>).</summary>
+    public const int MostNameChars = Net.Protocol.MostNameChars;
+
+    /// <summary>The message with its text and its writer's name cleaned (a name with nothing in it "?"); null if the text has nothing to say.</summary>
+    public ChatMessage? Cleaned() =>
+        Clean(Text) is { } text ? this with { From = Clean(From, MostNameChars) ?? "?", Text = text } : null;
+
     // The zero-width joiner and non-joiner: format characters some scripts and emoji are written with.
     private const int NonJoiner = 0x200C, Joiner = 0x200D;
 
     /// <summary>
     /// A text as a message has it, whoever sent it: one line of at most
-    /// <see cref="MostChars"/> characters, each run of spaces, line breaks and
+    /// <paramref name="most"/> characters, each run of spaces, line breaks and
     /// control characters one space and none at the ends; format characters
     /// (those that turn a line's direction round among them) but the two
     /// joiners, and private and unassigned ones, left out. Null if nothing is
     /// left to say.
     /// </summary>
-    public static string? Clean(string? text)
+    public static string? Clean(string? text, int most = MostChars)
     {
         var clean = new StringBuilder();
         int count = 0;
@@ -49,7 +56,7 @@ public sealed record ChatMessage(string FromId, string From, string Text)
             if (category is UnicodeCategory.Format && !joiner
                     || category is UnicodeCategory.PrivateUse or UnicodeCategory.OtherNotAssigned or UnicodeCategory.Surrogate)
                 continue;
-            if (count + (space ? 2 : 1) > MostChars)
+            if (count + (space ? 2 : 1) > most)
                 break;
             if (space)
             {

@@ -1470,14 +1470,14 @@ public sealed class HostSession : IHosted
     /// <summary>
     /// A player wrote something to everyone (the host's own through here
     /// too): it goes to all in the game under the name the host has for them,
-    /// cleaned (<see cref="ChatMessage.Clean"/>), whatever the world is doing, a pause or
+    /// both cleaned (<see cref="ChatMessage.Cleaned"/>), whatever the world is doing, a pause or
     /// a talk too. False if there's nothing in it, or no such player is in the game.
     /// </summary>
     public bool Chat(string id, string text)
     {
-        if (World.Find(id) is not { Present: true } player || ChatMessage.Clean(text) is not { } clean)
+        if (World.Find(id) is not { Present: true } player || new ChatMessage(id, player.Name, text).Cleaned() is not { } message)
             return false;
-        _chat.Add(new ChatMessage(id, player.Name, clean));
+        _chat.Add(message);
         return true;
     }
 

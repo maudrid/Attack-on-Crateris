@@ -58,6 +58,11 @@ public class ChatTests
         string rockets = string.Concat(Enumerable.Repeat("\U0001F680", 201));
         Assert.Equal(200, ChatMessage.Clean(rockets)!.EnumerateRunes().Count());
         Assert.Equal(rockets[..400], ChatMessage.Clean(rockets));
+        // A writer's name is cleaned too, to a name's length, and never nothing.
+        Assert.Equal(new ChatMessage("a", "Ann x", "Hi"), new ChatMessage("a", "\u202EAnn\u2028x\u200B", " Hi").Cleaned());
+        Assert.Equal(new string('n', ChatMessage.MostNameChars), new ChatMessage("a", new string('n', 500), "Hi").Cleaned()!.From);
+        Assert.Equal("?", new ChatMessage("a", "\u200B", "Hi").Cleaned()!.From);
+        Assert.Equal("Ann", new PlayerChat().Show(new ChatMessage("a", "Ann\u200B", "Hi"))!.From);
         // A space that would be the last one isn't left at the end.
         Assert.Equal(new string('a', 199), ChatMessage.Clean(new string('a', 199) + " b"));
         Assert.Equal(new string('a', 198) + " b", ChatMessage.Clean(new string('a', 198) + " bc"));
@@ -119,6 +124,8 @@ public class ChatTests
         for (int i = 0; i < 200; ++i)
             Assert.Equal(PlayerChat.Pressed.Typing, chat.Press(null, "\U0001F680"));
         Assert.Equal(PlayerChat.Pressed.Refused, chat.Press(null, "a"));
+        Assert.Equal(200, chat.Entry!.Length);
+        Assert.Equal(PlayerChat.Pressed.Refused, chat.Press(TextKey.Select, "a"));   // with an Enter too: not sent cut short
         Assert.Equal(200, chat.Entry!.Length);
         chat.Press(TextKey.Backspace, null);
         Assert.Equal(PlayerChat.Pressed.Typing, chat.Press(null, "a"));
@@ -208,6 +215,114 @@ public class ChatTests
         Assert.Empty(fresh.Chat.Shown);
     }
 
+    // A guest flying in hyperspace beside the host.
+    private static PlayerSession Flying(HostSession host)
+    {
+        host.Hello(1, "a", "Ann", Protocol.Version);
+        host.World.UndockShown("a");
+        host.World.PutInHyperspace("a");
+        var me = new PlayerSession(Systems, null, "a", 32);
+        me.Observe(host.World.Snapshot());
+        return me;
+    }
+
+    [ContentFact]
+    public void WithTheLineOpenTheShipTakesNoKeysAndTheWorldGoesOn()
+    {
+        var host = NewHost();
+        var me = Flying(host);
+        Assert.Equal(ShipInput.Thrust, me.NextInput(ShipInput.Thrust));
+        Assert.Contains("T: write to the other players", me.StatusLines());
+        Assert.DoesNotContain(PlayerSession.ChatKeys, me.MessageLines());
+        me.OpenChat();
+        Assert.NotNull(me.Chat.Entry);
+        Assert.Equal(ShipInput.None, me.NextInput(ShipInput.Thrust | ShipInput.Fire));
+        Assert.Contains(PlayerSession.ChatKeys, me.MessageLines());
+        Assert.False(host.World.HostPaused || host.World.StoryPaused);
+        me.PressChat(null, "Hello");
+        me.PressChat(TextKey.Select, null);
+        Assert.Null(me.Chat.Entry);
+        Assert.Equal(new[] { "Hello" }, me.Chat.TakeSent());
+        Assert.Equal(ShipInput.Thrust, me.NextInput(ShipInput.Thrust));
+    }
+
+    [ContentFact]
+    public void TIsALetterWhereTextIsTypedAndNothingUnderReallyQuit()
+    {
+        var me = Flying(NewHost());
+        Assert.True(me.ChatHasKey);
+        me.AskQuit();
+        Assert.False(me.ChatHasKey);
+        me.OpenChat();
+        Assert.Null(me.Chat.Entry);
+        me.PressMenu(MenuKey.Cancel);
+        Assert.Null(me.QuitBox);
+        // Over the flight menu it opens, and the menu's still there after.
+        me.PressMenu(MenuKey.Cancel);
+        Assert.NotNull(me.FlightMenu);
+        me.OpenChat();
+        Assert.NotNull(me.Chat.Entry);
+        me.PressChat(TextKey.Cancel, null);
+        Assert.NotNull(me.FlightMenu);
+        // The game menu's Settings, its captain's name being typed.
+        foreach (var key in new[] { MenuKey.Down, MenuKey.Down, MenuKey.Select, MenuKey.Down, MenuKey.Down, MenuKey.Down, MenuKey.Select,
+                     MenuKey.Down, MenuKey.Down, MenuKey.Select })
+            me.PressMenu(key);
+        Assert.NotNull(me.NameEntry);
+        Assert.False(me.ChatHasKey);
+        me.PressName(TextKey.Cancel, null);
+        Assert.True(me.ChatHasKey);
+        // The intro has the keys, and a line open as it starts closes, as under the game over.
+        me.OpenChat();
+        me.Advance(0.1);
+        Assert.NotNull(me.Chat.Entry);
+        me.PlayIntro();
+        me.Advance(0.1);
+        Assert.Null(me.Chat.Entry);
+        Assert.False(me.ChatHasKey);
+    }
+
+    [ContentFact]
+    public void ALineOpenAsTheGameEndsClosesSoTheGameOverHasTheKeys()
+    {
+        var me = Flying(NewHost());
+        me.OpenChat();
+        me.ShowBattleNotice(new BattleNotice(BattleNoticeKind.GameOver));
+        Assert.Equal(PlayerScreen.GameOver, me.Screen);
+        me.Advance(0.1);
+        Assert.Null(me.Chat.Entry);
+        me.OpenChat();
+        Assert.Null(me.Chat.Entry);
+    }
+
+    [ContentFact]
+    public void AloneTheHostIsToldThereIsNoOneToWriteTo()
+    {
+        var host = NewHost();
+        var me = new PlayerSession(Systems, null, "host", 32) { GuestCount = () => host.Guests };
+        me.Observe(host.World.Snapshot());
+        me.OpenChat();
+        Assert.Null(me.Chat.Entry);
+        Assert.Equal(PlayerSession.ChatAlone, me.Notice);
+        Assert.DoesNotContain("T: write to the other players", me.StatusLines());
+        host.Hello(1, "a", "Ann", Protocol.Version);
+        me.OpenChat();
+        Assert.NotNull(me.Chat.Entry);
+    }
+
+    [ContentFact]
+    public void TooFastIsSaidAndTheTextKept()
+    {
+        var me = Flying(NewHost());
+        for (int i = 0; i < PlayerChat.Burst; ++i)
+            me.Chat.Say("x");
+        me.OpenChat();
+        me.PressChat(null, "more");
+        me.PressChat(TextKey.Select, null);
+        Assert.Equal("more", me.Chat.Entry!.Text);
+        Assert.StartsWith("Not so fast", me.Notice);
+    }
+
     // ------------------------------------------------------------ the host
 
     [ContentFact]
@@ -238,6 +353,22 @@ public class ChatTests
         Assert.False(host.GuestChat(1, "gone"));
         Assert.False(host.Chat("a", "gone"));
         Assert.Empty(host.TakeChat());
+    }
+
+    [ContentFact]
+    public void AfterALoadInTheSessionAGuestWritesAgainOnceBackInTheGame()
+    {
+        var host = NewHost();
+        host.Hello(1, "a", "\u202EAnn", Protocol.Version);
+        string saved = host.SaveJson()!;
+        Assert.True(host.GuestChat(1, "before"));
+        Assert.Equal(new[] { 1L }, host.LoadInSession(saved, Systems, TestContent.Shapes));
+        Assert.Equal(new[] { new ChatMessage("a", "Ann", "before") }, host.TakeChat());   // taken before the load: still sent on
+        Assert.False(host.GuestChat(1, "between"));
+        Assert.Empty(host.TakeChat());
+        Assert.True(Protocol.Accepted(host.Hello(1, Protocol.EncodeHandshake(new Protocol.Hello("a", "Ann", false, host.Game)))!.Result));
+        Assert.True(host.GuestChat(1, "after"));
+        Assert.Equal(new[] { "after" }, Texts(host.TakeChat()));
     }
 
     [ContentFact]

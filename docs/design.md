@@ -92,7 +92,7 @@ Every rule below is decided, and built unless its row says otherwise. Some value
 | Battle salvage | Fungible rewards split equally between the players in the battle when it's won. In UQM salvage is only resource units, paid per enemy ship destroyed | Players whose ship was destroyed, who retreated or who disconnected get none; in UQM too, fleeing earns nothing (`docs/differences.md` row 18) |
 | Targeting | Enemy ships, weapons and specials target the nearest opponent | Matches UQM's `TrackShip`, so most ship code ports unchanged |
 | Planet landing | Players on the same planet share one landing screen, each with their own lander | Each mineral, bio or energy node can be taken once |
-| Chat | Text chat between players, in every activity: T opens the line, everyone reads everything. **Being built** (`docs/plans/chat.md`) | New; UQM has none |
+| Chat | Text chat between players, in every activity: T opens the line, everyone in the game reads everything. **Built in the story game; Super Melee's waits for the owner** (`docs/plans/chat.md`) | New; UQM has none |
 | Notices | A player is told when another player's doing changes their game, e.g. a race's ships holding off because another player is meeting them, and how that meeting ended (the owner, 2026-11-17) | New; UQM has one player. From stage 3b-1 on (`docs/plans/stage-3b.md`, decision 11), each stage adding its events |
 | Alien ships' standing | A system's ships of a race stand down toward every player when one player meets them, and turn on everyone after anyone's battle with them there (the owner, 2026-11-17) | Shared, not per player; lasts until every player has left the system (stage 3b, decision 8) |
 | Battles | A battle shows as a marker at its location in the solar system or in hyperspace, visible to the other players there. A player joins by flying into the marker, the same way an alien ship that reaches you starts an encounter. All players in the battle fight at once | "Nearby" means reaching the marker in flight (within 8 pixels, a setting). Bigger arenas |
@@ -245,7 +245,7 @@ To do:
 - [ ] **Contact the UQM community.** Meant to come before going public; the first alpha went out without it (the owner's decision, 2026-12-30)
 - [ ] **Consult a lawyer**, on the content notice, and on the license of the builds: Godot includes parts under Apache-2.0, which goes with GPLv3 but not GPLv2, while the zips' README says "version 2 or later" (see Licensing). Also meant to come before a public release
 - [ ] **The name:** search the USPTO and EUIPO trademark registers for Attack on Crateris, and register a domain. The name itself was checked for collisions on 2026-10-31
-- [ ] **Text chat between players:** being built, the story game first, then Super Melee (`docs/plans/chat.md`)
+- [ ] **Text chat between players:** built in the story game; Super Melee's is planned (`docs/plans/chat.md`, item 3)
 - [ ] **The undocking scene** a joining player sees: a message stands in for it
 
 To set by playtesting (each is a placeholder now):

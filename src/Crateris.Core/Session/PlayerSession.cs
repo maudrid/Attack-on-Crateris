@@ -858,7 +858,7 @@ public sealed partial class PlayerSession
                 _waitForRelease = false;
             input = Me?.Activity is Activity.Orbit or Activity.Talk or Activity.Starbase || StoryPaused || Trade is not null
                     || Screen == PlayerScreen.BattleWon || FlightMenu is not null || GameMenu is not null || QuitBox is not null
-                    || AtWreck || _waitForRelease || StarMapOpen
+                    || AtWreck || _waitForRelease || StarMapOpen || Chat.Entry is not null
                 ? ShipInput.None : keys;   // on the surface, the lander's keys
         }
         if (Entering || JourneyShown is not null || IntroPlaying)
@@ -2297,9 +2297,11 @@ public sealed partial class PlayerSession
             _messageTime += seconds;
             Chat.Advance(seconds);
         }
+        if (Screen is PlayerScreen.GameOver or PlayerScreen.Intro)
+            Chat.Close();   // those have the keys, and cover the line
         StepStarMap(seconds);   // the star map's frames (stage 6b item 7)
-        if (Trade is not null)
-            held = HeldKeys.None;   // the arrows are the giving screen's then, not the landing site's
+        if (Trade is not null || Chat.Entry is not null)
+            held = HeldKeys.None;   // the arrows are the giving screen's then, or the chat's, not the landing site's
         if (OrbitMenu == null || StoryPaused || HostPaused || GameOver)
             return;   // the scans wait for the story too, and for the host's pause; under the game over, stop (audit finding F64)
         OrbitMenu.Advance(seconds, held);
@@ -2486,6 +2488,8 @@ public sealed partial class PlayerSession
         if (_messageTime < KeyHelpSeconds)
             lines.Add("F1: the keys");
         lines.Add(Notice);
+        if (Chat.Entry is not null)
+            lines.Add(ChatKeys);
         if (WorldHeldForMenu && Snapshot?.Ships.Count > 1)   // alone, it's as UQM's menu holds its game
             lines.Add(WorldHeldLine);
         if (GameMenu is not null && !SaveScreenUp && QuitBox is null)
@@ -2638,7 +2642,9 @@ public sealed partial class PlayerSession
         bool onLog = Screen == PlayerScreen.HypnosisLog;
         if (Trade is null && Me?.Wrecked != true && TradeScreen.Others(Snapshot, PlayerId).Count > 0 && !StoryPaused && !HostPaused && !TalkShown
                 && JourneyShown is null)   // giving waits while a talk goes on
-            lines.Add("T: give another player something");
+            lines.Add("G: give another player something");
+        if (ChatHasKey && !Alone)
+            lines.Add("T: write to the other players");
         if (Me?.IsHost == true && !HostPaused)
             lines.Add("P or Pause: pause the game");
         if (!onLog)

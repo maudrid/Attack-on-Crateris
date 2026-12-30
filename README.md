@@ -70,6 +70,7 @@ Windows may say it protected your PC, as the game isn't signed: choose *More inf
 | Enter | Select |
 | Space, Shift | Fire, special weapon |
 | Esc | Open the menu, or go back. **In a battle: retreat**, where that's allowed |
+| T | Write to the other players |
 | F1, F11, F10 | All the keys, fullscreen, quit |
 
 ## Play with friends

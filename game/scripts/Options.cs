@@ -41,7 +41,7 @@ namespace Crateris.Game;
 /// starmap:open, starmap:close, autopilot:X:Y (universe units) and autopilot:clear send the star map's messages to the
 /// host, a frame each, the map itself not opened: stage 6b item 2; mapkey:NAME:N holds a key down on the player's own
 /// star map for N frames, NAME a key as UQM's menu.key names it (Up, Down, Left, Right, Return, Escape, Tab, PageUp,
-/// PageDown, /, F6...), and maptype:TEXT types TEXT on it (its search): stage 6b item 7),
+/// PageDown, /, F6...), and maptype:TEXT types TEXT on it (its search): stage 6b item 7), and chat:TEXT writes TEXT to the other players (docs/plans/chat.md),
 /// --first-run-use FILE (the first-run screen acts as if the player chose
 /// that file), --quit-after FRAMES, --quit-after-join FRAMES (host), --report FILE (write what happened as JSON),
 /// --save FILE (the game saved to this file, not to an autosave; a relative path, a bare name too, is from Godot's

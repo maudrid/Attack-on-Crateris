@@ -33,6 +33,13 @@ public partial class MessageStrip : Control
         SetAnchorsPreset(LayoutPreset.FullRect);
     }
 
+    /// <summary>How high the strip stands from the window's foot: 0 with nothing to say.</summary>
+    public float Height { get; private set; }
+
+    private static float HeightOf(IReadOnlyList<string> lines) => lines.Count * LineHeight + 4;
+
+    private static float WidthOf(string s) => ThemeDB.FallbackFont.GetStringSize(s, HorizontalAlignment.Left, -1, FontSize).X;
+
     /// <summary>Shows these texts, each on lines of its own; none hides the strip.</summary>
     public void Show(IReadOnlyList<string> lines)
     {
@@ -41,21 +48,26 @@ public partial class MessageStrip : Control
         if (lines.SequenceEqual(_lines))
             return;
         _lines = lines;
+        Height = Wrapped() is { Count: > 0 } wrapped ? HeightOf(wrapped) : 0;
         QueueRedraw();
+    }
+
+    private List<string> Wrapped()
+    {
+        float width = SisScreen.StatusAt.X - SisScreen.ScreenAt.X - 2 * Margin;
+        // Short ones share one line.
+        string together = string.Join(" \u2022 ", _lines);
+        var texts = !together.Contains('\n') && WidthOf(together) <= width ? new[] { together } : _lines;
+        return texts.SelectMany(l => GivingScreen.Wrap(l, MostLines, s => WidthOf(s) <= width)).TakeLast(MostLines).ToList();
     }
 
     public override void _Draw()
     {
         var font = ThemeDB.FallbackFont;
-        float width = SisScreen.StatusAt.X - SisScreen.ScreenAt.X - 2 * Margin;
-        float WidthOf(string s) => font.GetStringSize(s, HorizontalAlignment.Left, -1, FontSize).X;
-        // Short ones share one line.
-        string together = string.Join(" \u2022 ", _lines);
-        var texts = !together.Contains('\n') && WidthOf(together) <= width ? new[] { together } : _lines;
-        var wrapped = texts.SelectMany(l => GivingScreen.Wrap(l, MostLines, s => WidthOf(s) <= width)).TakeLast(MostLines).ToList();
+        var wrapped = Wrapped();
         if (wrapped.Count == 0)
             return;
-        float height = wrapped.Count * LineHeight + 4, top = SisScreen.Window.Y - height;
+        float height = HeightOf(wrapped), top = SisScreen.Window.Y - height;
         DrawRect(new Rect2(SisScreen.ScreenAt.X, top, wrapped.Max(WidthOf) + 2 * Margin, height), new Color(0, 0, 0, 0.75f));
         for (int i = 0; i < wrapped.Count; ++i)
             DrawString(font, new Vector2(SisScreen.ScreenAt.X + Margin, top + 2 + i * LineHeight + 14), wrapped[i],

@@ -321,8 +321,8 @@ public class TradingTests
         Assert.DoesNotContain(me.StatusLines(), l => l.Contains("give", StringComparison.OrdinalIgnoreCase));
         int closed = 0;
         me.TradeClosed += () => ++closed;
-        me.ToggleTrade();   // T closes it, saying so once
-        Assert.Contains("T: give another player something", me.StatusLines());
+        me.ToggleTrade();   // G closes it, saying so once
+        Assert.Contains("G: give another player something", me.StatusLines());
         Assert.Equal(1, closed);
     }
 
@@ -437,7 +437,7 @@ public class TradingTests
         me.ToggleTrade();
         Assert.Null(me.Trade);
         Assert.Equal("Not during a talk.", me.Notice);
-        Assert.DoesNotContain("T: give another player something", me.StatusLines());
+        Assert.DoesNotContain("G: give another player something", me.StatusLines());
     }
 
     [ContentFact]

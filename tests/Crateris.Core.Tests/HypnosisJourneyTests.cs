@@ -222,7 +222,7 @@ public class HypnosisJourneyTests
         // The journey's end before the snapshot with the ship back (review round 1: the reliable messages and the
         // snapshots go on channels of their own): the screen stays the log, black, until the ship is seen again
         // or a talk is shown, which then fades in from the black.
-        Assert.DoesNotContain("T: give another player something", me.StatusLines());
+        Assert.DoesNotContain("G: give another player something", me.StatusLines());
         Assert.DoesNotContain("F1: about and credits", me.StatusLines());
         me.ShowJourney(-1);
         Assert.Equal((null, (int?)2, PlayerScreen.HypnosisLog), (me.Journey, me.JourneyShown, me.Screen));
@@ -230,7 +230,7 @@ public class HypnosisJourneyTests
         me.ToggleTrade();
         Assert.Null(me.Trade);
         Assert.Equal(ShipInput.None, me.NextInput(ShipInput.Thrust));
-        Assert.DoesNotContain("T: give another player something", me.StatusLines());
+        Assert.DoesNotContain("G: give another player something", me.StatusLines());
         Assert.Contains("The captain's log:", me.StatusLines());
         var fade = new ScreenFade();
         fade.Follow(null, false, false, 0, me.JourneyShown);
