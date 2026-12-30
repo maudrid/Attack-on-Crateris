@@ -78,6 +78,8 @@ The content is in the `content` folder inside it, with the 3DO voices and music 
 | Space, Shift | Fire, special weapon |
 | Esc | Open the menu, or go back. **In a battle: retreat**, where that's allowed |
 | T | Write to the other players |
+| G | Give another player something |
+| P, Pause | Pause the game (the host) |
 | F1, F11, F10 | All the keys, fullscreen, quit |
 
 ## Play with friends
