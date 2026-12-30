@@ -1,6 +1,6 @@
 # Online lobby: join codes, then a list of open games
 
-**Status:** a plan, waiting for the owner's answers (see "Questions for the owner"). Nothing is built. The owner chose on 2026-12-30: codes through a Cloudflare Durable Object, the game staying on ENet; and asked for a list of open games from the same service, with two choices for the host: advertise the game or not, protect it with a password or not; and for the host to kick or ban a player, with `/kick` and `/ban` in the chat, a ban for good or for a time. They have a Cloudflare account for it. The same day they added: the service's address can be set by the player, the list shows a ping, and advertising doesn't wait for the UQM community or a lawyer.
+**Status:** a plan, waiting for the owner's answers (see "Questions for the owner"). The trial (item 1) is done and works; no game code is written. The owner chose on 2026-12-30: codes through a Cloudflare Durable Object, the game staying on ENet; and asked for a list of open games from the same service, with two choices for the host: advertise the game or not, protect it with a password or not; and for the host to kick or ban a player, with `/kick` and `/ban` in the chat, a ban for good or for a time. They have a Cloudflare account for it. The same day they added: the service's address can be set by the player, the list shows a ping, and advertising doesn't wait for the UQM community or a lawyer.
 
 ## Goal
 
@@ -12,7 +12,7 @@ Joining by address stays, and needs no service.
 
 ## The host's two choices
 
-Made on the host screen ("The screens"), which shows whenever a game is hosted from the main menu: New Game's Host, a save picked on Load Game, and Super Melee (only the password there, until it has chat to kick and ban with: see "Kick and ban").
+Made on the host screen ("The screens"), which shows whenever a game is hosted from the main menu: New Game's Host, a save picked on Load Game, and Super Melee (only the password there, until its chat has the commands to kick and ban with: see "Kick and ban").
 
 | | No password | Password |
 | --- | --- | --- |
@@ -61,7 +61,7 @@ It's today's host screen with lines to choose on, so hosting takes no more key p
 - **Password:** Enter types in it, an empty one is none. While it's typed the last lines say "At least 8 characters. Don't use one you use elsewhere."; a shorter one is refused, the line still open. It's shown in full while its line is lit, so the host can read it out, and as stars otherwise.
 - **Turning Advertise on for the first time** asks for the name others will see, if the player never chose one.
 - **No service** (offline, the allowance used up, or turned off in Setup): Code says why, and Advertise can't be turned on.
-- **During a story game** it opens from the game menu's Settings, as "Hosting" (a guest's Settings hasn't it), Play then saying "Back to the game". The world goes on under it but for a host who's alone, as under the game menu. **In Super Melee** a "Hosting" button on the host's setup screen, over Quit; its Advertise line comes once Super Melee has chat.
+- **During a story game** it opens from the game menu's Settings, as "Hosting" (a guest's Settings hasn't it), Play then saying "Back to the game". The world goes on under it but for a host who's alone, as under the game menu. **In Super Melee** a "Hosting" button on the host's setup screen, over Quit; its Advertise line comes once Super Melee's chat has the commands.
 
 ### Joining: Join a game
 
@@ -215,7 +215,7 @@ Codes first (items 1 to 4), then the list (5 and 6), then `/set` and the documen
 
 0. **Kick and ban in the story game (M).** The table of commands (made for `/set` to join later), the commands and `/help`, completing them, their answers, the list of bans and its file, the refusal at the hello and what the player's told (a protocol change). By id and address; the key, the code and the password join them in items 4 and 5. Tests; a scenario in the network test.
 
-1. **A trial between two real networks (S).** Hole punching with Godot's ENet, addresses swapped by hand, no service: does ENet take the port STUN used, does the opening stay alive for 10 minutes, does a guest get in with UPnP off? Needs a second connection, such as a phone's hotspot, and tells us whether the rest is worth building.
+1. **A trial between two real networks (S).** Done on 2026-12-30: it works, so the rest is worth building. Results below.
 2. **The service, codes only (M).** Codes, taking one back, changing one, a guest's hashed id and address to the host's game first and its yes or no, swapping addresses, limits, its greeting (what it is, its version, the STUN server to ask), a setting that turns places and ping off, the guide to running one's own. Tests run on this computer without Cloudflare.
 3. **The game's side, without screens (M).** In `src/Crateris.Core/Net/`: a STUN client, a lobby client for whatever service address it's given (http only close to home; the one form of an address), the greeting before STUN for host and guest, the order addresses are tried in. Tests against a local stand-in.
 4. **Codes in the game (M).** The host screen shows the code, which a ban changes; the join screen's Host line takes a code or an address; Setup's Network page has the two lines, on or off and the service's address, tried as it's typed; `--lobby` and `--no-lobby`; a code with `@` and a service's address, shown and taken, asking before a service that's neither the default nor the player's own, and none contacted with online codes and games off; the join screen's line longer and scrolling. The project's service is put up and its address made the default. The host screen warns when the router's own address isn't a public one (the provider shares it, so a forwarded port won't work); today it says the port is open. The README gets the Tailscale way. **Then stop for the owner to try it with friends.**
@@ -227,11 +227,28 @@ Codes first (items 1 to 4), then the list (5 and 6), then `/set` and the documen
 7. **`/set` (S to M).** After item 6; which settings, the owner says then.
 8. **Documents (S).** `docs/how-to-try/online.md`, the design's network rows, the README, the release notes.
 
+## The trial's results (item 1, 2026-12-30)
+
+Between the owner's desktop behind their home router and a laptop on a phone's hotspot (mobile data), with a small Godot 4.7.2 program doing what "How it works" says; the addresses were swapped over ssh, and the router wasn't asked to open a port.
+
+| Run | Host behind the router | Host on the phone |
+| --- | --- | --- |
+| Hole punching, the guest joining at once | In on the first try, 0.12 s | In on the first try, 0.07 s |
+| The same without the host's punching packets | Never in, 3 tries of 4 s | Never in, 3 tries of 4 s |
+| The host waiting 10 minutes first, a keepalive every 20 s | In, 0.05 s | In, 0.08 s |
+| The host waiting 10 minutes first, no keepalive | In, 0.06 s | In, 0.09 s |
+
+- **ENet takes the port STUN used**, once the STUN socket is closed, as host (`CreateServer`) and as guest (`localPort`).
+- **The traffic** (200 bytes 24 times a second each way, 15 or 20 s a run): 1 of 2,418 packets lost; the round trip 48 to 49 ms in the middle, 95% under 76 to 90 ms but for one run's 214.
+- **Both networks were of the easy kind:** each kept the game's port number, and gave two STUN servers the same address. So it says nothing of networks that give each destination another port, where the plan has the join fail and say so.
+- **The keepalive wasn't shown to be needed here:** the punching packets alone got the guest in after 10 minutes, as these networks give the same port again. It stays in the plan for routers that wouldn't.
+- **Not tried:** two home routers (item 4's stop, with friends, does that), IPv6, a host's router restarting.
+
 ## Questions for the owner
 
 Answered (2026-12-30): the host chooses whether to advertise and whether to set a password, which replaces the host saying yes to each stranger; the host kicks and bans from the chat; the owner has a Cloudflare account; the service's address is a setting; the list shows a ping; and advertising doesn't wait for the UQM community and a lawyer to be asked (question 5), which stay in `design.md`'s open items.
 
-1. **The trial (item 1)** needs the owner for a few minutes, with a second internet connection.
+1. **The trial (item 1).** Done, on 2026-12-30.
 2. **Codes for every hosted game?** Recommended: yes, with a setting to turn them off. It means the game contacts Cloudflare whenever you host.
 3. **Bans in every game you host, and by internet address too** (for 7 days at most)? Recommended: yes to both, as an id alone is easily changed.
 4. **Names strangers see.** Recommended: no filter or reporting to begin with, only cleaned as chat's are and kept short; whoever runs the service can hide an entry.
