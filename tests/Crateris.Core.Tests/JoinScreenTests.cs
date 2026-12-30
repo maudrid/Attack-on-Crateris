@@ -105,18 +105,19 @@ public class JoinScreenTests
     [Fact]
     public void ATextEntryHoldsUnderItsBufferOfFortyNineBytes()
     {
-        var s = Screen(new string('a', 60));
-        Assert.Equal(48, s.Address.Length);   // strncpy'd into the widget's buffer
+        var s = Screen(port: new string('a', 60));
+        Assert.Equal(48, s.PortText.Length);   // strncpy'd into the widget's buffer
+        To(s, JoinWidget.Port);
         s.Press(TextKey.Select);
         s.Press(null, "b");
-        Assert.Equal(new string('a', 48), s.Value(JoinWidget.Host));   // no room
+        Assert.Equal(new string('a', 48), s.Value(JoinWidget.Port));   // no room
         s.Press(TextKey.Backspace);
         s.Press(null, "é");   // two bytes: 47 + 2 is 49, not under it
-        Assert.Equal(new string('a', 47), s.Value(JoinWidget.Host));
+        Assert.Equal(new string('a', 47), s.Value(JoinWidget.Port));
         s.Press(null, "b");
-        Assert.Equal(new string('a', 47) + "b", s.Value(JoinWidget.Host));
+        Assert.Equal(new string('a', 47) + "b", s.Value(JoinWidget.Port));
         // A default cut on a whole character.
-        Assert.Equal(new string('a', 47), Screen(new string('a', 47) + "é").Address);
+        Assert.Equal(new string('a', 47), Screen(port: new string('a', 47) + "é").PortText);
     }
 
     // Review round 1: a name given longer than the buffer (--name's or the system's, a player's up to 64 characters)
@@ -226,12 +227,85 @@ public class JoinScreenTests
     public void TheScreenAsWordsMarksTheFocusAndTheLineTypedIn()
     {
         var s = Screen();
-        Assert.Equal("> Host: 127.0.0.1 <  Port: 24642  Name: Ann  Connect to remote host  Cancel", s.Describe());
+        Assert.Equal("> Code or address: 127.0.0.1 <  Port: 24642  Name: Ann  Connect to remote host  Cancel", s.Describe());
         s.Press(TextKey.Down);
         s.Press(TextKey.Select);
-        Assert.Equal("Host: 127.0.0.1  > Port: 24642_ <  Name: Ann  Connect to remote host  Cancel", s.Describe());
-        Assert.Equal(new[] { "Host", "Port", "Name", "Connect to remote host", "Cancel" }, JoinScreen.Widgets.Select(JoinScreen.Label));
+        Assert.Equal("Code or address: 127.0.0.1  > Port: 24642_ <  Name: Ann  Connect to remote host  Cancel", s.Describe());
+        Assert.Equal(new[] { "Code or address", "Port", "Name", "Connect to remote host", "Cancel" }, JoinScreen.Widgets.Select(JoinScreen.Label));
         Assert.Null(s.Value(JoinWidget.Connect));
+    }
+
+    private static JoinPress Connect(JoinScreen s)
+    {
+        To(s, JoinWidget.Connect);
+        return s.Press(TextKey.Select);
+    }
+
+    private static readonly LobbyUse Own = new(LobbyAddress.TryParse("lobby.example.org"));
+
+    [Fact]
+    public void ACodeOfThePlayersOwnServiceIsJoinedByWhateverThePortLineSays()
+    {
+        var s = new JoinScreen("k7m-2qx@Lobby.example.org", "no port", "Ann", lobby: Own);
+        Assert.Equal(JoinPress.Connect, Connect(s));
+        Assert.Equal(new JoinTarget("", 0, "Ann", JoinCode.TryParse("K7M2QX@lobby.example.org")), s.Target);
+        Assert.Equal("Connecting to K7M 2QX@lobby.example.org...\nPress Esc to cancel.", s.Message);
+        // The name is looked at as with an address.
+        var nameless = new JoinScreen("k7m-2qx@lobby.example.org", "", " ", lobby: Own);
+        Assert.Equal((JoinPress.Changed, JoinScreen.NoName), (Connect(nameless), nameless.Message));
+    }
+
+    [Fact]
+    public void AStrangersServiceIsAskedAboutFirstTheLightOnNo()
+    {
+        var s = new JoinScreen("K7M 2QX@other.example.org", "24642", "Ann", lobby: Own);
+        Assert.Equal(JoinPress.Changed, Connect(s));
+        Assert.Equal((JoinState.Asking, false, MenuPair.Menu), (s.State, s.YesLit, s.SoundPair));
+        Assert.Equal("This code uses the lobby service at other.example.org, which will see your internet address. Go on?   Yes   > No <", s.Describe());
+        Assert.Equal(JoinPress.None, s.Press(TextKey.Home));
+        Assert.Equal((JoinPress.Changed, JoinState.Lines, (string?)null), (s.Press(TextKey.Select), s.State, s.Message));   // No
+        Connect(s);
+        Assert.Equal(JoinPress.Changed, s.Press(TextKey.Left));
+        Assert.True(s.YesLit);
+        Assert.Equal((JoinPress.Changed, JoinState.Lines), (s.Press(TextKey.Cancel), s.State));
+        Connect(s);
+        Assert.False(s.YesLit);   // each time anew
+        s.Press(TextKey.Right);
+        Assert.Equal((JoinPress.Connect, true), (s.Press(TextKey.Select), s.Connecting));
+        Assert.Equal("K7M 2QX@other.example.org", s.Target!.ToString());
+    }
+
+    [Theory]
+    [InlineData("K7M2QX", null, LobbyUse.NeedsService)]   // (till the game has a service of its own, a bare code says too little)
+    [InlineData("K7M2QX@other.example.org", LobbyUse.OffInSetup, LobbyUse.OffInSetup)]
+    [InlineData("K7M2QX@lobby.example.org", LobbyUse.OffForRun, LobbyUse.OffForRun)]
+    [InlineData("K7M2QA@lobby.example.org", null, "\"K7M2QA@lobby.example.org\" isn't a code: six letters and numbers, and after the @ its lobby service's address.")]
+    public void ACodeThatCantBeAskedForSaysWhy(string typed, string? off, string why)
+    {
+        var s = new JoinScreen(typed, "24642", "Ann", lobby: Own with { Off = off });
+        Assert.Equal(JoinPress.Changed, Connect(s));
+        Assert.Equal((JoinState.Problem, why), (s.State, s.Message));
+    }
+
+    [Fact]
+    public void AComputerNamedAsACodeIsReachedWithItsPort()
+    {
+        var s = new JoinScreen("htpc22:24642", "", "Ann", lobby: Own);
+        Assert.Equal(JoinPress.Connect, Connect(s));
+        Assert.Equal(new JoinTarget("htpc22", 24642, "Ann"), s.Target);
+    }
+
+    [Fact]
+    public void TheFirstLineHoldsTheLongestServicesCode()
+    {
+        string longest = "K7M 2QX@http://" + new string('a', 60) + ".example/" + new string('b', LobbyAddress.MostChars - 69);
+        Assert.NotNull(JoinCode.TryParse(longest));
+        var s = new JoinScreen(longest, "24642", "Ann");
+        Assert.Equal(longest, s.Address);
+        s.Press(TextKey.Select);
+        s.Press(null, "x");
+        s.Press(TextKey.Select);
+        Assert.Equal(longest + "x", s.Address);
     }
 
     [Fact]

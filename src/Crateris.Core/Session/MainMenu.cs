@@ -211,6 +211,9 @@ public sealed class MainMenu
     /// <summary>The join screen (with <see cref="MainMenuBox.Join"/>).</summary>
     public JoinScreen? Join { get; private set; }
 
+    /// <summary>The lobby services the player's game uses, as the join screen opens: the client's (its settings, or the command line's).</summary>
+    public Func<LobbyUse> Lobby { get; set; } = () => new LobbyUse();
+
     /// <summary>
     /// What the join screen's lines start with as it opens: the client's
     /// (the last typed in the program, the port, the player's name); kept
@@ -417,7 +420,7 @@ public sealed class MainMenu
                         Close();
                         return MainMenuPress.Closed;
                     case MenuKey.Select when JoinLit:
-                        Join = new JoinScreen(JoinLines.Address, JoinLines.Port, JoinLines.Name, Joystick);
+                        Join = new JoinScreen(JoinLines.Address, JoinLines.Port, JoinLines.Name, Joystick, Lobby());
                         (Box, JoinLit) = (MainMenuBox.Join, false);
                         return MainMenuPress.Opened;
                     case MenuKey.Select:

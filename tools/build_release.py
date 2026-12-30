@@ -408,7 +408,7 @@ def check(path, name, scratch, content):
     def play(*args):
         # Into a file: Wine's services would hold a pipe open after the game.
         with open(os.path.join(place, "said.txt"), "w+b") as out:
-            process = subprocess.Popen([*command, "--headless", "--", "--host", "--no-upnp", "--id", "host", "--name", "Host",
+            process = subprocess.Popen([*command, "--headless", "--", "--host", "--no-upnp", "--no-lobby", "--id", "host", "--name", "Host",
                                         "--port", port, "--save", at("save.json"), *args],
                                        cwd=place, env=env, stdout=out, stderr=subprocess.STDOUT, start_new_session=True)
             until, late = time.monotonic() + 180, False

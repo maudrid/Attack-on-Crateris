@@ -369,18 +369,111 @@ public class LobbyTests : IDisposable
     }
 
     [Fact]
+    public void WhateverTheServiceSaysTheGameSendsOnlySoMuch()
+    {
+        var (host, line) = Hosting();
+        double now = 1000;
+        host.Clock = () => now;
+        var place = new { address = "198.51.100.7:4000", local = Array.Empty<string>() };
+        for (int i = 0; i < 100; i++)
+        {
+            line.Say(new { type = "knock", token = $"t{i}", player = "p", seen = "198.51.100.7" });
+            line.Say(new { type = "guest", token = $"t{i}", place });
+        }
+        var answers = new List<bool>();
+        for (int i = 0; i < 100; i++)
+        {
+            Task<JsonElement?> heard = Task.Run(line.Hear);
+            Until(() => { host.Poll(); return heard.IsCompleted; }, "it's answered");
+            answers.Add(heard.Result!.Value.GetProperty("ok").GetBoolean());
+        }
+        Assert.Equal(LobbyHost.MostGuests, answers.Count(ok => ok));
+        // Said where they are once more: they've had their packets.
+        for (int i = 0; i < 100; i++)
+            line.Say(new { type = "guest", token = $"t{i}", place });
+        int sent = 0;
+        for (int i = 0; i < 2 * LobbyHost.PunchFor / LobbyHost.PunchSeconds; i++, now += LobbyHost.PunchSeconds)
+            sent += host.Poll().Count(p => p.Address == "198.51.100.7");
+        Assert.InRange(sent, 1, LobbyHost.MostGuests * (int)(LobbyHost.PunchFor / LobbyHost.PunchSeconds + 2));
+    }
+
+    [Fact]
+    public void WhatIsntTextIsPassedOver()
+    {
+        var (host, line) = Hosting();
+        line.Say("""{"type":"knock","token":"\ud800","player":"x"}""");
+        line.Say("""{"type":"\ud800"}""");
+        line.Say(new { type = "knock", token = "t", player = "p" });
+        Task<JsonElement?> heard = Task.Run(line.Hear);
+        Until(() => { host.Poll(); return heard.IsCompleted; }, "the next is answered");
+        Assert.Equal("t", heard.Result!.Value.GetProperty("token").GetString());
+        Assert.Null(LobbyPlace.Read(LobbySaid.Read("""{"address":"\ud800"}""")!.Value));
+        Assert.Empty(LobbyPlace.Read(LobbySaid.Read("""{"address":"203.0.113.9:1","local":["\ud800"]}""")!.Value)!.Local);
+    }
+
+    [Fact]
     public void ANewCodeIsAskedFor()
     {
         var (host, line) = Hosting();
-        host.NewCode();
+        Assert.False(Host().NewCode());   // (one that has none)
+        var told = new List<string>();
+        host.Told += told.Add;
+        Assert.True(host.NewCode());
         Assert.Equal("newcode", line.Hear()!.Value.GetProperty("type").GetString());
         line.Say(new { type = "hosting", code = "BBBBBB", secret = Secret, seen = "203.0.113.9" });
         Until(() => host.Code == "BBBBBB", "it has the new one");
         host.NewCode();
         line.Hear();
         line.Say(new { type = "kept", code = "BBBBBB" });
-        Until(() => { host.Poll(); return _log.Any(l => l.Contains("no new code")); }, "it's said");
+        Until(() => { host.Poll(); return told.Count == 2; }, "it's said");
         Assert.Equal((LobbyState.Open, "BBBBBB"), (host.State, host.Code));
+        Assert.Equal(new[] { $"This game's code is now BBB BBB@{_service.Address}", "This game's code stays as it was: too many new ones were asked for just now." }, told);
+    }
+
+    [Fact]
+    public void ANewCodeWantedWhileTheConnectionsBrokenIsAskedForAfter()
+    {
+        var (host, line) = Hosting();
+        line.Break();
+        var again = _service.Next();
+        again.Hear();
+        Assert.True(host.NewCode());
+        again.Say(new { type = "hosting", code = "K7M2QX", secret = Secret, seen = "203.0.113.9" });
+        Assert.Equal("newcode", again.Hear()!.Value.GetProperty("type").GetString());
+        again.Say(new { type = "hosting", code = "BBBBBB", secret = Secret, seen = "203.0.113.9" });
+        Until(() => host.Code == "BBBBBB", "it has the new one");
+        // No more after that, and that a code's no good any more is told too.
+        var told = new List<string>();
+        host.Told += told.Add;
+        again.Break();
+        var third = _service.Next();
+        third.Hear();
+        third.Say(new { type = "refused", reason = "elsewhere" });
+        Until(() => { host.Poll(); return told.Count == 2; }, "it's told");
+        Assert.StartsWith("Friends can't join by this game's code any more. Your internet address has changed.", told[1]);
+    }
+
+    [Fact]
+    public async Task AServiceIsTriedAsItsTypedInSetup()
+    {
+        Assert.StartsWith("Works, but not for friends", await LobbyTry.Ask(_service.Address));   // (at 127.0.0.1)
+        _service.Greeting = """{"service":"crateris-lobby","version":2,"stun":"127.0.0.1:1"}""";
+        Assert.Equal("That service is for another version of the game.", await LobbyTry.Ask(_service.Address));
+        _service.Greeting = "<html>";
+        Assert.Equal("That isn't a lobby service.", await LobbyTry.Ask(_service.Address));
+        _service.GreetingStatus = 503;
+        Assert.Equal("Nothing answers there.", await LobbyTry.Ask(_service.Address));
+        Assert.Contains("https", await LobbyTry.Ask(LobbyAddress.TryParse("http://203.0.113.9")!));
+    }
+
+    [Fact]
+    public void WhichServiceIsUsedIsThePlayersOwnThenTheGames()
+    {
+        var own = LobbyAddress.TryParse("lobby.example.org")!;
+        Assert.Equal((LobbyAddress.Default, own, null), (new LobbyUse().Service, new LobbyUse(own).Service, new LobbyUse(own, LobbyUse.OffInSetup).Service));
+        Assert.False(new LobbyUse(own).AsksFirst(own));
+        Assert.True(new LobbyUse().AsksFirst(own));
+        Assert.Equal(own, new LobbyUse().Take(JoinCode.TryParse("K7M2QX@lobby.example.org")!).Code!.Service);
     }
 
     [Theory]

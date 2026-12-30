@@ -155,6 +155,24 @@ public sealed class MainMenuDrawing
     }
 
     /// <summary>
+    /// A question of the port's with Yes and No to choose from: the popup's
+    /// box and words, and the answers a line under them at the box's quarter
+    /// and three quarters, as DrawConfirmationWindow has them.
+    /// </summary>
+    public DrawnMenu Question(string message, bool yesLit)
+    {
+        var popup = Popup($"{message}\n\n ");   // (a line between and one for the answers)
+        var box = popup.Rects[^1];
+        int y = box.Y + box.Height - 10;
+        var texts = popup.Texts.ToList();
+        texts.Add(new DrawnText(StarCon, StarCon.Layout(JoinScreen.YesLabel, box.X + box.Width / 4, y, TextAlign.Center),
+            yesLit ? OrbitScreenText.ConfirmHighlight : OrbitScreenText.ConfirmText));
+        texts.Add(new DrawnText(StarCon, StarCon.Layout(JoinScreen.NoLabel, box.X + box.Width * 3 / 4, y, TextAlign.Center),
+            yesLit ? OrbitScreenText.ConfirmText : OrbitScreenText.ConfirmHighlight));
+        return new DrawnMenu(popup.Rects, texts);
+    }
+
+    /// <summary>
     /// New Game's choice (the port's: host a new game or join a friend's),
     /// as DrawConfirmationWindow draws "Really Quit?": the shadowed box in
     /// the screen's middle, CONFIRM_WIN_WIDTH wide or as wide as its words

@@ -26,8 +26,8 @@ namespace Crateris.Game;
 /// is 1 to 65535)
 /// Both take --content PATH: the UQM content package (or its folder), if
 /// not the game's own downloaded copy.
-/// --name, --id, --port and --no-upnp hold for the run over the player's settings (stage 6a item 7: the name, the id,
-/// the port and UPnP Setup keeps in user://settings.json), which they don't change; --settings FILE (testing) reads and
+/// --name, --id, --port, --no-upnp, --lobby ADDRESS and --no-lobby hold for the run over the player's settings (stage 6a item 7: the name, the id,
+/// the port, UPnP and the lobby service Setup keeps in user://settings.json), which they don't change; --settings FILE (testing) reads and
 /// writes the settings in FILE instead (one that isn't there gives the defaults), so a testing run leaves the player's own alone.
 /// Testing options: --id ID (player id instead of the saved one),
 /// --script "thrust:40,right:10,none:20" (scripted input instead of keys; left, right, thrust, action, fire, takeoff
@@ -220,11 +220,14 @@ public sealed class Options
     /// <summary>The port <c>--join ADDRESS:PORT</c> names: the join's only, never a game the main menu hosts later.</summary>
     public int? JoinPort { get; private set; }
 
-    /// <summary><c>--join CODE@LOBBY</c>'s: a game's code and the lobby service it's of.</summary>
+    /// <summary><c>--join CODE</c>'s or <c>CODE@LOBBY</c>'s: a game's code and the lobby service it's of (none: the game's own).</summary>
     public JoinCode? JoinCode { get; private set; }
 
-    /// <summary>--lobby ADDRESS: the lobby service the games hosted in this run get a code from.</summary>
+    /// <summary>--lobby ADDRESS: the player's own lobby service for this run, online codes and games on, over the settings'.</summary>
     public LobbyAddress? Lobby { get; private set; }
+
+    /// <summary>--no-lobby: online codes and games off for this run.</summary>
+    public bool NoLobby { get; private set; }
 
     /// <summary>--settings FILE: the settings file instead of user://settings.json (testing; stage 6a item 7).</summary>
     public string? SettingsPath { get; private set; }
@@ -397,7 +400,7 @@ public sealed class Options
     /// --guests-in-orbit, --guests-in-battle, --quit-after-join,
     /// --bad-save-new-game) or --hello-version, all of which start the game
     /// at once as before. The run's own options (--content, --name, --id,
-    /// --port, --saves, --settings, --no-upnp, --skip-intro, --seconds-per-day, --script,
+    /// --port, --saves, --settings, --no-upnp, --lobby, --no-lobby, --skip-intro, --seconds-per-day, --script,
     /// --save-screen-keys, --report, --quit-after, --screenshot, --debug-text, --show-about,
     /// --first-run-tick, --first-run-use, --credits-speed, --menu-script,
     /// --melee-setup, --melee-script, --melee-script2)
@@ -431,12 +434,8 @@ public sealed class Options
                     o.Join = true;
                     o.Host = false;
                     string target = Next();
-                    if (target.Contains('@'))
-                    {
-                        o.JoinCode = Crateris.Core.Net.JoinCode.TryParse(target)
-                                     ?? throw new ArgumentException($"--join takes HOST[:PORT] or CODE@LOBBY, not \"{target}\"");
+                    if ((o.JoinCode = Crateris.Core.Net.JoinCode.Read(target)) is not null)
                         break;
-                    }
                     var (address, joinPort) = Protocol.ParseJoinTarget(target);
                     o.Address = address;
                     o.JoinPort = joinPort;
@@ -464,8 +463,10 @@ public sealed class Options
                 case "--no-upnp": o.UseUpnp = false; break;
                 case "--lobby":
                     string lobby = Next();
+                    o.NoLobby = false;
                     o.Lobby = LobbyAddress.TryParse(lobby) ?? throw new ArgumentException($"--lobby takes a lobby service's address, not \"{lobby}\"");
                     break;
+                case "--no-lobby": (o.NoLobby, o.Lobby) = (true, null); break;
                 case "--debug-text": o.DebugText = true; break;
                 case "--skip-intro": o.SkipIntro = true; break;
                 case "--positional-sound": o.PositionalSound = true; break;

@@ -7,6 +7,7 @@
 // (at your option) any later version.
 
 using Crateris.Core.Content;
+using Crateris.Core.Net;
 using Crateris.Core.Session;
 using Crateris.Core.World;
 using Crateris.Presentation;
@@ -144,6 +145,83 @@ public class SetupScreenTests
         n.Press(TextKey.Select);
         Assert.False(n.Settings.Upnp);
         Assert.Equal(new ClientSettings { Upnp = false }, n.Settings);
+        // Online codes and games, under it.
+        n.Press(TextKey.Down);
+        Assert.Equal((SetupLine.Online, 1), (n.Focus, n.Highlight));
+        n.Press(TextKey.Left);
+        n.Press(TextKey.Select);
+        Assert.Equal(new ClientSettings { Upnp = false, Online = false }, n.Settings);
+    }
+
+    [Fact]
+    public void TheLobbyServiceIsKeptInItsOneFormAndTriedAsItsTyped()
+    {
+        var tried = new List<(string Address, TaskCompletionSource<string> Said)>();
+        var s = OnPage(SetupLine.Network);
+        s.AskLobby = a =>
+        {
+            tried.Add((a.ToString(), new()));
+            return tried[^1].Said.Task;
+        };
+        To(s, SetupLine.Lobby);
+        Assert.Equal(("(none)", (string?)null), (s.ValueText(SetupLine.Lobby), s.NoteOf(SetupLine.Lobby)));
+        void Set(string text)
+        {
+            s.Press(TextKey.Select);
+            while (s.Text(SetupLine.Lobby) != "")
+                s.Press(TextKey.Backspace);
+            Type(s, text);
+            s.Press(TextKey.Select);
+        }
+        Set("HTTPS://Lobby.example.org/");
+        Assert.Equal((LobbyAddress.TryParse("lobby.example.org"), "lobby.example.org"), (s.Settings.Lobby, s.ValueText(SetupLine.Lobby)));
+        Assert.Equal(("lobby.example.org", "trying it..."), (Assert.Single(tried).Address, s.NoteOf(SetupLine.Lobby)));
+        Assert.False(s.Advance());
+        // Another typed meanwhile: the first's answer isn't its.
+        Set("other.example.org");
+        tried[0].Said.SetResult("Nothing answers there.");
+        Assert.False(s.Advance());
+        tried[1].Said.SetResult("Works.");
+        Assert.True(s.Advance());
+        Assert.Equal("Works.", s.NoteOf(SetupLine.Lobby));
+        Assert.Contains("(Works.)", SetupDrawing.Rows(s).Single(r => r.Focused).Text);
+        Assert.False(s.Advance());
+        // One that can't be an address is said, the setting as it was; none at all is the game's own.
+        Set("two words");
+        Assert.Equal((SetupState.Message, "\"two words\" can't be a lobby service's address: it's a name like lobby.example.org."), (s.State, s.Message));
+        Assert.Equal("other.example.org", s.Settings.Lobby?.ToString());
+        s.Press(TextKey.Cancel);
+        Set("");
+        Assert.Equal((null, null, 2), (s.Settings.Lobby, s.NoteOf(SetupLine.Lobby), tried.Count));
+        // With online codes and games off none is contacted; the one set is tried as they're turned on.
+        void Online(TextKey way)
+        {
+            To(s, SetupLine.Online);
+            s.Press(way);
+            s.Press(TextKey.Select);
+            To(s, SetupLine.Lobby);
+        }
+        Online(TextKey.Left);
+        Set("lobby.example.org");
+        Assert.Equal((2, null), (tried.Count, s.NoteOf(SetupLine.Lobby)));
+        Online(TextKey.Right);
+        Assert.Equal(3, tried.Count);
+    }
+
+    [Fact]
+    public void ALongLobbyServicesAddressShowsInPart()
+    {
+        string address = "lobby.example.org/" + new string('x', 100) + "end";
+        var s = OnPage(SetupLine.Network, new ClientSettings { Lobby = LobbyAddress.TryParse(address) });
+        To(s, SetupLine.Lobby);
+        string Shown() => SetupDrawing.Rows(s).Single(r => r.Focused).Text["Lobby service: ".Length..];
+        Assert.Equal(address[..SetupDrawing.MostShown] + "...", Shown());
+        s.Press(TextKey.Select);
+        Assert.Equal("..." + address[^SetupDrawing.MostShown..] + "_", Shown());
+        s.Press(TextKey.Home);
+        Assert.Equal("_" + address[..(SetupDrawing.MostShown / 2)] + "...", Shown());
+        s.Press(TextKey.Select);
+        Assert.Equal(address, s.Settings.Lobby!.ToString());
     }
 
     [Fact]

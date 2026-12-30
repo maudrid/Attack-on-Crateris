@@ -87,6 +87,7 @@ public partial class Main
     {
         menu.JoinLines = _joinLines ?? (_settings.JoinAddress, JoinLinePort, _name);
         menu.Joystick = _saveView.Joystick;
+        menu.Lobby = () => Lobby;
         menu.NewSetup = NewSetupScreen;   // Setup (stage 6a item 7)
         _menu = menu;
         ++_menuVisits;
@@ -195,6 +196,7 @@ public partial class Main
         if (_melee is null && !menu.OverMelee)
             _meleeView.Close();   // the last one's picture has faded out
         _menuView.Show(menu);
+        menu.Setup?.Advance();
         _setupView.Show(menu.Phase == MainMenuPhase.Menu && menu.Box == MainMenuBox.Setup ? menu.Setup : null);
         // A testing run with no key left to press would stay at the menu, or its Load screen, for ever: it ends there
         // (code 1 if the game before it ended in a failure), its report written. Not while a game runs under the join

@@ -86,10 +86,12 @@ The content is in the `content` folder inside it, with the 3DO voices and music 
 
 Everyone needs the same version of the game.
 
-1. **One player hosts:** *New Game*, then *Host*. The host screen shows the address and port to share.
+1. **One player hosts:** *New Game*, then *Host*. The host screen shows what to share: the address and port, and a code if you've set a lobby service in *Setup*, *Network*.
 2. **The others join:** *New Game*, then *Join*, and type them in. They appear beside the flagship.
 
 Over the internet, the host's router must let UDP port 24642 through. The game asks it to (UPnP), and the host screen says whether it did. If it didn't, forward the port by hand. If the screen shows no address for friends on the internet, give them your public one (a "what is my IP" website shows it).
+
+If the router can't be opened, or your provider shares one internet address among its customers, put everyone on a private network of your own with [Tailscale](https://tailscale.com/) or [ZeroTier](https://www.zerotier.com/) (both free for a few friends), and join with the host's address there.
 
 ## Build it yourself
 

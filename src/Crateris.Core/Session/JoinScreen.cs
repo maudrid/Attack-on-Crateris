@@ -28,6 +28,8 @@ public enum JoinState
     Editing,
     /// <summary>What's wrong with what was typed, in a popup: Select or Cancel goes back to the lines.</summary>
     Problem,
+    /// <summary>A question in a popup, the code being another lobby service's: whether to go on (<see cref="JoinScreen.YesLit"/>).</summary>
+    Asking,
     /// <summary>"Connecting to ..." in a popup, the guest's game started: Cancel gives it up, back to the lines.</summary>
     Connecting,
     /// <summary>The join refused or failed, said in a popup: Select or Cancel goes back to the main menu.</summary>
@@ -59,7 +61,8 @@ public sealed record JoinTarget(string Address, int Port, string Name, JoinCode?
 /// The join screen (stage 6a item 6, the stage 6 plan's rule 7): the main
 /// menu's New Game, Join, without drawing. The port's, in the look and
 /// keys of UQM's netplay connect dialog (cnctdlg.c, Super Melee's "Net..."):
-/// its lines are three text entries, the host's address ("Host"), its port
+/// its lines are three text entries, the host's code or address ("Code or
+/// address"; docs/plans/online-lobby.md), its port, for an address alone
 /// ("Port") and the player's name ("Name", the port's), then the buttons
 /// "Connect to remote host" and "Cancel"; the focus starts on the first
 /// line and Up and Down move it, wrapping (Widget_HandleEventMenuScreen);
@@ -68,7 +71,9 @@ public sealed record JoinTarget(string Address, int Port, string Name, JoinCode?
 /// cursor at the text's end, Select keeping the text, Cancel putting it back
 /// as it was; <see cref="MaxSize"/> its buffer, WIDGET_TEXTENTRY_WIDTH - 1).
 /// Connect checks what was typed (an address, ADDRESS[:PORT] as --join takes
-/// it, its port taking the Port line's place; a port 1 to 65535; a name a
+/// it, its port taking the Port line's place, or a code, with its lobby
+/// service after an @ or not: one that's neither the game's nor the player's
+/// own is asked about first, the light on No; a port 1 to 65535; a name a
 /// player may have), saying a problem in a popup, else opens "Connecting to
 /// ADDRESS:PORT..." while the client's game connects: Cancel gives it up,
 /// the host's welcome closes the screen (the game shows), and a refusal or
@@ -80,15 +85,21 @@ public sealed record JoinTarget(string Address, int Port, string Name, JoinCode?
 /// </summary>
 public sealed class JoinScreen
 {
-    /// <summary>The lines' words (UQM's game strings NETMELEE_STRING_BASE + 22, 23, 19 and 21; "Name" the port's).</summary>
-    public const string HostLabel = "Host", PortLabel = "Port", NameLabel = "Name",
+    /// <summary>The lines' words (UQM's game strings NETMELEE_STRING_BASE + 23, 19 and 21; "Code or address", UQM's "Host", and "Name" the port's).</summary>
+    public const string HostLabel = "Code or address", PortLabel = "Port", NameLabel = "Name",
         ConnectLabel = "Connect to remote host", CancelLabel = "Cancel";
 
     /// <summary>A text entry's buffer (tes.MaxSize: the widget's maxlen, WIDGET_TEXTENTRY_WIDTH - 1): the text stays under it in UTF-8 bytes.</summary>
     public const int MaxSize = 49;
 
+    /// <summary>The Code or address line's: the longest lobby service's address, its <c>http://</c>, and a code before it.</summary>
+    public const int HostMaxSize = LobbyAddress.MostChars + 18;
+
+    /// <summary>The question's answers.</summary>
+    public const string YesLabel = "Yes", NoLabel = "No";
+
     /// <summary>The problems Connect says (the port's words).</summary>
-    public const string NoAddress = "Type the host's address.", NoName = "Type your name.";
+    public const string NoAddress = "Type the game's code or its host's address.", NoName = "Type your name.";
 
     /// <summary>What the connecting popup says after "Connecting to ADDRESS:PORT..." (as UQM's "Press SPACE to cancel").</summary>
     public const string CancelHint = "Press Esc to cancel.";
@@ -99,30 +110,33 @@ public sealed class JoinScreen
 
     private readonly string[] _values = new string[3];
     private readonly JoystickAlphabet? _joystick;
+    private readonly LobbyUse _lobby;
     // The name given (whole) and its line's text as it started (cut to the buffer).
     private readonly string _givenName, _fittedName;
 
-    /// <param name="address">The Host line's text (the last typed, or empty).</param>
+    /// <param name="address">The Code or address line's text (the last typed, or empty).</param>
     /// <param name="port">The Port line's text.</param>
     /// <param name="name">The Name line's text (the player's name).</param>
     /// <param name="joystick">The joystick alphabet for the text entries (text.joyalpha; none: Up and Down do nothing in them).</param>
-    public JoinScreen(string address, string port, string name, JoystickAlphabet? joystick = null)
+    /// <param name="lobby">The lobby services the player's game uses (none given: the game's own alone).</param>
+    public JoinScreen(string address, string port, string name, JoystickAlphabet? joystick = null, LobbyUse? lobby = null)
     {
-        _values[0] = Fit(address);
-        _values[1] = Fit(port);
-        _values[2] = _fittedName = Fit(name);
+        _lobby = lobby ?? new LobbyUse();
+        _values[0] = Fit(address, HostMaxSize);
+        _values[1] = Fit(port, MaxSize);
+        _values[2] = _fittedName = Fit(name, MaxSize);
         _givenName = name ?? "";
         _joystick = joystick;
     }
 
     // strncpy into the widget's buffer: cut to what a text entry holds (whole characters).
-    private static string Fit(string text)
+    private static string Fit(string text, int size)
     {
         var sb = new StringBuilder();
         int bytes = 0;
         foreach (var r in (text ?? "").EnumerateRunes())
         {
-            if (bytes + r.Utf8SequenceLength >= MaxSize)
+            if (bytes + r.Utf8SequenceLength >= size)
                 break;
             bytes += r.Utf8SequenceLength;
             sb.Append(r.ToString());
@@ -141,10 +155,13 @@ public sealed class JoinScreen
     /// <summary>The popup's words (a problem, "Connecting to ...", a refusal), else null.</summary>
     public string? Message { get; private set; }
 
+    /// <summary>With <see cref="JoinState.Asking"/>: whether Yes is lit.</summary>
+    public bool YesLit { get; private set; }
+
     /// <summary>Where Connect went (from Connect on: the guest's game's target).</summary>
     public JoinTarget? Target { get; private set; }
 
-    /// <summary>The Host line's text.</summary>
+    /// <summary>The Code or address line's text.</summary>
     public string Address => _values[0];
 
     /// <summary>The Port line's text.</summary>
@@ -188,7 +205,7 @@ public sealed class JoinScreen
     /// </summary>
     public MenuPair SoundPair => State switch
     {
-        JoinState.Lines => MenuPair.Menu,
+        JoinState.Lines or JoinState.Asking => MenuPair.Menu,
         JoinState.Editing => MenuPair.SelectOnly,
         _ => MenuPair.None,
     };
@@ -209,6 +226,19 @@ public sealed class JoinScreen
                     return JoinPress.None;
                 (State, Message) = (JoinState.Lines, null);
                 return JoinPress.Changed;
+            case JoinState.Asking:
+                switch (key)
+                {
+                    case TextKey.Left or TextKey.Right or TextKey.Up or TextKey.Down:
+                        YesLit = !YesLit;
+                        return JoinPress.Changed;
+                    case TextKey.Select when YesLit:
+                        return GoOn();
+                    case TextKey.Select or TextKey.Cancel:
+                        (State, Message) = (JoinState.Lines, null);
+                        return JoinPress.Changed;
+                }
+                return JoinPress.None;
             case JoinState.Connecting:
                 if (key != TextKey.Cancel)
                     return JoinPress.None;
@@ -238,7 +268,7 @@ public sealed class JoinScreen
                         return JoinPress.Leave;
                     default:
                         // OnTextEntryEvent: typed in from the text's end; Cancel puts it back.
-                        Entry = new TextEntry(_values[(int)Focus], MaxSize, _joystick);
+                        Entry = new TextEntry(_values[(int)Focus], Focus == JoinWidget.Host ? HostMaxSize : MaxSize, _joystick);
                         State = JoinState.Editing;
                         return JoinPress.Changed;
                 }
@@ -269,6 +299,8 @@ public sealed class JoinScreen
         int port;
         try
         {
+            if (JoinCode.Read(text) is { } code)
+                return Named(name => Ask(code, name));
             var (a, p) = Protocol.ParseJoinTarget(text, "The host");
             address = a;
             if (p is int given)
@@ -283,13 +315,36 @@ public sealed class JoinScreen
         {
             return Problem(e.Message);
         }
+        return Named(name =>
+        {
+            Target = new JoinTarget(address, port, name);
+            return GoOn();
+        });
+    }
+
+    // On with the player's name, if it's one.
+    private JoinPress Named(Func<string, JoinPress> then)
+    {
         string name = NameKept.Trim();
-        if (name.Length == 0)
-            return Problem(NoName);
-        if (Protocol.PlayerProblem("x", name) is { } problem)
-            return Problem(problem);
-        Target = new JoinTarget(address, port, name);
-        (State, Message) = (JoinState.Connecting, ConnectingText(Target));
+        return name.Length == 0 ? Problem(NoName) : Protocol.PlayerProblem("x", name) is { } problem ? Problem(problem) : then(name);
+    }
+
+    // A code: its service, asked about first if it's a stranger's.
+    private JoinPress Ask(JoinCode typed, string name)
+    {
+        var (code, problem) = _lobby.Take(typed);
+        if (code is not { Service: { } service })
+            return Problem(problem!);
+        Target = new JoinTarget("", 0, name, code);
+        if (!_lobby.AsksFirst(service))
+            return GoOn();
+        (State, Message, YesLit) = (JoinState.Asking, LobbyUse.Question(service), false);
+        return JoinPress.Changed;
+    }
+
+    private JoinPress GoOn()
+    {
+        (State, Message) = (JoinState.Connecting, ConnectingText(Target!));
         return JoinPress.Connect;
     }
 
@@ -318,6 +373,7 @@ public sealed class JoinScreen
     /// <summary>The screen as words, for the status lines and the log.</summary>
     public string Describe() => State switch
     {
+        JoinState.Asking => $"{Message}   {(YesLit ? $"> {YesLabel} <" : YesLabel)}   {(YesLit ? NoLabel : $"> {NoLabel} <")}",
         JoinState.Problem or JoinState.Connecting or JoinState.Refused => (Message ?? "").Replace('\n', ' '),
         _ => string.Join("  ", Widgets.Select(w =>
         {

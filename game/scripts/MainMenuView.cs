@@ -36,6 +36,7 @@ public partial class MainMenuView : Node2D
     private int _step;              // the pulse's, held under a box (Flash_pause)
     private MainMenuDrawing? _drawing;
     private JoinScreenDrawing? _join;
+    private HostScreenDrawing? _host;
     private MainMenu? _menu;
 
     public MainMenuView() => TextureFilter = TextureFilterEnum.Nearest;
@@ -69,7 +70,9 @@ public partial class MainMenuView : Node2D
         var starCon = UqmFont.Load(content, "font.starcon");
         _drawing = new MainMenuDrawing(starCon, UqmFont.Load(content, "font.tiny"));
         var strings = GameStrings.Load(content);
-        _join = new JoinScreenDrawing(UqmFont.Load(content, "font.player"), starCon, i => strings[i]);
+        var player = UqmFont.Load(content, "font.player");
+        _join = new JoinScreenDrawing(player, starCon, i => strings[i]);
+        _host = new HostScreenDrawing(player, starCon);
     }
 
     private static ImageTexture Texture(SpriteImage image) =>
@@ -112,8 +115,8 @@ public partial class MainMenuView : Node2D
         if (menu.Phase == MainMenuPhase.Host)
         {
             // The host screen over black (stage 6a item 6), once the game hosted under it has said where it listens.
-            if (_drawing is { } d && menu.Hosting is { } host)
-                UqmText.Draw(this, d.Popup(host.Text()), Vector2.Zero, 1);
+            if (_host is { } d && menu.Hosting is { } host)
+                UqmText.Draw(this, d.Dialog(host), Vector2.Zero, 1);
             DrawSetTransform(Vector2.Zero, 0, Vector2.One);
             return;
         }
@@ -136,7 +139,7 @@ public partial class MainMenuView : Node2D
                 {
                     UqmText.Draw(this, j.Dialog(join), Vector2.Zero, 1);
                     if (join.Message is { } said)
-                        UqmText.Draw(this, d.Popup(said), Vector2.Zero, 1);
+                        UqmText.Draw(this, join.State == JoinState.Asking ? d.Question(said, join.YesLit) : d.Popup(said), Vector2.Zero, 1);
                 }
             }
         }

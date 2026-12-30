@@ -210,7 +210,10 @@ public sealed class PlayerChat
         return answer.StayOpen;
     }
 
-    /// <summary>What this player's commands have answered, for them alone, once each.</summary>
+    /// <summary>Something the game itself tells this player alone.</summary>
+    public void Tell(string text) => _answers.Enqueue(ChatMessage.Notice(text));
+
+    /// <summary>What this player's commands have answered, or the game has told them, for them alone, once each.</summary>
     public IReadOnlyList<ChatMessage> TakeAnswers()
     {
         var all = _answers.ToList();

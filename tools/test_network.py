@@ -280,8 +280,8 @@ def start(out, name, *args, content=True, env=None, intro=False):
     checks before the intro expect. Unless ARGS name one, its settings are
     a file of its own in OUT (--settings, stage 6a item 7: none there, the
     defaults), never the player's own user://settings.json; unless ENV
-    gives one, so is its user folder."""
-    extra = ["--content", CONTENT] if content else []
+    gives one, so is its user folder. No lobby service is contacted."""
+    extra = ["--content", CONTENT, "--no-lobby"] if content else ["--no-lobby"]
     if not intro:
         extra.append("--skip-intro")
     if "--settings" not in args:
@@ -1679,7 +1679,7 @@ def scenario_main_menu(t):
     first_intro = [next((i for i, l in enumerate(nl) if i > h and l.startswith("Intro: ") and l.endswith(" begins")), None)
                    for h in hosted_at]
     check(rn["menu"]["host_screens"] == 2 and len(screens) == 2
-          and all(l.startswith(f"The host screen: Hosting on port {PORT}. / ") and " / UPnP is off: " in l for l in screens)
+          and all(l.startswith("The host screen: Hosting your game / Code: off (--no-lobby) / ") and f"forward UDP port {PORT} " in l and " / On the internet: UPnP is off / " in l for l in screens)
           and len(shut_at) == 2 and len(hosted_at) == 2
           and all(i is not None and h < s < i for h, s, i in zip(hosted_at, shut_at, first_intro)),
           "menu-new: each game hosted from the menu showed the host screen (its port, UPnP off), the intro after it closed")
@@ -1797,7 +1797,7 @@ def scenario_setup(t):
           f"menu-setup: the Sound page's volumes, positional sound and 3DO music written, the sound taking them up "
           f"({rs['audio']['volumes']})")
     setup_screen = next((l for l in sl if l.startswith("The host screen: ")), "")
-    check(setup_screen.startswith(f"The host screen: Hosting on port {SETUP_PORT}. / ") and " / UPnP is off: " in setup_screen
+    check(setup_screen.startswith("The host screen: Hosting your game / ") and f"forward UDP port {SETUP_PORT} " in setup_screen and " / On the internet: UPnP is off / " in setup_screen
           and rs["settings"]["run"] == {"name": "Setter", "id": saved["id"], "port": int(SETUP_PORT), "upnp": False}
           and "The host quits: the game ends" in sl and sl[-1] == "Main menu: Quit: the program ends",
           f"menu-setup: New Game's Host listened on Setup's port ({SETUP_PORT}), UPnP off, as Setter; quit, then Quit")
@@ -2170,7 +2170,7 @@ def scenario_melee_menu(t):
     check(run.returncode == 0 and len(seen) == len(want),
           f"melee-menu: from the main menu to a battle's end and back, twice, then Quit ({len(seen)} of {len(want)} steps)")
     screens = [l for l in log if l.startswith("The host screen: ")]
-    check(all(l.startswith(f"The host screen: Hosting on port {PORT}. / ") and l.endswith(" / Press Enter to play.") and "UPnP is off" in l
+    check(all(l.startswith("The host screen: Hosting your game / ") and f" / Play / For friends on the internet, forward UDP port {PORT} " in l and "UPnP is off" in l
               for l in screens) and r["menu"]["host_screens"] == 2,
           f"melee-menu: the host screen says how friends join, as a game's ({screens[:1]})")
     back = [log[i + 1] for i, l in enumerate(log[:-1]) if l == "Super Melee is over: the main menu"]

@@ -121,6 +121,8 @@ public sealed partial class HostSession : ICommandHost
             address is not null ? "Their internet address is kept out too, for 7 days at most. As someone new, from another address, they could still join."
                 : "Their address isn't kept out, as it's on your own network or not known. As someone new they could still join.",
         };
+        if (_connections.ChangeCode())
+            said.Add("The game's code changes too, so they can't use it again: the new one follows.");
         AddUnsaved(said, error);
         return said;
     }

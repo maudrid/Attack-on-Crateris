@@ -70,7 +70,7 @@ public partial class Main
         if (_menu is { Phase: MainMenuPhase.Host } menu)
         {
             menu.Hosting = new HostScreen(port, err != Error.Ok ? err.ToString() : null, IP.GetLocalAddresses(),
-                err == Error.Ok && UseUpnp);
+                err == Error.Ok && UseUpnp, Lobby);
             ++_hostScreens;
             Log($"The host screen: {menu.Describe()}");
         }

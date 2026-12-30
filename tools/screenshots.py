@@ -349,7 +349,7 @@ def take_on(display, name, recipe, out, keep):
     port = free_port()
     options = list(recipe["host"])
     if not recipe.get("menu"):
-        options = ["--host", "--id", "host", "--skip-intro", "--save", os.path.join(folder, "save.json"),
+        options = ["--host", "--no-lobby", "--id", "host", "--skip-intro", "--save", os.path.join(folder, "save.json"),
                    "--seconds-per-day", str(recipe.get("day", 45)), *options]
     began = time.monotonic()
     running = []

@@ -327,7 +327,13 @@ public sealed record ClientSettings
     /// <summary>Whether a hosted game asks the router to forward its port (UPnP).</summary>
     public bool Upnp { get; init; } = true;
 
-    /// <summary>The join screen's Host line as the last join left it.</summary>
+    /// <summary>Whether join codes and open games are used: with them off no lobby service is ever contacted (docs/plans/online-lobby.md).</summary>
+    public bool Online { get; init; } = true;
+
+    /// <summary>The player's own lobby service, or null for the game's.</summary>
+    public LobbyAddress? Lobby { get; init; }
+
+    /// <summary>The join screen's Code or address line as the last join left it.</summary>
     public string JoinAddress { get; init; } = "";
 
     /// <summary>The join screen's Port as the last join left it, or null for <see cref="Port"/>.</summary>
@@ -384,6 +390,8 @@ public sealed record ClientSettings
             ["id"] = PlayerId,
             ["port"] = Port,
             ["upnp"] = Upnp,
+            ["online"] = Online,
+            ["lobby"] = Lobby?.ToString(),
             ["join_address"] = JoinAddress,
             ["join_port"] = JoinPort,
             ["music_volume"] = MusicVolume,
@@ -461,6 +469,13 @@ public sealed record ClientSettings
             s = s with { Port = PortOf(port, "port") };
         if (o.TryGetPropertyValue("upnp", out var upnp))
             s = s with { Upnp = Bool(upnp, "upnp") };
+        if (o.TryGetPropertyValue("online", out var online))
+            s = s with { Online = Bool(online, "online") };
+        if (o.TryGetPropertyValue("lobby", out var lobby) && lobby is not null)
+        {
+            string v = Text(lobby, "lobby");
+            s = s with { Lobby = LobbyAddress.TryParse(v) ?? throw new ArgumentException($"lobby is a lobby service's address, not \"{v}\"") };
+        }
         if (o.TryGetPropertyValue("join_address", out var address) && address is not null)
             s = s with { JoinAddress = Text(address, "join_address") };
         if (o.TryGetPropertyValue("join_port", out var joinPort) && joinPort is not null)

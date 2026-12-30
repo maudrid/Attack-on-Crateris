@@ -636,7 +636,7 @@ public class MenuSoundTests
         Assert.NotNull(menu.Join);
         Assert.Equal("Move, Move, Move, Move", Keys(ear, menu, MenuKey.Down, MenuKey.Up, MenuKey.Left, MenuKey.Right));
         Assert.Equal("Success, -", Keys(ear, menu, MenuKey.Select, MenuKey.Up));
-        menu.PressJoin(null, new string('y', JoinScreen.MaxSize));
+        menu.PressJoin(null, new string('y', JoinScreen.HostMaxSize));
         Assert.Equal("Failure", ear.Hear(menu.TakeSounds()));
         Assert.Equal("-", Keys(ear, menu, MenuKey.Cancel));
         // Connect with no address: its popup, silent.

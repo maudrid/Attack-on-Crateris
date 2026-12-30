@@ -22,6 +22,9 @@ public sealed record LobbyAddress
     /// <summary>The longest address taken, in characters.</summary>
     public const int MostChars = 200;
 
+    /// <summary>The project's own service, which the game uses unless the player sets another; none until it's put up.</summary>
+    public static LobbyAddress? Default => null;
+
     private LobbyAddress(bool plain, string name, int? port, string path) => (Plain, Name, Port, Path) = (plain, name, port, path);
 
     /// <summary>Whether it's reached without encryption, which only one close by may be (<see cref="NetPlaces.IsNear"/>, as it's connected to).</summary>
@@ -108,9 +111,50 @@ public sealed record JoinCode(string Code, LobbyAddress? Service)
         return code.Length == Length && code.All(c => Letters.Contains(c)) ? new JoinCode(code, service) : null;
     }
 
+    /// <summary>
+    /// What's typed where a code or an address may be: the code, or null for
+    /// an address. Six of a code's characters are a code (a computer with
+    /// such a name is reached with its port after it); so is anything with
+    /// an @, and an <see cref="ArgumentException"/> if it can't be one.
+    /// </summary>
+    public static JoinCode? Read(string typed) =>
+        TryParse(typed) is { } code ? code
+        : typed.Contains('@') ? throw new ArgumentException($"\"{typed.Trim()}\" isn't a code: six letters and numbers, and after the @ its lobby service's address.")
+        : null;
+
     /// <summary>A code as it's shown, in two halves.</summary>
     public static string Show(string code) => code.Length == Length ? $"{code[..3]} {code[3..]}" : code;
 
-    /// <summary>As a friend may type it.</summary>
-    public override string ToString() => Show(Code) + (Service is { } s ? $"@{s}" : "");
+    /// <summary>As a friend may type it: with its service, but for the game's own.</summary>
+    public override string ToString() => Show(Code) + (Service is { } s && s != LobbyAddress.Default ? $"@{s}" : "");
+}
+
+/// <summary>
+/// Which lobby service a player's game uses, and whether it uses any
+/// (Setup's Network page, or --lobby and --no-lobby for one run).
+/// </summary>
+/// <param name="Own">The player's own service, or null for the game's (<see cref="LobbyAddress.Default"/>).</param>
+/// <param name="Off">Why none is contacted, not even for a code of another's, or null.</param>
+public sealed record LobbyUse(LobbyAddress? Own = null, string? Off = null)
+{
+    /// <summary>Why there's none: turned off for good, or for a run.</summary>
+    public const string OffInSetup = "Online codes and games are turned off in Setup.", OffForRun = "Online codes and games are off for this run (--no-lobby).";
+
+    /// <summary>What's said of a code with no service after it, while the game has none of its own.</summary>
+    public const string NeedsService = "That code needs its lobby service after it: type all of it, with the @ and what follows.";
+
+    /// <summary>The service the games hosted here get their codes from, or null for none.</summary>
+    public LobbyAddress? Service => Off is null ? Own ?? LobbyAddress.Default : null;
+
+    /// <summary>A code with the service it's of (one with none written after it is always the game's own, whatever the player has set), or why it can't be asked.</summary>
+    public (JoinCode? Code, string? Problem) Take(JoinCode code) =>
+        Off is not null ? (null, Off)
+        : (code.Service ?? LobbyAddress.Default) is { } service ? (code with { Service = service }, null)
+        : (null, NeedsService);
+
+    /// <summary>Whether the player is asked before this service is contacted: it's neither the game's nor their own.</summary>
+    public bool AsksFirst(LobbyAddress service) => service != LobbyAddress.Default && service != Own;
+
+    /// <summary>The question then.</summary>
+    public static string Question(LobbyAddress service) => $"This code uses the lobby service at {service}, which will see your internet address. Go on?";
 }

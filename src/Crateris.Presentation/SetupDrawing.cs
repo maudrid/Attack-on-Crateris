@@ -61,6 +61,9 @@ public static class SetupDrawing
         EditingHelp = "Type, then Enter to keep it or Esc to put it back",
         PopupHelp = "Enter or Esc: close";
 
+    /// <summary>The most of a text's characters shown before its cursor, and of a lobby service's address.</summary>
+    public const int MostShown = 40;
+
     /// <summary>The marks round the highlighted option or slot.</summary>
     public const string HighlightOpen = "[", HighlightClose = "]";
 
@@ -82,6 +85,8 @@ public static class SetupDrawing
         SetupLine.Speech => "The aliens' lines spoken, as in the 3DO version. Needs the voiceovers' add-on (F1).\nTakes effect from the game's next start.",
         SetupLine.SecondPlayer => "The name and keys of a second player at this keyboard, in Super Melee.\nWith both sides played here, the top one is theirs.",
         SetupLine.SecondName => "What friends in the same melee see the second player as.",
+        SetupLine.Online => "A game you host gets a code its host screen shows, and friends join with it.\nIts lobby service sees your internet address. With No, none is ever contacted.",
+        SetupLine.Lobby => "Where the codes come from: empty for the game's own, or another's address.\nUse one run by someone you trust: it brings players together, and sees their addresses.",
         SetupLine.Down => "Moves down as you pick a ship in Super Melee, where Thrust moves up.\nA ship in flight has no use for it.",
         _ => null,
     };
@@ -139,10 +144,15 @@ public static class SetupDrawing
                 var e = s.Entry!;
                 var runes = e.Text.EnumerateRunes().Select(r => r.ToString()).ToList();
                 string before = string.Concat(runes.Take(e.Cursor)), after = string.Concat(runes.Skip(e.Cursor));
+                // (A lobby service's address may be long: what's round the cursor.)
+                if (e.Cursor > MostShown)
+                    before = "..." + string.Concat(runes.Skip(e.Cursor - MostShown).Take(MostShown));
+                if (runes.Count - e.Cursor > MostShown / 2)
+                    after = string.Concat(runes.Skip(e.Cursor).Take(MostShown / 2)) + "...";
                 pieces.Add(new SetupPiece(before + "_" + after, SetupInk.Highlight));
             }
             else
-                pieces.Add(new SetupPiece(value, SetupInk.Value));
+                pieces.Add(new SetupPiece(line == SetupLine.Lobby && value.Length > MostShown ? value[..MostShown] + "..." : value, SetupInk.Value));
         }
         if (s.NoteOf(line) is { } note)
             pieces.Add(new SetupPiece($"   ({note})", SetupInk.Note));

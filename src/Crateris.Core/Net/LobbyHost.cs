@@ -51,6 +51,9 @@ public sealed class LobbyHost : IDisposable
     /// <summary>How long one let in has to say hello, in seconds: the tries of a slow join, and some.</summary>
     public const double TokenFor = 120;
 
+    /// <summary>The most guests let in and not yet arrived that are kept (the service lets 16 be on their way at once), and the most messages of the service's kept and looked at in a frame: whatever it says, this game isn't one that floods others.</summary>
+    public const int MostGuests = 48, MostHeard = 256, MostHeardAtOnce = 16;
+
     // A packet that opens the way and that ENet throws away unread (shorter than its header).
     private static readonly byte[] Nothing = { 0 };
 
@@ -69,13 +72,13 @@ public sealed class LobbyHost : IDisposable
     private readonly CancellationTokenSource _stop = new();
     private readonly TaskCompletionSource _listening = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly ConcurrentQueue<JsonElement> _heard = new();
-    private readonly ConcurrentQueue<string> _log = new();
+    private readonly ConcurrentQueue<string> _log = new(), _told = new();
     private readonly Dictionary<string, Guest> _guests = new();   // by token
     private readonly object _lock = new();
     // Under the lock: what the background task and the game's thread both have.
     private LobbyState _state = LobbyState.Starting;
     private string? _code, _secret, _problem;
-    private bool _moved;
+    private bool _moved, _renew, _hosting;   // whether the connection has broken; whether another code is wanted; whether the service has given or kept one on this connection
     private int? _router, _saidRouter;   // the one opened, and the one the service was told of
     private string _external = "";
     private IPEndPoint? _public, _stun;
@@ -100,6 +103,9 @@ public sealed class LobbyHost : IDisposable
 
     /// <summary>Said of what happens, for the game's log.</summary>
     public event Action<string>? Logged;
+
+    /// <summary>What the host is to be told while they play: another code, or that theirs is no good any more.</summary>
+    public event Action<string>? Told;
 
     /// <summary>How often the service is told the game is there; and how long without an answer the connection counts as dead (tests set theirs).</summary>
     internal TimeSpan PingEvery { get; set; } = TimeSpan.FromSeconds(30);
@@ -148,8 +154,24 @@ public sealed class LobbyHost : IDisposable
     // The port the router opened, if it's a way in the public address isn't already (under the lock).
     private int? Router => _router is { } port && _public is { } at && _external == at.Address.ToString() && port != at.Port ? port : null;
 
-    /// <summary>Asks for another code; the old one leads nowhere then, and those on their way in by it are let go.</summary>
-    public void NewCode() => Say(new { type = "newcode" });
+    /// <summary>
+    /// Asks for another code, now or once there's a connection again; the old
+    /// one leads nowhere then, and those on their way in by it are let go.
+    /// The host's told what came of it (<see cref="Told"/>). False if the
+    /// game has no code.
+    /// </summary>
+    public bool NewCode()
+    {
+        lock (_lock)
+        {
+            if (_code is null)
+                return false;
+            _renew = true;
+            if (_hosting)
+                _out?.Writer.TryWrite(LobbySaid.Say(new { type = "newcode" }));
+            return true;
+        }
+    }
 
     /// <summary>
     /// Whether this token was given to this player as they were let in; they've
@@ -168,8 +190,10 @@ public sealed class LobbyHost : IDisposable
     {
         while (_log.TryDequeue(out var line))
             Logged?.Invoke(line);
+        while (_told.TryDequeue(out var line))
+            Told?.Invoke(line);
         double now = Clock();
-        while (_heard.TryDequeue(out var said))
+        for (int i = 0; i < MostHeardAtOnce && _heard.TryDequeue(out var said); ++i)
             Hear(said, now);
         foreach (var (token, guest) in _guests.ToList())
             if (now >= guest.Until)
@@ -212,10 +236,15 @@ public sealed class LobbyHost : IDisposable
                         Say(new { type = "answer", token, ok = false, reason = refused.Reason });
                     break;
                 }
+                if (_guests.Count >= MostGuests || _guests.ContainsKey(token))
+                {
+                    Say(new { type = "answer", token, ok = false, reason = "busy" });
+                    break;
+                }
                 _guests[token] = new Guest { Knock = knock, Until = now + TokenFor };
                 Say(new { type = "answer", token, ok = true });
                 break;
-            case "guest" when token is not null && _guests.TryGetValue(token, out var guest) && said.TryGetProperty("place", out var at)
+            case "guest" when token is not null && _guests.TryGetValue(token, out var guest) && guest.Ways.Count == 0 && said.TryGetProperty("place", out var at)
                               && LobbyPlace.Read(at) is { } place:
                 Logged?.Invoke("The lobby: someone is on their way in by the code");
                 guest.Ways = place.Local.Prepend(place.Address).ToList();
@@ -261,7 +290,11 @@ public sealed class LobbyHost : IDisposable
     private void Without(string why)
     {
         lock (_lock)
+        {
+            if (_code is not null)
+                _told.Enqueue($"Friends can't join by this game's code any more. {why}");
             (_state, _code, _problem) = (LobbyState.None, null, why);
+        }
         _log.Enqueue($"The lobby: no code for this game. {why}");
     }
 
@@ -304,7 +337,7 @@ public sealed class LobbyHost : IDisposable
             finally
             {
                 lock (_lock)
-                    (_again, _out) = (null, null);
+                    (_again, _out, _hosting) = (null, null, false);
             }
             stop.ThrowIfCancellationRequested();
             if (again.IsCancellationRequested)
@@ -333,8 +366,8 @@ public sealed class LobbyHost : IDisposable
             _out = sending;
             (code, secret) = (_code, _secret);
             place = LobbyPlace.Of(_public!, _port, _own, _saidRouter = Router);
+            sending.Writer.TryWrite(LobbySaid.Say(code is null ? new { type = "host", place = place.Said() } : new { type = "host", place = place.Said(), code, secret }));   // (before anything else that's said)
         }
-        sending.Writer.TryWrite(LobbySaid.Say(code is null ? new { type = "host", place = place.Said() } : new { type = "host", place = place.Said(), code, secret }));
         using var over = CancellationTokenSource.CreateLinkedTokenSource(again.Token);
         var writing = Write(line, sending.Reader, over);
         bool opened = false;
@@ -369,14 +402,21 @@ public sealed class LobbyHost : IDisposable
                         lock (_lock)
                         {
                             other = _code != mine;
-                            (_code, _secret, _state) = (mine, key, LobbyState.Open);
+                            if (other && _code is not null)
+                                _told.Enqueue($"This game's code is now {new JoinCode(mine, _service)}");
+                            (_code, _secret, _state, _renew) = (mine, key, LobbyState.Open, _renew && !other);
+                            _hosting = true;
+                            if (_renew)
+                                sending.Writer.TryWrite(LobbySaid.Say(new { type = "newcode" }));   // (asked for while there was no connection)
                             if (Router != _saidRouter)
                                 again.Cancel();   // (opened meanwhile)
                         }
                         _log.Enqueue(other ? $"The lobby: this game's code is {JoinCode.Show(mine)}@{_service}" : "The lobby: connected again, the code as it was");
                         break;
                     case "kept":
-                        _log.Enqueue("The lobby: no new code just now, too many were asked for; the old one stays");
+                        lock (_lock)
+                            _renew = false;
+                        _told.Enqueue("This game's code stays as it was: too many new ones were asked for just now.");
                         break;
                     case "refused":
                         switch (LobbySaid.Text(said, "reason"))
@@ -390,7 +430,8 @@ public sealed class LobbyHost : IDisposable
                         }
                         break;   // (late or slow: closed, and tried again)
                     default:
-                        _heard.Enqueue(said);
+                        if (_heard.Count < MostHeard)
+                            _heard.Enqueue(said);
                         break;
                 }
             }
@@ -435,10 +476,10 @@ public sealed class LobbyHost : IDisposable
         }
     }
 
-    /// <summary>The game is over: the service is told, and its code leads nowhere.</summary>
+    /// <summary>The game is over: its connection ends, and with it the code leads nowhere.</summary>
     public void Dispose()
     {
         _stop.Cancel();
-        // (Not waited for: at most a second passes in the background as the connection closes.)
+        // (Not waited for.)
     }
 }

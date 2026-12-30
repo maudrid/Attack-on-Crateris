@@ -50,7 +50,7 @@ public sealed record LobbyPlace(IPEndPoint Address, int? Router, IReadOnlyList<I
         var local = new List<IPEndPoint>();
         if (said.TryGetProperty("local", out var l) && l.ValueKind == JsonValueKind.Array)
             foreach (var at in l.EnumerateArray().Take(MostLocal))
-                if (at.ValueKind == JsonValueKind.String && NetPlaces.Endpoint(at.GetString()) is { } near && NetPlaces.IsNear(near.Address) && !IPAddress.IsLoopback(near.Address))
+                if (LobbySaid.Text(at) is { } written && NetPlaces.Endpoint(written) is { } near && NetPlaces.IsNear(near.Address) && !IPAddress.IsLoopback(near.Address))
                     local.Add(near);
         return new LobbyPlace(address, router, local);
     }
@@ -90,8 +90,19 @@ internal static class LobbySaid
         }
     }
 
-    public static string? Text(JsonElement said, string name) =>
-        said.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+    public static string? Text(JsonElement said, string name) => said.TryGetProperty(name, out var value) ? Text(value) : null;
+
+    public static string? Text(JsonElement value)
+    {
+        try
+        {
+            return value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+        }
+        catch (InvalidOperationException)
+        {
+            return null;   // (half a character, "\ud800", is JSON but no text)
+        }
+    }
 
     public static long Number(JsonElement said, string name) =>
         said.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number && value.TryGetInt64(out long n) ? n : 0;

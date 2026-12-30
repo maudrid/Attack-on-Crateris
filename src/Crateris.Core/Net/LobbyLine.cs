@@ -202,7 +202,7 @@ internal sealed class LobbyLine : IDisposable
         }
     }
 
-    /// <summary>Says it's leaving, if that can be said quickly, so a host's code isn't kept as if it had crashed.</summary>
+    /// <summary>Says it's leaving, if that can be said quickly.</summary>
     public async Task Leave()
     {
         try

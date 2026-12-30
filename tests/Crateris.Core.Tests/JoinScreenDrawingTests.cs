@@ -7,6 +7,7 @@
 // (at your option) any later version.
 
 using Crateris.Core.Content;
+using Crateris.Core.Net;
 using Crateris.Core.Session;
 using Crateris.Core.World;
 using Crateris.Presentation;
@@ -17,7 +18,7 @@ namespace Crateris.Core.Tests;
 /// The join screen's drawing (stage 6a item 6), as UQM draws its netplay
 /// connect dialog (cnctdlg.c): the box, the lines' places, fonts, words
 /// (UQM's game strings) and colours, a text entry typed in with its lit
-/// box and cursor; and the host screen as a popup.
+/// box and cursor; a text too long for its line; and the host screen.
 /// </summary>
 [Trait("Topic", "content")]
 public class JoinScreenDrawingTests
@@ -55,7 +56,7 @@ public class JoinScreenDrawingTests
         var host = dialog.Texts[0];
         Assert.Equal((d.Player, 40, 83), (host.Font, host.Layout.Glyphs.Min(g => g.X), Baseline(host)));
         Assert.Equal(OrbitScreenText.ConfirmHighlight, host.Color);   // the focus
-        Assert.Equal("HOST", Words(host).ToUpperInvariant());
+        Assert.Equal("Code or address", Words(host));
         var value = dialog.Texts[1];
         Assert.Equal(("10.0.0.2", d.Player, OrbitScreenText.ConfirmHighlight), (Words(value), value.Font, value.Color));
         Assert.InRange(value.Layout.X + value.Layout.Width / 2, 159, 161);   // centred at 160
@@ -102,13 +103,62 @@ public class JoinScreenDrawingTests
     }
 
     [ContentFact]
-    public void TheHostScreenIsAPopupOfItsLines()
+    public void ATextTooLongForItsLineScrollsWithTheCursorAndOtherwiseShowsItsStart()
     {
-        var popup = TestContent.With(p => new MainMenuDrawing(UqmFont.Load(p, "font.starcon"), UqmFont.Load(p, "font.tiny")))
-            .Popup(new HostScreen(24642, null, new[] { "192.168.1.5" }, upnp: true).Text());
-        // Each of its seven lines, the two empty ones drawing nothing, 8 apart.
-        Assert.Equal(7, popup.Texts.Count);
-        Assert.Equal(5, popup.Texts.Count(t => t.Layout.Glyphs.Count > 0));
-        Assert.Equal(7 * 8 + 16, popup.Rects[^1].Height);
+        var d = Drawing();
+        const string code = "K7M 2QX@a.long.name.of.a.lobby.service.example.org/and/a/path";
+        var s = new JoinScreen(code, "24642", "Ann");
+        var value = d.Dialog(s).Texts[1];
+        Assert.StartsWith("K7M 2QX@a.long", Words(value));
+        Assert.EndsWith("...", Words(value));
+        Assert.True(value.Layout.Glyphs.Min(g => g.X) >= 130 && value.Layout.X + value.Layout.Width <= 280);
+        s.Press(TextKey.Select);
+        var typed = d.Dialog(s);
+        Assert.EndsWith("/and/a/path", Words(typed.Texts[1]));
+        var (box, cursor) = (typed.Rects[^2], typed.Rects[^1]);
+        Assert.InRange(cursor.X, box.X + box.Width / 2, box.X + box.Width - 1);
+        s.Press(TextKey.Home);
+        typed = d.Dialog(s);
+        Assert.StartsWith("K7M 2QX@a.long", Words(typed.Texts[1]));
+        Assert.Equal(box.X, typed.Rects[^1].X);
+        for (int i = 0; i <= code.Length; i++, s.Press(TextKey.Right))
+        {
+            typed = d.Dialog(s);
+            var text = typed.Texts[1].Layout;
+            Assert.True(text.X + text.Width <= box.X + box.Width && typed.Rects[^1].X >= box.X && typed.Rects[^1].X < box.X + box.Width, $"at {i}");
+        }
+    }
+
+    [ContentFact]
+    public void AQuestionIsAPopupWithItsAnswersUnderIt()
+    {
+        var d = TestContent.With(p => new MainMenuDrawing(UqmFont.Load(p, "font.starcon"), UqmFont.Load(p, "font.tiny")));
+        var asked = d.Question("Go on?", yesLit: false);
+        var box = asked.Rects[^1];
+        var (yes, no) = (asked.Texts[^2], asked.Texts[^1]);
+        Assert.Equal(("Yes", OrbitScreenText.ConfirmText, "No", OrbitScreenText.ConfirmHighlight), (Words(yes), yes.Color, Words(no), no.Color));
+        foreach (var t in asked.Texts.Where(t => t.Layout.Glyphs.Count > 0))
+            Assert.True(t.Layout.X >= box.X && t.Layout.X + t.Layout.Width <= box.X + box.Width && t.Layout.Glyphs.Max(g => g.Y) < box.Y + box.Height);
+        Assert.Equal(OrbitScreenText.ConfirmHighlight, d.Question("Go on?", yesLit: true).Texts[^2].Color);
+    }
+
+    [ContentFact]
+    public void TheHostScreensLinesAreInItsBoxHoweverLongTheCode()
+    {
+        var d = TestContent.With(p => new HostScreenDrawing(UqmFont.Load(p, "font.player"), UqmFont.Load(p, "font.starcon")));
+        foreach (string service in new[] { "lobby.example.org", "http://" + new string('w', 60) + ".example/" + new string('w', LobbyAddress.MostChars - 69) })
+        {
+            var s = new HostScreen(24642, null, new[] { "192.168.1.5", "10.0.0.7", "2001:db8:1234:5678:9abc:def0:1234:5678" }, upnp: true, new LobbyUse(LobbyAddress.TryParse(service)));
+            s.CodeIs(LobbyState.Open, "K7M2QX", null, true);
+            s.UpnpAnswered(UpnpState.Opened, "100.64.0.1");
+            var drawn = d.Dialog(s);
+            var box = drawn.Rects[^1];
+            Assert.True(box.Y >= 0 && box.Y + box.Height <= 240, $"{box}");
+            Assert.All(drawn.Texts, t => Assert.True(t.Layout.X >= box.X && t.Layout.X + t.Layout.Width <= box.X + box.Width - 5
+                                                     && t.Layout.Y >= box.Y && t.Layout.Y + t.Layout.Height <= box.Y + box.Height, $"{Words(t)}: {t.Layout}"));
+            Assert.Contains("HOSTING YOUR GAME", drawn.Texts.Select(Words));
+            Assert.Equal(OrbitScreenText.ConfirmHighlight, Assert.Single(drawn.Texts, t => Words(t) == "PLAY").Color);
+            Assert.Equal($"K7M 2QX@{service}".Replace(" ", ""), string.Concat(drawn.Texts.Where(t => t.Color == MainMenuDrawing.White).Select(Words)).Replace(" ", ""));
+        }
     }
 }

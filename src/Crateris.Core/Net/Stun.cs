@@ -68,7 +68,10 @@ public static class Stun
         return plain;
     }
 
-    /// <summary>A server's address from its name and port ("stun.example.org:3478"), or null if it has none.</summary>
+    /// <summary>How long a server's name may take to be found.</summary>
+    internal static readonly TimeSpan FindTime = TimeSpan.FromSeconds(3);
+
+    /// <summary>A server's address from its name and port ("stun.example.org:3478"), or null if it has none, or none is found in time.</summary>
     public static async Task<IPEndPoint?> Find(string server, CancellationToken cancel)
     {
         int colon = server.LastIndexOf(':');
@@ -77,10 +80,10 @@ public static class Stun
             return null;
         try
         {
-            var found = await NetPlaces.Resolve(colon < 0 ? server : server[..colon], cancel).ConfigureAwait(false);
+            var found = await NetPlaces.Resolve(colon < 0 ? server : server[..colon], cancel).WaitAsync(FindTime, cancel).ConfigureAwait(false);
             return found.Length > 0 ? new IPEndPoint(found[0], port) : null;
         }
-        catch (Exception e) when (e is SocketException or ArgumentException)
+        catch (Exception e) when (e is SocketException or ArgumentException or TimeoutException)
         {
             return null;
         }

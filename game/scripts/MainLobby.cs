@@ -13,6 +13,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Crateris.Core.Net;
 using Crateris.Core.Session;
+using Crateris.Core.World;
 using Godot;
 
 namespace Crateris.Game;
@@ -35,9 +36,13 @@ public partial class Main
     private int _waysTried;
     private ulong _wayUntil;
     private bool _wayOver;
+    private string? _wayRefusal;   // what a game of another version there said
 
-    /// <summary>The lobby service this run's hosted games use, or null for none.</summary>
-    private LobbyAddress? LobbyService => _options.Lobby;
+    /// <summary>The lobby services this run uses: the command line's, else the settings'.</summary>
+    private LobbyUse Lobby =>
+        _options.NoLobby ? new LobbyUse(Off: LobbyUse.OffForRun)
+        : _options.Lobby is { } given ? new LobbyUse(given)
+        : new LobbyUse(_settings.Lobby, _settings.Online ? null : LobbyUse.OffInSetup);
 
     /// <summary>
     /// The port taken for the guests of what's hosted: with a lobby service,
@@ -46,7 +51,7 @@ public partial class Main
     /// </summary>
     private Error OpenServer(int port, int connections)
     {
-        if (LobbyService is not { } service)
+        if (Lobby.Service is not { } service)
             return Listen(port, connections);
         try
         {
@@ -60,8 +65,10 @@ public partial class Main
         {
             _lobby.Judge = hosted.Connections.Judge;
             hosted.Connections.Introduced = _lobby.Introduced;
+            hosted.Connections.ChangeCode = _lobby.NewCode;
         }
         _lobby.Logged += Log;
+        _lobby.Told += text => (_player?.Chat ?? _melee?.Chat)?.Tell(text);
         _serverWaits = connections;
         SetStatus($"Hosting on port {port}.");
         return Error.Ok;
@@ -84,6 +91,8 @@ public partial class Main
         }
         foreach (var packet in lobby.Poll())
             (Multiplayer.MultiplayerPeer as ENetMultiplayerPeer)?.Host?.SocketSend(packet.Address, packet.Port, packet.Bytes);
+        if (_menu?.Hosting is { } screen && screen.CodeIs(lobby.State, lobby.Code, lobby.Problem, lobby.MayNotWork))
+            Log($"The host screen's code: {screen.CodeText}");
     }
 
     // The game over (a host's, a guest's, or a join given up): nothing of the lobby's goes on.
@@ -100,10 +109,11 @@ public partial class Main
     // A join by code: its service asked for the way to the host.
     private void AskTheWay(JoinCode code)
     {
-        _waysTried = 0;
-        if (code.Service is not { } service)
+        (_waysTried, _wayRefusal) = (0, null);
+        var (known, problem) = Lobby.Take(code);   // (a code on the join screen's been there; --join's not)
+        if (known is not { Service: { } service })
         {
-            Fail("That code needs its lobby service's address after it: CODE@ADDRESS.");
+            Fail(problem!);
             return;
         }
         _askingStop = new CancellationTokenSource();
@@ -132,7 +142,7 @@ public partial class Main
         if (_waysTried == way.Routes.Count)
         {
             _way = null;
-            Fail(LobbyJoin.NoWay);
+            Fail(_wayRefusal ?? LobbyJoin.NoWay);
             return;
         }
         var (to, seconds) = way.Routes[_waysTried++];
@@ -144,8 +154,18 @@ public partial class Main
             Multiplayer.MultiplayerPeer = peer;
     }
 
-    // The way being tried is no good: whether it was one of a code's, the next then tried.
-    private bool TryNextWay() => _way is not null && (_wayOver = true);
+    // The way being tried is no good, or leads to another game, which said so: whether it was one of a code's, the next then
+    // tried. (One of another version may be the host itself: its words are kept for if none of the others leads anywhere.)
+    private bool TryNextWay(Protocol.Welcome? refused = null)
+    {
+        if (_way is null)
+            return false;
+        if (refused is not null)
+            Log($"The way to the host leads to another game: {refused.Message}");
+        if (refused?.Result == JoinResult.OtherVersion)
+            _wayRefusal = refused.Message;
+        return _wayOver = true;
+    }
 
     /// <summary>The report's account of the lobby.</summary>
     private object? LobbyReport() => _lobby is { } l

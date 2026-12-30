@@ -503,7 +503,7 @@ public static class Protocol
     {
         int version = HandshakeVersion(packet) ?? throw new InvalidDataException("A welcome too short to have a version.");
         if (version != mine)
-            return new Welcome(JoinResult.Full, "", 0, VersionMismatch(version, mine));
+            return new Welcome(JoinResult.OtherVersion, "", 0, VersionMismatch(version, mine));
         Welcome welcome;
         try
         {

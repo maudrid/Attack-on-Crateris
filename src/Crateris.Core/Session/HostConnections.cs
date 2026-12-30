@@ -262,6 +262,9 @@ public sealed class HostConnections
     /// <summary>Whether a lobby service's token was given to this player for this game (<see cref="LobbyHost.Introduced"/>); none was without one.</summary>
     public Func<string, string, bool> Introduced { get; set; } = (_, _) => false;
 
+    /// <summary>Asks for another join code for the game (<see cref="LobbyHost.NewCode"/>): false if it has none.</summary>
+    public Func<bool> ChangeCode { get; set; } = () => false;
+
     /// <summary>The refusal of a hello whose token isn't one this game's lobby gave that player (the way led to another game than the code's), or null: joined by address, there's none.</summary>
     public Protocol.Welcome? RefuseToken(long peer, string playerId, string? token, int inputDelayFrames, int game)
     {

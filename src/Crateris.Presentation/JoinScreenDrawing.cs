@@ -22,9 +22,12 @@ namespace Crateris.Presentation;
 /// 18 down, 16 apart (each a line of 8 and 8 between); a text entry's
 /// category at the left in PlayerFont and its text centred on the screen,
 /// both lit while it has the focus; being typed in, the text left at 90 in
-/// on a lit box with the cursor in white, as MCD_DrawTextEntry has it; a
+/// on a lit box with the cursor in white, as MCD_DrawTextEntry has it, but
+/// that a text too long for its box scrolls with the cursor, and otherwise
+/// shows its start (UQM's runs over); a
 /// button's name centred in StarConFont, lit with the focus. The words
-/// are the game strings UQM's dialog uses, but "Name", the port's line.
+/// are the game strings UQM's dialog uses, but "Code or address", which
+/// takes a code too, and "Name", the port's lines.
 /// A popup over it (a problem, "Connecting to ...", a refusal) is the main
 /// menu's (<see cref="MainMenuDrawing.Popup"/>).
 /// </summary>
@@ -45,8 +48,8 @@ public sealed class JoinScreenDrawing
     /// <summary>BOX_VERT_OFFSET.</summary>
     private const int BoxVertOffset = 2;
 
-    /// <summary>The game strings' numbers of UQM's words, from NETMELEE_STRING_BASE: Connect, Cancel, Host, Port.</summary>
-    public const int ConnectString = 19, CancelString = 21, HostString = 22, PortString = 23;
+    /// <summary>The game strings' numbers of UQM's words, from NETMELEE_STRING_BASE: Connect, Cancel, Port.</summary>
+    public const int ConnectString = 19, CancelString = 21, PortString = 23;
 
     /// <summary>MENU_CURSOR_COLOR (WHITE_COLOR).</summary>
     public static readonly Rgb Cursor = Rgb.From15(0x1F, 0x1F, 0x1F);
@@ -62,11 +65,10 @@ public sealed class JoinScreenDrawing
     public UqmFont Player { get; }
     public UqmFont StarCon { get; }
 
-    /// <summary>A line's words: UQM's game string for its four, the port's "Name".</summary>
+    /// <summary>A line's words: UQM's game string for its three, the port's "Code or address" and "Name".</summary>
     public string Label(JoinWidget widget) => _gameString is { } gs && widget switch
     {
-        JoinWidget.Host => (int?)HostString,
-        JoinWidget.Port => PortString,
+        JoinWidget.Port => (int?)PortString,
         JoinWidget.Connect => ConnectString,
         JoinWidget.Cancel => CancelString,
         _ => null,
@@ -97,9 +99,26 @@ public sealed class JoinScreenDrawing
             if (screen.State == JoinState.Editing && focus && screen.Entry is { } entry)
                 Editing(entry, x, y, rects, texts);
             else if (value.Length > 0)
-                texts.Add(new DrawnText(Player, Player.Layout(value, 160, y, TextAlign.Center), color));
+            {
+                // Centred on the screen if that leaves the category clear, else from where it's typed in, as much as fits.
+                int room = BoxX + Width - 10 - (x + EditX);
+                texts.Add(new DrawnText(Player, Player.TextRectDeltas(value).Width <= 2 * (160 - (x + EditX))
+                    ? Player.Layout(value, 160, y, TextAlign.Center) : Player.Layout(Fitting(value, room), x + EditX, y), color));
+            }
         }
         return new DrawnMenu(rects, texts);
+    }
+
+    // As much of a text's start as fits so many pixels, with what says there's more.
+    private string Fitting(string text, int room, string more = "...")
+    {
+        if (Player.TextRectDeltas(text).Width <= room)
+            return text;
+        var runes = text.EnumerateRunes().ToList();
+        int n = runes.Count;
+        while (n > 0 && Player.TextRectDeltas(string.Concat(runes.Take(n)) + more).Width > room)
+            --n;
+        return string.Concat(runes.Take(n)) + more;
     }
 
     // MCD_DrawTextEntry's editing state: the lit box, the cursor (a block over a character after a joystick change),
@@ -111,16 +130,24 @@ public sealed class JoinScreenDrawing
         // r.extent.width = MCD_WIDTH - r.corner.x - 10: UQM takes the box's width less the screen's x (its quirk, kept).
         int rw = Width - rx - 10, rh = Player.Leading + 2;
         rects.Add(new DrawnRect(rx, ry, rw, rh, OrbitScreenText.ConfirmHighlight));
-        string text = entry.Text;
+        // The part of the text that's shown: from as near its start as keeps the cursor in the box.
+        var runes = entry.Text.EnumerateRunes().ToList();
+        var all = Player.TextRectDeltas(entry.Text).Deltas;
+        int from = 0;
+        for (int before = all.Take(entry.Cursor).Sum(d => d); before > rw - 4; before -= all[from++]) { }
+        string text = string.Concat(runes.Skip(from));
+        if (Player.TextRectDeltas(text).Width > rw - 2)
+            text = Fitting(text, rw - 2, "");
         var (_, _, _, _, count, deltas) = Player.TextRectDeltas(text);
+        int cursor = entry.Cursor - from;
         int cx = rx, k = 0;
-        for (int i = entry.Cursor; i > 0; --i)
+        for (int i = cursor; i > 0; --i)
             cx += k < deltas.Length ? deltas[k++] : 0;
-        if (entry.Cursor < count)
+        if (cursor < count)
             --cx;   // cursor mid-line
         int cw = 1;
-        if (entry.JoystickMode && entry.Cursor != count)
-            cw = (k < deltas.Length ? deltas[k] : 0) + (entry.Cursor + 1 == count ? 2 : 1);
+        if (entry.JoystickMode && cursor != count)
+            cw = (k < deltas.Length ? deltas[k] : 0) + (cursor + 1 == count ? 2 : 1);
         rects.Add(new DrawnRect(cx + 1, ry + 1, cw, rh - 2, Cursor));
         if (text.Length > 0)
             texts.Add(new DrawnText(Player, Player.Layout(text, tx, y), OrbitScreenText.ConfirmText));

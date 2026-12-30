@@ -42,6 +42,8 @@ public enum JoinResult
     AddressBanned,
     /// <summary>The join token the hello carries isn't one of this game's (<see cref="Net.Protocol.Hello.Token"/>): the way led to another game than the code's.</summary>
     OtherGame,
+    /// <summary>The host's game is of another version: what a guest's own game makes of any answer it gives (<see cref="Net.Protocol.ReadWelcome"/>), never sent.</summary>
+    OtherVersion,
 }
 
 /// <summary>

@@ -119,3 +119,29 @@ public static class LobbyJoin
         return routes;
     }
 }
+
+/// <summary>A lobby service's address tried as it's typed in Setup.</summary>
+public static class LobbyTry
+{
+    /// <summary>What's said of one that can be used.</summary>
+    public const string Works = "Works.";
+
+    /// <summary>Asks a service what it is, and says so in the player's words.</summary>
+    public static async Task<string> Ask(LobbyAddress service)
+    {
+        try
+        {
+            await LobbyLine.Greet(service, CancellationToken.None).ConfigureAwait(false);
+            return service.IsThisComputer ? "Works, but not for friends: they need this computer's address on your network in its place." : Works;
+        }
+        catch (LobbyException e)
+        {
+            return e.Trouble switch
+            {
+                LobbyTrouble.NoAnswer => "Nothing answers there.",
+                LobbyTrouble.OtherVersion => "That service is for another version of the game.",
+                _ => e.Message,
+            };
+        }
+    }
+}

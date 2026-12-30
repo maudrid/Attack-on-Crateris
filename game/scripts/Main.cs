@@ -817,7 +817,7 @@ public partial class Main : Node2D
         if (_menu is { Phase: MainMenuPhase.Host } menu)
         {
             menu.Hosting = new HostScreen(port, err != Error.Ok ? err.ToString() : null, IP.GetLocalAddresses(),
-                err == Error.Ok && UseUpnp);
+                err == Error.Ok && UseUpnp, Lobby);
             ++_hostScreens;
             Log($"The host screen: {menu.Describe()}");
         }
@@ -1556,7 +1556,7 @@ public partial class Main : Node2D
             case Protocol.WelcomeAction.Ignore:
                 Log($"Welcome again: {welcome.Message}");
                 return;
-            case Protocol.WelcomeAction.Leave when welcome.Result == JoinResult.OtherGame && TryNextWay():
+            case Protocol.WelcomeAction.Leave when welcome.Result is JoinResult.OtherGame or JoinResult.OtherVersion && TryNextWay(welcome):
                 return;
             case Protocol.WelcomeAction.Leave:
                 _way = null;

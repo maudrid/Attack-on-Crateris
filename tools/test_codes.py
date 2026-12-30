@@ -33,7 +33,7 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 GODOT = os.environ.get("GODOT", "godot")
 LOBBY = "http://10.99.0.1:8787"
 
-# Home 1 has the computers h1 (192.168.1.20) and h3 (.40), home 2 h2 (.30); their routers are 203.0.113.1 and .2 outside.
+# Home 1 has the computers h1 (192.168.1.20), h3 (.40) and h4 (.50), home 2 h2 (.30); their routers are 203.0.113.1 and .2 outside.
 # The service is on a private address, as one without https has to be, but sees the routers' public ones.
 NETWORK = """
 set -e
@@ -60,7 +60,7 @@ table ip t {
 }
 N
 done
-computer 1 h1 20; computer 2 h2 30; computer 1 h3 40
+computer 1 h1 20; computer 2 h2 30; computer 1 h3 40; computer 1 h4 50
 """
 
 CASES = {}
@@ -165,6 +165,47 @@ def case_one_home(lab):
     lab.joined(guest)
     lab.check(any("on the home network" in l for l in guest["log"]), "over the home network")
     lab.joined(lab.guest(code, computer="h1", name="same", player="guest-2"), what="one on the host's own computer is in the game")
+
+
+@case()
+def case_other_game_first(lab):
+    # The host names an address of its own (a container's network, say) that's another computer's at the guest's home, one with
+    # another game, of another version even: the guest goes on to the next way.
+    subprocess.run("ip -n h1 link add more type dummy && ip -n h1 addr add 192.168.1.50/32 dev more && ip -n h1 link set more up", shell=True, check=True)
+    _, code = lab.host(1500)
+    other = lab.game("other", "h4", "--host", "--no-lobby", "--id", "other", "--save", lab.path("other-save.json"), "--quit-after", "1500")
+    lab.said("other", "Hosting on port")
+    first = lab.guest(code, computer="h3")
+    lab.check(first["welcome"] == "Joined" and any(l.endswith("That isn't the game the code is for.") for l in first["log"]), f"the guest passes another's game by ({first['welcome']}, {first['lobby']}, {first['status']})")
+    lab.stop(other)
+    lab.game("older", "h4", "--host", "--no-lobby", "--id", "older", "--hello-version", "1", "--save", lab.path("older-save.json"), "--quit-after", "1500")
+    lab.said("older", "Hosting on port")
+    second = lab.guest(code, computer="h3", name="second", player="guest-2")
+    lab.check(second["welcome"] == "Joined" and any("leads to another game: Version mismatch" in l for l in second["log"]), f"and one of another version ({second['welcome']}, {second['lobby']}, {second['status']})")
+
+
+@case()
+def case_screens(lab):
+    # All from the screens: the service set in Setup's file, the code on the host screen, typed on the join screen (a stranger's
+    # service there, so asked about), and a ban changing it.
+    for name, settings in (("host", {"lobby": LOBBY}), ("guest", {})):
+        os.makedirs(lab.path(name))
+        with open(lab.path(name + "/settings.json"), "w") as f:
+            json.dump(settings, f)
+    lab.game("host", "h1", "--menu-script", "key,select,select,wait:240,select", "--name", "Host", "--id", "host", "--saves", lab.path("saves"), "--quit-after", "2400",
+             "--script", "guests:1,none:96,chat:/ban Guest,none:900")
+    code = lab.said("host", r"The host screen's code: (\w{3} \w{3})@http://10\.99\.0\.1:8787")
+    lab.check(code is not None, "the host screen shows the code")
+    with open(lab.path("guest/settings.json"), "w") as f:
+        json.dump({"join_address": f"{code[1]}@{LOBBY}"}, f)
+    guest = lab.game("guest", "h2", "--menu-script", "key,select,right,select,up,up,select,left,select", "--name", "Guest", "--id", "guest-1", "--quit-after", "600")
+    guest.wait(timeout=60)
+    said = lab.report("guest")
+    lab.check(any("will see your internet address. Go on?" in l for l in said["log"]), "the guest is asked before a stranger's service")
+    lab.check(said["welcome"] == "Joined", f"a yes, and they're in the game ({said['welcome']}, {said['status']})")
+    lab.check(said["status"].startswith("The host banned you"), f"banned, they're told so ({said['status']})")
+    new = lab.said("host", r"Chat: This game's code is now (\w{3} \w{3})@")
+    lab.check(new is not None and new[1] != code[1], f"and the host is told the code that's come with it ({new and new[0]})")
 
 
 @case("nopunch")

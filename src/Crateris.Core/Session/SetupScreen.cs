@@ -39,8 +39,8 @@ public enum SetupLine
     SecondName,
     // Player: text entries.
     Name, PlayerId,
-    // Network: a text entry and a choice.
-    Port, Upnp,
+    // Network: a text entry, two choices and another text entry.
+    Port, Upnp, Online, Lobby,
     // Every page but the first: back to it.
     Done,
 }
@@ -102,7 +102,7 @@ public enum SetupPress { None, Changed, Leave }
 /// The Controls page's Player 2 opens a page of its own (stage 6d item 9:
 /// UQM's "Edit Controls", its control sets): the name and the keys of a
 /// second player at this keyboard, in Super Melee; its Done is back on Controls.
-/// A choice (fullscreen, the window's scale, FPS shown, UPnP): Left and
+/// A choice (fullscreen, the window's scale, FPS shown, UPnP, online codes and games): Left and
 /// Right move its highlight, wrapping, and Select chooses it; the highlight
 /// starts on the choice each time the focus comes to it
 /// (Widget_HandleEventChoice, Widget_ReceiveFocusChoice). A volume
@@ -113,7 +113,8 @@ public enum SetupPress { None, Changed, Leave }
 /// another control), Select waits for the slot's new key
 /// (<see cref="Bind"/>: rebind_control; a reserved key refused, said),
 /// Delete clears it (clear_control); Default keys puts back the port's
-/// keys. A text entry (the name, the id, the port): Select types in it
+/// keys. A text entry (the name, the id, the port, the lobby service, which is
+/// then tried: <see cref="AskLobby"/>): Select types in it
 /// (DoTextEntry, the cursor at its end), Select keeping what was typed if
 /// it's a value the setting takes (else said, and put back), Cancel
 /// putting it back. An empty name is the system's user name.
@@ -129,6 +130,12 @@ public sealed class SetupScreen
     /// <summary>A text entry's buffer in UTF-8 bytes (a name or id's 64 characters of ASCII, with the terminator).</summary>
     public const int MaxSize = Protocol.MostNameChars + 1;
 
+    /// <summary>The Lobby service line's: the longest address as it may be typed, with its <c>https://</c>.</summary>
+    public const int LobbyMaxSize = LobbyAddress.MostChars + 9;
+
+    /// <summary>What an empty Lobby service line stands for: the game's own, once there is one.</summary>
+    public static string NoLobby => LobbyAddress.Default is null ? "none" : "the game's own";
+
     private readonly JoystickAlphabet? _joystick;
     private readonly Func<SetupLine, AddonState>? _addons;
     private readonly Func<string, bool> _knownKey;   // whether a key's name can be bound (the settings file can name it again)
@@ -136,7 +143,7 @@ public sealed class SetupScreen
 
     /// <param name="settings">The settings as Setup opens (the client's, with the window as it is).</param>
     /// <param name="systemName">The system's user name, which an empty name stands for.</param>
-    /// <param name="overrides">The command line's options that hold for this run over a setting, by line (--name, --id, --port, --no-upnp).</param>
+    /// <param name="overrides">The command line's options that hold for this run over a setting, by line (--name, --id, --port, --no-upnp, --lobby, --no-lobby).</param>
     /// <param name="problem">Why the settings file wasn't taken, if it wasn't.</param>
     /// <param name="addons">Where the 3DO music's add-on (<see cref="SetupLine.Music3do"/>) and the voices' (<see cref="SetupLine.Speech"/>) stand in this run, for their lines' notes (none: no notes).</param>
     /// <param name="joystick">The joystick alphabet for the text entries (text.joyalpha; none: Up and Down do nothing in them).</param>
@@ -220,7 +227,7 @@ public sealed class SetupScreen
             SetupLine.Escape, SetupLine.DefaultKeys, SetupLine.Done,
         },
         SetupPage.Player => new[] { SetupLine.Name, SetupLine.PlayerId, SetupLine.Done },
-        _ => new[] { SetupLine.Port, SetupLine.Upnp, SetupLine.Done },
+        _ => new[] { SetupLine.Port, SetupLine.Upnp, SetupLine.Online, SetupLine.Lobby, SetupLine.Done },
     };
 
     /// <summary>The page a page's Done goes back to.</summary>
@@ -287,11 +294,13 @@ public sealed class SetupScreen
         SetupLine.PlayerId => "Player id",
         SetupLine.Port => "Port",
         SetupLine.Upnp => "UPnP",
+        SetupLine.Online => "Online codes and games",
+        SetupLine.Lobby => "Lobby service",
         _ => DoneLabel,
     };
 
     /// <summary>What a line is.</summary>
-    public static bool IsChoice(SetupLine line) => line is SetupLine.Fullscreen or SetupLine.WindowScale or SetupLine.ShowFps or SetupLine.Upnp
+    public static bool IsChoice(SetupLine line) => line is SetupLine.Fullscreen or SetupLine.WindowScale or SetupLine.ShowFps or SetupLine.Upnp or SetupLine.Online
         or SetupLine.PositionalSound or SetupLine.Music3do or SetupLine.Speech;
 
     /// <summary>Whether a line is a volume, a slider from 0 to <see cref="ClientSettings.MostVolume"/>.</summary>
@@ -331,6 +340,8 @@ public sealed class SetupScreen
     /// </summary>
     public string? NoteOf(SetupLine line)
     {
+        if (line == SetupLine.Lobby && _lobbySaid is { } tried)
+            return tried;
         if (Overrides.TryGetValue(line, out string? option))
             return $"{option} holds for this run";
         switch (line)
@@ -357,7 +368,7 @@ public sealed class SetupScreen
         return null;
     }
 
-    public static bool IsText(SetupLine line) => line is SetupLine.Name or SetupLine.SecondName or SetupLine.PlayerId or SetupLine.Port;
+    public static bool IsText(SetupLine line) => line is SetupLine.Name or SetupLine.SecondName or SetupLine.PlayerId or SetupLine.Port or SetupLine.Lobby;
 
     /// <summary>The flight control a control entry is, or null.</summary>
     public static FlightControl? ControlOf(SetupLine line) => line switch
@@ -377,7 +388,7 @@ public sealed class SetupScreen
     {
         SetupLine.Fullscreen => new[] { "Windowed", "Fullscreen" },
         SetupLine.WindowScale => ClientSettings.Scales.Select(s => $"{s}%").ToArray(),
-        SetupLine.ShowFps or SetupLine.Upnp => new[] { "No", "Yes" },
+        SetupLine.ShowFps or SetupLine.Upnp or SetupLine.Online => new[] { "No", "Yes" },
         SetupLine.PositionalSound or SetupLine.Music3do or SetupLine.Speech => new[] { "Off", "On" },
         _ => Array.Empty<string>(),
     };
@@ -389,6 +400,7 @@ public sealed class SetupScreen
         SetupLine.WindowScale => Math.Max(0, ClientSettings.Scales.ToList().IndexOf(Settings.WindowScale)),
         SetupLine.ShowFps => Settings.ShowFps ? 1 : 0,
         SetupLine.Upnp => Settings.Upnp ? 1 : 0,
+        SetupLine.Online => Settings.Online ? 1 : 0,
         SetupLine.PositionalSound => Settings.PositionalSound ? 1 : 0,
         SetupLine.Music3do => Settings.Music3do ? 1 : 0,
         SetupLine.Speech => Settings.Speech ? 1 : 0,
@@ -401,6 +413,7 @@ public sealed class SetupScreen
         SetupLine.WindowScale => Settings with { WindowScale = ClientSettings.Scales[option] },
         SetupLine.ShowFps => Settings with { ShowFps = option == 1 },
         SetupLine.Upnp => Settings with { Upnp = option == 1 },
+        SetupLine.Online => Settings with { Online = option == 1 },
         SetupLine.PositionalSound => Settings with { PositionalSound = option == 1 },
         SetupLine.Music3do => Settings with { Music3do = option == 1 },
         SetupLine.Speech => Settings with { Speech = option == 1 },
@@ -419,6 +432,7 @@ public sealed class SetupScreen
             SetupLine.Name => Settings.Name ?? "",
             SetupLine.SecondName => Settings.SecondName ?? "",
             SetupLine.PlayerId => Settings.PlayerId ?? "",
+            SetupLine.Lobby => Settings.Lobby?.ToString() ?? "",
             _ => Settings.Port.ToString(CultureInfo.InvariantCulture),
         };
     }
@@ -524,6 +538,8 @@ public sealed class SetupScreen
         if (IsChoice(Focus))
         {
             Settings = WithChoice(Focus, Highlight);
+            if (Focus == SetupLine.Online)
+                TryLobby();
             if (Focus == SetupLine.Fullscreen)
                 _displayChosen = Settings.Fullscreen != Opened.Fullscreen;   // the last choice's (review round 5: one choosing the opening's is none)
             return SetupPress.Changed;
@@ -540,7 +556,8 @@ public sealed class SetupScreen
         }
         if (IsText(Focus))
         {
-            Entry = new TextEntry(Fit(Text(Focus)!), MaxSize, _joystick);
+            int size = Focus == SetupLine.Lobby ? LobbyMaxSize : MaxSize;
+            Entry = new TextEntry(Fit(Text(Focus)!, size), size, _joystick);
             State = SetupState.Editing;
             return SetupPress.Changed;
         }
@@ -625,6 +642,15 @@ public sealed class SetupScreen
                     return idProblem;
                 Settings = Settings with { PlayerId = text };
                 return null;
+            case SetupLine.Lobby:
+                if (text.Length == 0)
+                    Settings = Settings with { Lobby = null };
+                else if (LobbyAddress.TryParse(text) is { } lobby)
+                    Settings = Settings with { Lobby = lobby == LobbyAddress.Default ? null : lobby };
+                else
+                    return $"\"{text}\" can't be a lobby service's address: it's a name like lobby.example.org.";
+                TryLobby();
+                return null;
             default:
                 try
                 {
@@ -638,14 +664,40 @@ public sealed class SetupScreen
         }
     }
 
+    /// <summary>
+    /// Tries the lobby service typed (<see cref="LobbyTry"/>): the client's, and
+    /// called with the address; none without one, or with --no-lobby.
+    /// </summary>
+    public Func<LobbyAddress, Task<string>>? AskLobby { get; set; }
+
+    private Task<string>? _lobbyAsked;
+    private string? _lobbySaid;   // what came of it, or that it's being tried
+
+    // The player's own service tried, as it's typed in or online codes and games are turned on; with them off, none is.
+    private void TryLobby()
+    {
+        (_lobbyAsked, _lobbySaid) = (null, null);
+        if (Settings is { Online: true, Lobby: { } lobby } && AskLobby is { } ask)
+            (_lobbyAsked, _lobbySaid) = (ask(lobby), "trying it...");
+    }
+
+    /// <summary>Each frame: what came of trying the lobby service, for its line's note. Whether that's new.</summary>
+    public bool Advance()
+    {
+        if (_lobbyAsked is not { IsCompleted: true } asked)
+            return false;
+        (_lobbyAsked, _lobbySaid) = (null, asked.IsCompletedSuccessfully ? asked.Result : null);
+        return true;
+    }
+
     // Cut to what a text entry holds (whole characters), as the join screen's lines are.
-    private static string Fit(string text)
+    private static string Fit(string text, int size)
     {
         var sb = new StringBuilder();
         int bytes = 0;
         foreach (var r in text.EnumerateRunes())
         {
-            if (bytes + r.Utf8SequenceLength >= MaxSize)
+            if (bytes + r.Utf8SequenceLength >= size)
                 break;
             bytes += r.Utf8SequenceLength;
             sb.Append(r.ToString());
@@ -662,6 +714,8 @@ public sealed class SetupScreen
             return $"{Volume(line)}%";
         if (ControlOf(line) is FlightControl c)
             return Keys[c].Count == 0 ? "none" : string.Join(", ", Keys[c]);
+        if (line == SetupLine.Lobby && Text(line) is "" && !(State == SetupState.Editing && Focus == line))
+            return $"({NoLobby})";
         if (line is SetupLine.Name or SetupLine.SecondName && Text(line) is "" && !(State == SetupState.Editing && Focus == line))
             return $"({(line == SetupLine.Name ? SystemName : MeleePlayer.SecondPlayer)})";   // the name an empty one stands for
         return Text(line);

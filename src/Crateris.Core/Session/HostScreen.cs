@@ -31,12 +31,13 @@ public enum UpnpState
 
 /// <summary>
 /// The host screen (stage 6a item 6): shown whenever the player hosts a
-/// game from the main menu (New Game's Host, Load Game, Super Melee), over black before the game shows: the port the game listens
-/// on, the addresses friends on the same network join with, and what the
-/// router said to UPnP, which may come while it's up; Select or Cancel
-/// closes it (a popup's keys) and the game goes on. The port's own: UQM
-/// has no such screen (its netplay dialog's "Wait for incoming connection"
-/// shows nothing of the kind); drawn as a popup (DoPopupWindow). A melee's
+/// game from the main menu (New Game's Host, Load Game, Super Melee), over black before the game shows: the
+/// code friends join by, as the lobby service gives it (docs/plans/online-lobby.md),
+/// the addresses friends on the same network join with, and the one the
+/// router said as it opened the port (UPnP); what's still being asked comes
+/// while it's up. Select or Cancel closes it (Play) and the game goes on.
+/// The port's own: UQM has no such screen (its netplay dialog's "Wait for
+/// incoming connection" shows nothing of the kind). A melee's
 /// is the same: friends join it as a game (stage 6d item 8).
 /// </summary>
 public sealed class HostScreen
@@ -44,19 +45,24 @@ public sealed class HostScreen
     /// <summary>The most addresses listed.</summary>
     public const int MostAddresses = 3;
 
-    /// <summary>The screen's last line.</summary>
-    public const string PlayLine = "Press Enter to play.";
+    /// <summary>The screen's title, its lines' words, and its button.</summary>
+    public const string Title = "Hosting your game", CodeLabel = "Code", NearLabel = "On your network", FarLabel = "On the internet", PlayLabel = "Play";
+
+    private readonly LobbyUse _lobby;
+    private (LobbyState State, string? Code, string? Problem, bool MayNotWork) _code = (LobbyState.Starting, null, null, false);
 
     /// <param name="port">The port the game listens on.</param>
     /// <param name="serverProblem">Why the game couldn't listen (it plays solo), or null.</param>
     /// <param name="localAddresses">This computer's addresses (all of them: those worth sharing are kept, <see cref="Shareable"/>).</param>
     /// <param name="upnp">Whether the router is being asked (not --no-upnp).</param>
-    public HostScreen(int port, string? serverProblem, IEnumerable<string> localAddresses, bool upnp)
+    /// <param name="lobby">The lobby service the game gets its code from, if any (none given: the game's own).</param>
+    public HostScreen(int port, string? serverProblem, IEnumerable<string> localAddresses, bool upnp, LobbyUse? lobby = null)
     {
         Port = port;
         ServerProblem = serverProblem;
         Addresses = Shareable(localAddresses);
         Upnp = serverProblem is null && upnp ? UpnpState.Asking : UpnpState.Off;
+        _lobby = lobby ?? new LobbyUse();
     }
 
     public int Port { get; }
@@ -126,45 +132,104 @@ public sealed class HostScreen
         return b[0] == 192 && b[1] == 168 ? 0 : b[0] == 10 ? 1 : b[0] == 172 && b[1] is >= 16 and < 32 ? 3 : 2;
     }
 
-    /// <summary>What the router said, in words (the status line's too).</summary>
+    /// <summary>Where the game's code stands (<see cref="LobbyHost"/>'s): whether the screen changed.</summary>
+    public bool CodeIs(LobbyState state, string? code, string? problem, bool mayNotWork)
+    {
+        var now = (state, code, problem, mayNotWork);
+        if (now == _code)
+            return false;
+        _code = now;
+        return true;
+    }
+
+    // Whether friends can be given a code, now or in a moment.
+    private bool MayHaveCode => _lobby.Service is { IsThisComputer: false } && _code.State != LobbyState.None;
+
+    /// <summary>The Code line: the code, with its service unless that's the game's own, or why there's none in a few words.</summary>
+    public string CodeText => _lobby switch
+    {
+        { Off: LobbyUse.OffForRun } => "off (--no-lobby)",
+        { Off: not null } => "off (Setup, Network)",
+        { Service: not { } } => "no lobby service set",
+        { Service.IsThisComputer: true } => "none",
+        _ => _code switch
+        {
+            { State: LobbyState.None } => "none",
+            { Code: { } code } => new JoinCode(code, _lobby.Service).ToString(),
+            _ => "asking for one...",
+        },
+    };
+
+    // The router's address, if it's one that others on the internet can reach (or it didn't say).
+    private static bool Reached(string? external) =>
+        string.IsNullOrEmpty(external) || !IPAddress.TryParse(external, out var ip) || ip.AddressFamily != AddressFamily.InterNetwork || NetPlaces.IsPublic(ip);
+
+    private string FarText => Upnp switch
+    {
+        UpnpState.Off => "UPnP is off",
+        UpnpState.Asking => "asking the router...",
+        UpnpState.Opened when string.IsNullOrEmpty(ExternalAddress) => $"port {Port} open",
+        UpnpState.Opened when Reached(ExternalAddress) => $"{Protocol.AddressText(ExternalAddress)}:{Port}",
+        UpnpState.Opened => "not by address",
+        UpnpState.NoRouter => "no UPnP router found",
+        UpnpState.Refused => "the router refused",
+        _ => "couldn't ask the router",
+    };
+
+    /// <summary>What the router said, in words (the status line's).</summary>
     public static string UpnpText(int port, UpnpState state, string? external) => state switch
     {
         UpnpState.Off => "UPnP is off: forward the port by hand if friends on the internet can't connect.",
         UpnpState.Asking => "Asking the router to open the port...",
         UpnpState.Opened when string.IsNullOrEmpty(external) => $"Port {port} opened on the router.",
+        UpnpState.Opened when !Reached(external) => SharedAddress(port, external),
         UpnpState.Opened => $"Port {port} opened on the router. Friends join with {Protocol.AddressText(external)}:{port}",
         UpnpState.NoRouter => "No UPnP router found; forward the port by hand if friends can't connect.",
         UpnpState.Refused => "The router refused to open the port; forward it by hand.",
         _ => "Couldn't ask the router to open the port; forward it by hand.",
     };
 
-    /// <summary>The screen's lines (a popup's: each wrapped as it's drawn).</summary>
-    public IReadOnlyList<string> Lines()
+    private static string SharedAddress(int port, string? external) =>
+        $"The router opened port {port}, but its own address ({external}) isn't one on the internet: another router or your provider is before it.";
+
+    /// <summary>The lines: a label, and what's said there (an address each).</summary>
+    public IReadOnlyList<(string Label, IReadOnlyList<string> Values)> Rows() => ServerProblem is not null
+        ? Array.Empty<(string, IReadOnlyList<string>)>()
+        : new (string, IReadOnlyList<string>)[]
+        {
+            (CodeLabel, new[] { CodeText }),
+            (NearLabel, Addresses.Count == 0 ? new[] { "no address found" } : Addresses.Select(a => $"{Protocol.AddressText(a)}:{Port}").ToArray()),
+            (FarLabel, new[] { FarText }),
+        };
+
+    /// <summary>What's to be known besides, a paragraph each, under the button.</summary>
+    public IReadOnlyList<string> Notes()
     {
-        var lines = new List<string>();
         if (ServerProblem is not null)
+            return new[] { $"Could not open port {Port} ({ServerProblem}). Playing solo: friends can't join." };
+        var notes = new List<string>();
+        if (_lobby.Service is { IsThisComputer: true })
+            notes.Add("Friends can't reach a lobby service at localhost: in Setup, put this computer's address on your network in its place.");
+        else if (_lobby.Service is not null)
         {
-            lines.Add($"Could not open port {Port} ({ServerProblem}).");
-            lines.Add("Playing solo: friends can't join.");
+            if (_code is { State: LobbyState.None, Problem: { } problem })
+                notes.Add(problem);
+            else if (_code.State == LobbyState.Lost)
+                notes.Add("The connection to the lobby service broke. No one can join by the code till it's back.");
+            else if (_code.MayNotWork)
+                notes.Add("The connection broke for a while: the code may no longer work. If a friend can't join by it, host again.");
         }
-        else
-        {
-            lines.Add($"Hosting on port {Port}.");
-            if (Addresses.Count == 0)
-                lines.Add("No network address to share.");
-            else
-            {
-                lines.Add("Friends on your network join with");
-                lines.AddRange(Addresses.Select(a => $"{Protocol.AddressText(a)}:{Port}"));
-            }
-            lines.Add("");
-            lines.Add(UpnpText(Port, Upnp, ExternalAddress));
-        }
-        lines.Add("");
-        lines.Add(PlayLine);
-        return lines;
+        if (Upnp == UpnpState.Opened && !Reached(ExternalAddress))
+            notes.Add($"{SharedAddress(Port, ExternalAddress)} Friends there need {(MayHaveCode ? "the code, or " : "")}Tailscale or ZeroTier.");
+        else if (Upnp is not (UpnpState.Asking or UpnpState.Opened))
+            notes.Add($"{(MayHaveCode ? "If friends can't join by the code" : "For friends on the internet")}, forward UDP port {Port} on your router by hand.");
+        return notes;
     }
 
-    /// <summary>The screen as one message (the popup's, the log's), its lines apart.</summary>
+    /// <summary>The screen in words, a line each (the log's, the report's).</summary>
+    public IReadOnlyList<string> Lines() =>
+        Rows().Select(r => $"{r.Label}: {string.Join(", ", r.Values)}").Prepend(Title).Append(PlayLabel).Concat(Notes()).ToList();
+
+    /// <summary>The screen as one message, its lines apart.</summary>
     public string Text() => string.Join("\n", Lines());
 }
