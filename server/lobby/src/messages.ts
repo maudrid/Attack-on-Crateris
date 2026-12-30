@@ -14,10 +14,10 @@ export const VERSION = 1;
 /** The longest message taken, in characters. */
 export const MOST_CHARS = 2048;
 
-/** Where a game can be reached: its public address as a STUN server saw it, the port its router opened if it did, and its own on the home network. */
+/** Where a game can be reached: its public address as a STUN server saw it, the port its router opened there if it did, and its own on the home network. */
 export interface Place {
 	address: string;
-	router?: string;
+	router?: number;
 	local: string[];
 }
 
@@ -45,15 +45,24 @@ function read(text: string | ArrayBuffer): Said | null {
 
 const matches = (value: unknown, form: RegExp): value is string => typeof value === "string" && form.test(value);
 
-/** An IPv4 address and port as they're written ("203.0.113.9:24642"), of one computer: null for anything else. */
-export function endpoint(value: unknown): string | null {
+/** Whether an IPv4 address is of a home network, or this computer's own. */
+export function isNear(address: string): boolean {
+	const [a, b] = address.split(".").map(Number) as [number, number];
+	return a === 10 || a === 127 || (a === 172 && b >= 16 && b < 32) || (a === 192 && b === 168) || (a === 169 && b === 254);
+}
+
+const isPort = (port: unknown): port is number => Number.isInteger(port) && (port as number) > 0 && (port as number) < 65536;
+
+/** An IPv4 address and port as they're written ("203.0.113.9:24642"), of one computer: a public one, or else a home network's. Null for anything else. */
+export function endpoint(value: unknown, where: "public" | "home"): string | null {
 	const parts = typeof value === "string" ? /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3}):(\d{1,5})$/.exec(value) : null;
 	if (!parts) return null;
 	const [a, b, c, d, port] = parts.slice(1).map(Number) as [number, number, number, number, number];
-	if ([a, b, c, d].some((n) => n > 255) || port < 1 || port > 65535) return null;
-	// Not this computer's own, nor everyone's at once.
-	if (a === 0 || a === 127 || a >= 224) return null;
-	return `${a}.${b}.${c}.${d}:${port}`;
+	if ([a, b, c, d].some((n) => n > 255) || !isPort(port)) return null;
+	// Not a computer's own, nor everyone's at once, nor one a provider shares among its own.
+	if (a === 0 || a === 127 || a >= 224 || (a === 100 && b >= 64 && b < 128)) return null;
+	const address = `${a}.${b}.${c}.${d}`;
+	return isNear(address) === (where === "home") ? `${address}:${port}` : null;
 }
 
 /** The part of an endpoint before its port. */
@@ -62,12 +71,11 @@ export const addressOf = (at: string): string => at.slice(0, at.lastIndexOf(":")
 function place(value: unknown): Place | null {
 	if (typeof value !== "object" || value === null) return null;
 	const { address, router, local } = value as Said;
-	const at = endpoint(address);
-	const opened = router === undefined ? undefined : endpoint(router);
-	if (!at || opened === null || (local !== undefined && (!Array.isArray(local) || local.length > 8))) return null;
-	const near = ((local ?? []) as unknown[]).map(endpoint);
+	const at = endpoint(address, "public");
+	if (!at || (router !== undefined && !isPort(router)) || (local !== undefined && (!Array.isArray(local) || local.length > 8))) return null;
+	const near = ((local ?? []) as unknown[]).map((l) => endpoint(l, "home"));
 	if (near.includes(null)) return null;
-	return { address: at, ...(opened && { router: opened }), local: near as string[] };
+	return { address: at, ...(router !== undefined && { router: router as number }), local: near as string[] };
 }
 
 /** A host's message, or null for what isn't one. */

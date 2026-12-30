@@ -7,13 +7,13 @@
 // (at your option) any later version.
 
 /**
- * How many times each internet address may do something within a time. Kept
+ * How many times each (an internet address, a connection) may do something within a time. Kept
  * in memory alone: the lobby sleeps, and forgets, only once no one has asked
  * it anything for a while.
  */
-export class Limit {
+export class Limit<Who> {
 	#since = 0;
-	readonly #times = new Map<string, number>();
+	readonly #times = new Map<Who, number>();
 
 	constructor(
 		private readonly most: number,
@@ -21,7 +21,7 @@ export class Limit {
 	) {}
 
 	/** Counts one more, and says whether that's still allowed. */
-	take(who: string, now: number): boolean {
+	take(who: Who, now: number): boolean {
 		if (now - this.#since >= this.within) {
 			this.#since = now;
 			this.#times.clear();
@@ -32,10 +32,15 @@ export class Limit {
 	}
 }
 
+/** The address a request comes from, an IPv4 one in its own form. */
+export function seenAt(request: Request): string {
+	const address = request.headers.get("CF-Connecting-IP") ?? "";
+	return /^::ffff:([\d.]+)$/i.exec(address)?.[1] ?? address;
+}
+
 /** Who an address counts as: of an IPv6 one its first 64 bits, as a computer changes the rest itself. */
 export function whose(address: string): string {
-	const mapped = /^::ffff:([\d.]+)$/i.exec(address)?.[1];
-	if (mapped || !address.includes(":")) return mapped ?? address;
+	if (!address.includes(":")) return address;
 	const [head = "", tail] = address.toLowerCase().split("::");
 	const left = head.split(":").filter(Boolean);
 	const right = tail?.split(":").filter(Boolean) ?? [];

@@ -7,7 +7,7 @@
 // (at your option) any later version.
 
 import { LobbyObject } from "./lobby";
-import { tooMany, whose } from "./limits";
+import { seenAt, tooMany, whose } from "./limits";
 import { VERSION } from "./messages";
 
 export { LobbyObject };
@@ -16,7 +16,7 @@ export interface Env {
 	LOBBY: DurableObjectNamespace<LobbyObject>;
 	/** The STUN server players' games ask for their own public address. */
 	STUN: string;
-	/** How often one internet address may host or join: before the lobby is asked, so that a flood doesn't use up its day's requests. */
+	/** How often one internet address may host or join: counted before the lobby is asked, so that a flood of tries uses up none of its own requests. */
 	HOST_LIMIT: RateLimit;
 	JOIN_LIMIT: RateLimit;
 }
@@ -38,7 +38,7 @@ export default {
 		// The game never says an origin; a web page's visitors aren't to be made hosts or guests unawares.
 		if (request.headers.has("Origin"))
 			return new Response("Not from a web page", { status: 403 });
-		const from = whose(request.headers.get("CF-Connecting-IP") ?? "");
+		const from = whose(seenAt(request));
 		if (!(await (pathname === "/host" ? env.HOST_LIMIT : env.JOIN_LIMIT).limit({ key: from })).success) return tooMany();
 		return env.LOBBY.get(env.LOBBY.idFromName("lobby")).fetch(request);
 	},

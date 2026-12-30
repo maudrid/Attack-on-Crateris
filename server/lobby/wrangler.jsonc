@@ -10,7 +10,7 @@
 	"migrations": [{ "tag": "v1", "new_sqlite_classes": ["LobbyObject"] }],
 	// How often one internet address may host, and try a code. (The ids are any numbers no other limit of the account has.)
 	"ratelimits": [
-		{ "name": "HOST_LIMIT", "namespace_id": "2464201", "simple": { "limit": 20, "period": 60 } },
+		{ "name": "HOST_LIMIT", "namespace_id": "2464201", "simple": { "limit": 10, "period": 60 } },
 		{ "name": "JOIN_LIMIT", "namespace_id": "2464202", "simple": { "limit": 30, "period": 60 } }
 	],
 	"vars": {

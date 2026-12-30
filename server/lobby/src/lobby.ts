@@ -9,8 +9,8 @@
 import { DurableObject } from "cloudflare:workers";
 import { hash, newCode, random, readCode } from "./codes";
 import type { Env } from "./index";
-import { Limit, tooMany, whose } from "./limits";
-import { addressOf, fromGuest, fromHost, type GuestSays, type HostSays, type Place } from "./messages";
+import { Limit, seenAt, tooMany, whose } from "./limits";
+import { addressOf, fromGuest, fromHost, isNear, type GuestSays, type HostSays, type Place } from "./messages";
 
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
@@ -23,9 +23,15 @@ export const SILENT = 90 * SECOND;
 export const FIRST = 10 * SECOND;
 export const ANSWER = 15 * SECOND;
 export const PLACE = 30 * SECOND;
-/** How many guests may be on their way into one game at once, and how many WebSockets of each kind one address may have open. */
+/** How often the hosts are looked over for those that have gone without a word. */
+export const SWEEP = 10 * MINUTE;
+/** How many guests may be on their way into one game at once, and how many of them from one address. */
 export const MOST_WAITING = 16;
+export const MOST_TOGETHER = 3;
+/** How many WebSockets of each kind one address may have open. */
 export const MOST_OPEN = 16;
+/** How many new codes a minute the hosts at one address may have: each is written down, and the free plan has so many writes a day. */
+export const MOST_CODES = 10;
 
 // What's kept with each WebSocket, for as long as it's open: it outlasts the lobby's sleep.
 type Host = { is: "host"; from: string; since: number; code?: string; place?: Place; until?: number };
@@ -37,6 +43,7 @@ type Guest = {
 	step: "join" | "player" | "answer" | "place";
 	code?: string;
 	token?: string;
+	player?: string;
 };
 
 const open = (ws: WebSocket): boolean => ws.readyState === WebSocket.OPEN;
@@ -53,24 +60,27 @@ export class LobbyObject extends DurableObject<Env> {
 
 	readonly #hosts = new Map<string, WebSocket>(); // by code
 	readonly #guests = new Map<string, WebSocket>(); // by token
-	readonly #says = new Limit(240, MINUTE);
+	readonly #says = new Limit<WebSocket>(240, MINUTE);
+	readonly #codes = new Limit<string>(MOST_CODES, MINUTE);
 
 	constructor(ctx: DurableObjectState, env: Env) {
 		super(ctx, env);
 		ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
 		ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS codes (code TEXT PRIMARY KEY, secret TEXT NOT NULL, until INTEGER) WITHOUT ROWID");
 		for (const ws of ctx.getWebSockets()) {
+			// One closed here may be among them yet, till the game says so too: another may have its code since.
+			if (!open(ws)) continue;
 			const who = this.#who(ws);
 			if (who.is === "host" && who.code) this.#hosts.set(who.code, ws);
 			else if (who.is === "guest" && who.token) this.#guests.set(who.token, ws);
 		}
 		// The hosts whose connections ended without a word, as they do when the service is put up anew.
 		for (const { code } of ctx.storage.sql.exec<{ code: string }>("SELECT code FROM codes WHERE until IS NULL").toArray())
-			if (!this.#hosts.has(code)) this.#leave(code);
+			if (!this.#hosts.has(code)) this.#left(code);
 	}
 
 	override async fetch(request: Request): Promise<Response> {
-		const from = request.headers.get("CF-Connecting-IP") ?? "";
+		const from = seenAt(request);
 		const kind = new URL(request.url).pathname === "/host" ? "host" : "guest";
 		const now = this.now();
 		if (this.ctx.getWebSockets(`${kind} ${whose(from)}`).filter(open).length >= MOST_OPEN) return tooMany();
@@ -83,8 +93,9 @@ export class LobbyObject extends DurableObject<Env> {
 	}
 
 	override async webSocketMessage(ws: WebSocket, text: string | ArrayBuffer): Promise<void> {
+		if (!open(ws)) return; // (refused already)
 		const who = this.#who(ws);
-		if (!this.#says.take(whose(who.from), this.now())) return this.#refuse(ws, "slow");
+		if (!this.#says.take(ws, this.now())) return this.#refuse(ws, "slow");
 		if (who.is === "host") {
 			const said = fromHost(text);
 			return said ? this.#host(ws, who, said) : this.#refuse(ws, "bad");
@@ -107,12 +118,13 @@ export class LobbyObject extends DurableObject<Env> {
 		const now = this.now();
 		for (const ws of this.ctx.getWebSockets()) {
 			const who = this.#who(ws);
-			if (open(ws) && who.until !== undefined && who.until <= now) this.#refuse(ws, "late");
+			if (!open(ws)) continue;
+			if (who.until !== undefined ? who.until <= now : who.is === "host" && this.#silent(ws, who)) this.#refuse(ws, "late");
 		}
 		this.ctx.storage.sql.exec("DELETE FROM codes WHERE until <= ?", now);
 		// The next time there's something to do.
 		const next = [
-			...this.ctx.getWebSockets().filter(open).map((ws) => this.#who(ws).until),
+			...this.ctx.getWebSockets().filter(open).map((ws) => this.#who(ws).until ?? now + SWEEP),
 			this.ctx.storage.sql.exec<{ until: number | null }>("SELECT MIN(until) AS until FROM codes").one().until,
 		].filter((t) => typeof t === "number");
 		if (next.length > 0) await this.ctx.storage.setAlarm(Math.min(...next));
@@ -123,6 +135,9 @@ export class LobbyObject extends DurableObject<Env> {
 	async #host(ws: WebSocket, who: Host, said: HostSays): Promise<void> {
 		if (said.type === "answer") return this.#answered(who, said);
 		if ((said.type === "host") === (who.code !== undefined)) return this.#refuse(ws, "bad");
+		if (said.type === "host" && !this.#own(who.from, said.place)) return this.#refuse(ws, "elsewhere");
+		// (The code stays; no reason to put a game out of the lobby.)
+		if (said.type === "newcode" && !this.#codes.take(whose(who.from), this.now())) return this.#send(ws, { type: "kept", code: who.code });
 		const mine = said.type === "host" && said.secret !== undefined ? said.secret : random(32);
 		const secret = await hash(mine);
 		// (Other messages may have come, or the connection gone, while that was made. From here on nothing waits.)
@@ -160,6 +175,9 @@ export class LobbyObject extends DurableObject<Env> {
 		this.ctx.storage.sql.exec("INSERT OR REPLACE INTO codes (code, secret, until) VALUES (?, ?, NULL)", code, secret);
 		if (before && before !== ws) this.#close(before, 4001, "replaced");
 		this.#send(ws, { type: "hosting", code, secret: mine, seen: who.from });
+		// Those whose knock went to the connection it had before.
+		for (const guest of this.#waiting(code)) if (guest.step === "answer") this.#knock(ws, guest);
+		this.ctx.waitUntil(this.#wake(this.now() + SWEEP));
 	}
 
 	async #answered(who: Host, said: HostSays & { type: "answer" }): Promise<void> {
@@ -179,7 +197,8 @@ export class LobbyObject extends DurableObject<Env> {
 			const code = readCode(said.code);
 			const host = code && this.#there(code);
 			if (!host) return this.#refuse(ws, "nocode");
-			if ([...this.#guests.values()].filter((g) => (this.#who(g) as Guest).code === code).length >= MOST_WAITING) return this.#refuse(ws, "busy");
+			const others = this.#waiting(code);
+			if (others.length >= MOST_WAITING || others.filter((g) => whose(g.from) === whose(who.from)).length >= MOST_TOGETHER) return this.#refuse(ws, "busy");
 			const token = random(16);
 			this.#guests.set(token, ws);
 			await this.#step(ws, { ...who, step: "player", code, token }, FIRST);
@@ -188,24 +207,45 @@ export class LobbyObject extends DurableObject<Env> {
 		const host = this.#there(who.code!);
 		if (!host) return this.#refuse(ws, "gone");
 		if (said.type === "player") {
-			await this.#step(ws, { ...who, step: "answer" }, ANSWER);
-			return this.#send(host, { type: "knock", token: who.token, player: said.player });
+			const knocking = { ...who, step: "answer", player: said.player } as const;
+			await this.#step(ws, knocking, ANSWER);
+			return this.#knock(host, knocking);
 		}
-		// Each is told where the other is; at the same public address, on the home network too.
-		const at = (this.#who(host) as Host).place!;
-		const near = addressOf(at.address) === addressOf(said.place.address);
+		if (!this.#own(who.from, said.place)) return this.#refuse(ws, "elsewhere");
+		// Each is told where the other is; behind one address (or with the lobby on their home network), at home too.
+		const { from, place } = this.#who(host) as Host;
+		const at = place!;
+		const near = whose(from) === whose(who.from) || (isNear(from) && isNear(who.from));
 		this.#send(host, { type: "guest", token: who.token, place: near ? said.place : { ...said.place, local: [] } });
 		this.#send(ws, { type: "host", place: near ? at : { ...at, local: [] } });
 		this.#guests.delete(who.token!);
 		this.#close(ws, 1000, "done");
 	}
 
+	#knock(host: WebSocket, guest: Guest): void {
+		this.#send(host, { type: "knock", token: guest.token, player: guest.player, seen: guest.from });
+	}
+
+	// Whether a place is where its game is seen to be: no one may have others' games send to someone else's address.
+	// (With the lobby on the home network the public address can't be seen.)
+	#own(from: string, place: Place): boolean {
+		return isNear(from) || addressOf(place.address) === from;
+	}
+
+	// The guests on their way in by a code.
+	#waiting(code: string): Guest[] {
+		return [...this.#guests.values()].map((ws) => this.#who(ws) as Guest).filter((g) => g.code === code);
+	}
+
 	// The host with this code, if they're heard from.
 	#there(code: string): WebSocket | null {
 		const ws = this.#hosts.get(code);
-		if (!ws || !open(ws)) return null;
+		return ws && open(ws) && !this.#silent(ws, this.#who(ws) as Host) ? ws : null;
+	}
+
+	#silent(ws: WebSocket, who: Host): boolean {
 		const heard = this.ctx.getWebSocketAutoResponseTimestamp(ws)?.getTime() ?? 0;
-		return this.now() - Math.max(heard, (this.#who(ws) as Host).since) < SILENT ? ws : null;
+		return this.now() - Math.max(heard, who.since) >= SILENT;
 	}
 
 	async #step(ws: WebSocket, who: Guest, time: number): Promise<void> {
