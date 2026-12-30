@@ -53,7 +53,8 @@ It's today's host screen with lines to choose on, so hosting takes no more key p
 ```
 
 - **The last lines say what the two choices come to**, as they're changed: "Only friends with the code or your address can join."; "Anyone can see and join your game, and those who do can learn your internet address."; and so on for the four.
-- **The choices take effect with Play** (or "Back to the game"), both at once, so a game is never in the list before its password holds. Esc leaves them as they were.
+- **The choices take effect with Play** (or "Back to the game"), both at once, so a game is never in the list before its password holds. During a game Esc leaves them as they were.
+- **No one joins before the first Play.** The game listens under the screen, as today, so a friend may already have the code; until Play they're told "Waiting for the host to start...", and their game tries again by itself till the host has, or they press Esc. So no one slips in while a password is being typed. Esc on this first showing only moves the light to Play (today it starts the game), so nothing chosen is lost.
 - **On the internet** is the address the router said, once it opened the port; else the line says what the router answered, as today's screen does.
 - **The port couldn't be opened:** as today, that friends can't join and the game is played alone; no code, Advertise or Password then.
 - **Password:** Enter types in it, an empty one is none. While it's typed the last lines say "At least 8 characters. Don't use one you use elsewhere."; a shorter one is refused, the line still open. It's shown in full while its line is lit, so the host can read it out, and as stars otherwise.
@@ -72,10 +73,10 @@ New Game, then Join, opens this first. It has both ways in: a code or address at
 |   Your name     Gus                                |
 |                                                    |
 |   Host         Game          Players  From         |
-|   Zelnick      Story, 2156   2 of 4   Europe     * |
 |   Hayes        Story, 2155   1 of 4   N. America   |
-|   Talana       Story, 2155   4 of 4   Europe       |
+|   Zelnick      Story, 2156   2 of 4   Europe     * |
 |   Burton       Story, 2158   1 of 4   Asia         |
+|   Talana       Story, 2155   4 of 4   Europe       |
 |   * needs a password                               |
 |               REFRESH      CANCEL                  |
 +----------------------------------------------------+
