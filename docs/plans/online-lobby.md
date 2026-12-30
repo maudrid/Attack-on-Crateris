@@ -40,7 +40,7 @@ It's today's host screen with lines to choose on, so hosting takes no more key p
 |                                              |
 |   Code              K7M 2QX                  |
 |   On your network   192.168.1.20:24642       |
-|   Router            port 24642 is open       |
+|   On the internet   203.0.113.9:24642        |
 |                                              |
 |   Advertise         No  [Yes]                |
 |   Password          ********                 |
@@ -53,10 +53,13 @@ It's today's host screen with lines to choose on, so hosting takes no more key p
 ```
 
 - **The last lines say what the two choices come to**, as they're changed: "Only friends with the code or your address can join."; "Anyone can see and join your game, and those who do can learn your internet address."; and so on for the four.
-- **Password:** Enter types in it, an empty one is none. It's shown in full while its line is lit, so the host can read it out, and as stars otherwise.
+- **The choices take effect with Play** (or "Back to the game"), both at once, so a game is never in the list before its password holds. Esc leaves them as they were.
+- **On the internet** is the address the router said, once it opened the port; else the line says what the router answered, as today's screen does.
+- **The port couldn't be opened:** as today, that friends can't join and the game is played alone; no code, Advertise or Password then.
+- **Password:** Enter types in it, an empty one is none. While it's typed the last lines say "At least 8 characters. Don't use one you use elsewhere."; a shorter one is refused, the line still open. It's shown in full while its line is lit, so the host can read it out, and as stars otherwise.
 - **Turning Advertise on for the first time** asks for the name others will see, if the player never chose one.
 - **No service** (offline, the allowance used up, or turned off in Setup): Code says why, and Advertise can't be turned on.
-- **During a story game** it opens from the game menu's Settings, as "Hosting" (a guest's Settings hasn't it), Play then saying "Back to the game". The world goes on under it but for a host who's alone, as under the game menu. **In Super Melee** a "Hosting" button on the setup screen, over Quit.
+- **During a story game** it opens from the game menu's Settings, as "Hosting" (a guest's Settings hasn't it), Play then saying "Back to the game". The world goes on under it but for a host who's alone, as under the game menu. **In Super Melee** a "Hosting" button on the host's setup screen, over Quit; its Advertise line comes once Super Melee has chat.
 
 ### Joining: Join a game
 
@@ -65,24 +68,23 @@ New Game, then Join, opens this first. It has both ways in: a code or address at
 ```
 +----------------------------------------------------+
 |                    JOIN A GAME                     |
-|                                                    |
 |   Enter a code or an address                       |
-|   Your name         Gus                            |
+|   Your name     Gus                                |
 |                                                    |
-|   OPEN GAMES                                       |
-|   Host          Game           Players             |
-|   Zelnick       Story, 2156     2 of 4   password  |
-|   Fwiffo        Super Melee     1 of 4             |
-|   Talana        Story, 2155     4 of 4   full      |
-|   Burton        Story, 2158     1 of 4   version   |
-|                                                    |
+|   Host         Game          Players  From         |
+|   Zelnick      Story, 2156   2 of 4   Europe     * |
+|   Hayes        Story, 2155   1 of 4   N. America   |
+|   Talana       Story, 2155   4 of 4   Europe       |
+|   Burton       Story, 2158   1 of 4   Asia         |
+|   * needs a password                               |
 |               REFRESH      CANCEL                  |
 +----------------------------------------------------+
 ```
 
 - **Enter a code or an address** opens today's join screen, its Host line called "Code or address"; Port is only for an address.
-- **The list** has eight games to a page, moving on with the light. Those that can be joined come first, by the host's name; full ones and those of another version come after, dimmed, and Enter on one says why it can't be joined. A story game shows its year in the game, so one can see how far it is.
-- **It's fetched as the screen opens and every 15 seconds while it's up**, or at once with Refresh; the light stays on its game.
+- **Room:** the join screen's lines, 16 pixels apart, would be too tall for UQM's 240, so the list's are 10 apart, in a wider box; a long name is cut to its column, and shown whole in the last line while it's lit.
+- **The list** has six games to a page, moving on with the light. Those that can be joined come first, by the host's name; full ones and those of another version come after, dimmed, and Enter on one says why it can't be joined. From is the host's continent (question 7). A story game shows its year in the game, so one can see how far it is.
+- **It's fetched as the screen opens and every 15 seconds while it's up**, or at once with Refresh; after 2 minutes without a key it stops until the next one, so a screen left open doesn't use up the service's requests for the day; the light stays on its game.
 - **Empty:** "No open games right now." **Not reached:** "Couldn't get the list. A code or an address may still work."
 - **Enter on a game** joins it: the password's box if it has one, then "Joining Zelnick's game..." with Esc giving it up, then the game, as a join by address shows it.
 
@@ -94,7 +96,7 @@ New Game, then Join, opens this first. It has both ways in: a code or address at
 +--------------------------------------+
 ```
 
-- **What can go wrong** is said in a box, and then it's back to the list: "Wrong password." (back in its box, the text kept); "The game is full."; "You're banned from this host's games until 3 January, 18:00."; "Couldn't connect: your router or the host's won't allow it. Ask the host for another way (F1 has some)."; "The game has closed."
+- **What can go wrong** is said in a box, and then it's back to the list: "Wrong password." (back in its box, the text kept); "The game is full."; "You're banned from this host's games until 3 January, 18:00."; "Couldn't connect: your router or the host's won't allow it. Try with another of you hosting, or over Tailscale or ZeroTier."; "The game has closed."
 - **The same boxes** serve a join by code or address.
 
 ## Kick and ban
@@ -172,7 +174,7 @@ So, with the password as the way to choose who gets in:
 - **The host can kick and ban** (above). In a game without a password a banned player can come back as someone new, and the game says so as a ban is made.
 - **Ships are safe from strangers** by the signatures above, password or not.
 - **A name is asked for** before a game is first advertised, if the player never chose one.
-- **Advertising without a password gives the host's internet address to anyone who joins from the list.** The host is told so as they choose it. The list itself never shows an address: it shows the host's name, story game or Super Melee, players and seats, whether there's a password, and whether the version matches yours.
+- **Advertising without a password gives the host's internet address to anyone who joins from the list.** The host is told so as they choose it. The list itself never shows an address: it shows the host's name and continent, story game (and its year) or Super Melee, players and seats, whether there's a password, and whether the version matches yours.
 
 ## Work, in order
 
