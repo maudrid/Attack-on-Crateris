@@ -1,50 +1,124 @@
-# Attack on Crateris
+<p align="center">
+  <img src="docs/images/banner.svg" alt="Attack on Crateris: drop-in co-op for up to 4 captains, in the world of The Ur-Quan Masters" width="100%">
+</p>
 
-A free engine for drop-in co-op play of The Ur-Quan Masters content, for up to 4 players. Built in Godot 4 with C#.
+<p align="center">
+  <a href="https://github.com/maudrid/Sc2c/actions/workflows/builds.yml?query=branch%3Amain"><img src="https://github.com/maudrid/Sc2c/actions/workflows/builds.yml/badge.svg?branch=main" alt="Build status"></a>
+  <a href="https://github.com/maudrid/Sc2c/releases"><img src="https://img.shields.io/github/v/release/maudrid/Sc2c?include_prereleases&label=release&color=ffb54d" alt="Latest release"></a>
+  <img src="https://img.shields.io/badge/plays%20on-Windows%20%7C%20Linux-3a6ea5" alt="Plays on Windows and Linux">
+  <a href="COPYING"><img src="https://img.shields.io/badge/license-GPL--2.0--or--later-4c8a4c" alt="License: GPL 2.0 or later"></a>
+</p>
 
-Attack on Crateris is not The Ur-Quan Masters and is not made or endorsed by Toys for Bob, Paul Reiche III, Fred Ford or The Ur-Quan Masters project. It is compatible with The Ur-Quan Masters 0.8.0 content, which the game downloads separately on first run.
+<p align="center">
+  <b>Explore the galaxy of The Ur-Quan Masters with your friends.</b><br>
+  One of you flies the flagship, the others captain escorts of their own. Join and leave whenever you like: the story goes on.
+</p>
 
-**Status:** in development, not yet playtested. The whole story is built: up to 4 players fly hyperspace, star systems and QuasiSpace together, joining and leaving at will; they land on worlds to mine and catch creatures, play UQM's opening at Earth and the allied starbase, meet and talk to every race, fight UQM's battles together with every race's ship, live through UQM's calendar of events and devices, and reach the Sa-Matra, the last battle, the ending and the credits, all as UQM 0.8.0 does it unless co-op needs otherwise (`docs/differences.md`). On first start the game fetches UQM 0.8.0's official content once. Stage 6a brings UQM's menus: the title and main menu, hosting and joining from it, Setup, the game menu with 50 named save slots and their summaries, loading a game with friends connected, and renaming the captain and ship. Stage 6b brings UQM's star map, with each player's spheres of influence and the other players on it, the autopilot it sets, the title, message and status boxes, and the hyperspace radar. Stage 6c brings the music, the sound effects and the voices. Stage 6d brings Super Melee, UQM's ship-against-ship battles: against the computer, two players at one keyboard, or up to four with friends, who join it as they join a game. Still to come: a pass on the look. See `docs/how-to-try/` to try each stage and `docs/design.md` for the plan.
+<p align="center">
+  <a href="https://github.com/maudrid/Sc2c/releases"><b>⬇ Download for Windows or Linux</b></a>
+  &nbsp;·&nbsp; <a href="#play">How to play</a>
+  &nbsp;·&nbsp; <a href="#play-with-friends">Play with friends</a>
+  &nbsp;·&nbsp; <a href="#build-it-yourself">Build it yourself</a>
+</p>
 
-## Download
+<p align="center">
+  <img src="docs/screenshots/readme-landing.gif" alt="Four players' landers on one planet, amid lightning, earthquakes and creatures" width="640"><br>
+  <sub>Four captains, one very unfriendly planet.</sub>
+</p>
 
-The [Releases page](https://github.com/maudrid/Sc2c/releases) has alpha versions for Windows and Linux: unpack the zip, start the game and click Download for the content.
+> [!NOTE]
+> **This is an early alpha.** The whole story can be played, but hardly anyone has done so yet. Expect bugs, and please [tell us about them](https://github.com/maudrid/Sc2c/issues).
 
-## License
+## What's in it
 
-The engine is free software under the GNU General Public License, version 2 or (at your option) any later version; see `COPYING`. Parts of it are ported from The Ur-Quan Masters source code (also GPL). Its MOD music player is ported from the libmikmod that UQM bundles (GNU LGPL, version 2 or later, used under the GPL as the LGPL allows). The Ur-Quan Masters content is licensed separately under CC BY-NC-SA 2.5 and is not included. The project is non-commercial.
+- **The whole story, together.** Hyperspace, star systems, landings, the starbase, every alien race, and the last battle, for 1 to 4 players.
+- **Drop in, drop out.** Start alone and let friends join mid-game. The host's save keeps everyone's ship, crew and cargo until they're back.
+- **Go your own way.** Mine a moon while a friend talks to aliens three stars away, or fly into their battle and help.
+- **A ship of your own.** Every escort lands, mines, trades, fights and upgrades. If yours is wrecked, a friend can fly over and revive you.
+- **Super Melee.** Ship against ship: against the computer, two at one keyboard, or up to four online.
+- **True to the original.** The rules are ported from The Ur-Quan Masters' own source code, and [every difference is written down](docs/differences.md).
 
-## AI-written code
+<table>
+  <tr>
+    <td width="33%"><img src="docs/screenshots/readme-talk.png" alt="A talk with the Zoq-Fot-Pik"><br><sub>Make friends. Or don't.</sub></td>
+    <td width="33%"><img src="docs/screenshots/stage-3a-starbase-menu.png" alt="The starbase above Earth"><br><sub>Refit at the starbase above Earth</sub></td>
+    <td width="33%"><img src="docs/screenshots/readme-star-map.png" alt="The star map with the races' spheres of influence"><br><sub>Find your way among the stars</sub></td>
+  </tr>
+  <tr>
+    <td width="33%"><img src="docs/screenshots/stage1-guest.png" alt="Two players' ships in hyperspace"><br><sub>Cross hyperspace side by side</sub></td>
+    <td width="33%"><img src="docs/screenshots/stage6d-melee-battle.png" alt="A battle between a VUX and an Earthling ship"><br><sub>Fight with every race's ship</sub></td>
+    <td width="33%"><img src="docs/screenshots/stage6d-melee-setup.png" alt="Choosing ships for Super Melee"><br><sub>Pick your fleet for Super Melee</sub></td>
+  </tr>
+</table>
 
-The code in this repository is written by an AI coding assistant (Claude). The project owner designs, reviews and playtests. Every change comes with automated tests and a short "how to try it" note.
+## Play
 
-## Contributing
+1. Get the zip for your system from the [Releases page](https://github.com/maudrid/Sc2c/releases), and unpack it.
+2. Start `Crateris.exe` (Windows) or `Crateris.x86_64` (Linux).
+3. The first time, click **Download**: the game fetches The Ur-Quan Masters' official content (11.5 MB) and keeps it. The 3DO version's voices and music are optional extras.
 
-Contributions are welcome but optional: forks are fine, and you don't have to send changes back.
+Windows may say it protected your PC, as the game isn't signed: choose *More info*, then *Run anyway*. If nothing happens on Linux, install the ICU library (`libicu`).
 
-## Building
+| Key | What it does |
+| --- | --- |
+| Arrows | Turn and thrust; move in menus |
+| Enter | Select |
+| Space, Shift | Fire, special weapon |
+| Esc | Open the menu, or go back |
+| F1, F11, F10 | All the keys, fullscreen, quit |
 
-Needs the .NET 8 SDK and the Godot 4.7.2 .NET build. On Linux, `tools/setup-toolchain.sh` installs both (run with sudo).
+## Play with friends
+
+Everyone needs the same version of the game.
+
+1. **One player hosts:** *New Game*, then *Host*. The host screen shows the address and port to share.
+2. **The others join:** *New Game*, then *Join*, and type them in. They appear beside the flagship.
+
+Over the internet, the host's router must let UDP port 24642 through. The game asks it to (UPnP), and the host screen says whether it did. If it didn't, forward the port by hand. If the screen shows no address for friends on the internet, give them your public one (a "what is my IP" website shows it).
+
+## Build it yourself
+
+You need the .NET 8 SDK and the Godot 4.7.2 .NET build. On Linux, `sudo tools/setup-toolchain.sh` installs both.
 
 ```
 dotnet build game/Crateris.Game.csproj
 godot --headless --import --path game
+godot --path game                              # play
+```
+
+<details>
+<summary>Tests, options and making the zips</summary>
+
+```
 dotnet test                                    # core tests
 python3 tools/test_network.py                  # host and guests, end to end
 python3 -m unittest discover -s tools/extract  # data checks
-godot --path game                              # play: the title, then the main menu
+python3 tools/build_release.py                 # the zips players download
 ```
 
-To make zips for Linux and Windows that others can unpack and play, with neither Godot nor .NET installed: `python3 tools/build_release.py` (`docs/how-to-try/builds.md`).
+- The tests that need UQM's content read it from the package `CRATERIS_CONTENT` names, and are skipped without it.
+- `godot --path game -- --host` hosts at once, and `-- --join ADDRESS` joins a friend's game, skipping the menu ([menus](docs/how-to-try/menus.md)).
+- [How the builds and releases are made](docs/how-to-try/builds.md).
 
-The game needs the UQM 0.8.0 content, which it downloads on first start (with your click). Then it shows UQM's title and main menu: New Game hosts a new game (the host screen shows the address and port friends join with) or joins a friend's (type their address, port and your name), Load Game loads a saved one, Super Melee opens UQM's (against the computer, a second player at the same keyboard, or friends, who join it from New Game's Join: `docs/how-to-try/super-melee.md`), Setup sets the window, the sound (the volumes, speech, the 3DO music), the flight and battle keys, a second player's keys and name for Super Melee, your name and the network port (kept in `settings.json` in Godot's user folder), and every game ends back at the menu. In a game, Esc opens the flight menu, whose Starmap opens the star map (Enter sets the autopilot, Esc closes it: `docs/how-to-try/star-map.md`) and whose Game menu saves to a named slot and loads (the host's), quits ("Really Quit?", also F10) and, under Settings, turns the sound and the music off and on and renames your captain and ship; `docs/how-to-try/audio.md` has the sound, and the optional 3DO voices and music; F11 toggles fullscreen. `godot --path game -- --host` hosts at once (the newest autosave) and `godot --path game -- --join ADDRESS` joins a friend's game, skipping the menu (`docs/how-to-try/menus.md`). `python3 tools/test_network.py` uses that copy, or the package named by `CRATERIS_CONTENT`.
+</details>
 
-## Documents
+| To read | What it has |
+| --- | --- |
+| [Design](docs/design.md) | The co-op rules, the architecture and what's still open |
+| [Differences](docs/differences.md) | Every deliberate difference from The Ur-Quan Masters 0.8.0 |
+| [How to try](docs/how-to-try/) | A guide to each part of the game |
+| [Porting inventory](docs/porting-inventory.md) and [data](docs/uqm-data.md) | What's ported from UQM, and how its data is extracted |
+| [Plans](docs/plans/) and [lobby research](docs/research-lobbies.md) | How each stage was planned, and how other open-source games find players |
 
-- `docs/design.md`: design and decisions
-- `docs/differences.md`: every deliberate difference from UQM 0.8.0
-- `docs/porting-inventory.md`: what is ported from UQM, system by system
-- `docs/uqm-data.md`: the UQM data the engine uses and how it is extracted
-- `docs/research-lobbies.md`: how other open-source games handle lobbies
-- `docs/how-to-try/`: how to try each stage
-- `docs/plans/`: plans for upcoming stages
+## Help out
+
+The most useful thing you can do is play it and [report what's wrong](https://github.com/maudrid/Sc2c/issues). Code is welcome too, and so are forks: you don't have to send changes back.
+
+The code is written by an AI coding assistant (Claude). The project's owner designs, reviews and playtests it.
+
+## Credits and license
+
+**The Ur-Quan Masters** was created by Paul Reiche III and Fred Ford of Toys for Bob, and is kept alive by [The Ur-Quan Masters project](https://sc2.sourceforge.net/). Attack on Crateris is a separate, non-commercial project. It is not The Ur-Quan Masters and is not made or endorsed by any of them.
+
+- **The engine** is free software under the GNU General Public License, version 2 or (at your option) any later version: see [COPYING](COPYING). Parts are ported from The Ur-Quan Masters' source code (also GPL). The MOD music player is ported from the libmikmod it bundles (GNU LGPL, version 2 or later, used under the GPL as the LGPL allows).
+- **The content**, which is not included and which the pictures above show, is copyright © 1992, 1993, 2002 Toys for Bob, Inc. or its respective creators, under [CC BY-NC-SA 2.5](https://creativecommons.org/licenses/by-nc-sa/2.5/).

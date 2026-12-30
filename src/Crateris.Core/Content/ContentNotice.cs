@@ -11,7 +11,7 @@ namespace Crateris.Core.Content;
 /// <summary>
 /// The content notice shown on the first-run and about screens. The text
 /// is the one quoted in <c>docs/design.md</c> ("First-run content
-/// download"), a draft to check with a lawyer before public release; a
+/// download"), which a lawyer hasn't checked yet (its Open items); a
 /// test keeps the two the same, so a change goes in the design first.
 /// </summary>
 public static class ContentNotice

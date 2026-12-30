@@ -185,6 +185,14 @@ SHOTS = {
                                         "until:battle,thrust:140,special:6,none:10,special:6,none:10,special:6,none:10,special:6,none:2000"],
                                  guest_melee=melee(("human", "Scouts", ["shofixti"]), ("standard", "Dreads", ["urquan"])),
                                  guest_quit=4000, names=("Hal", "Ann"), moments=[9, 18, 26, 50]),
+
+    # The README's own; its others are above, and docs/screenshots/README.md says how readme-landing.gif was made.
+    "readme-star-map": shot("--start-at", "1752:1470", "--start-tracked",
+                            "spathi,urquan,blackurq,ilwrath,vux,yehat,pkunk,orz,mycon,druuge,utwig,supox,thradd,umgah,zoqfot,arilou",
+                            "--start-autopilot", "2400:3700", *script("none:30", "cancel:1", "none:10", "select:1", "none:2000"),
+                            quit=270, real_time=True),
+    "readme-talk": shot("--start-at", "5800:6100", "--start-encounter", "zoqfot:2", "--encounter-choice", "hail",
+                        *script("none:200", *["select:1", "none:12"] * 40, "none:900"), quit=900),
 }
 
 
