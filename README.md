@@ -64,6 +64,13 @@
 
 Windows may say it protected your PC, as the game isn't signed: choose *More info*, then *Run anyway*. If nothing happens on Linux, install the ICU library (`libicu`).
 
+The game keeps the content, your saves, settings and Super Melee teams in one folder. Every version you download shares it, so the game asks for the content only once:
+
+- Windows: `%APPDATA%\Godot\app_userdata\Attack on Crateris`
+- Linux: `~/.local/share/godot/app_userdata/Attack on Crateris`
+
+The content is in the `content` folder inside it. To download it again, delete only the `content` folder and start the game.
+
 | Key | What it does |
 | --- | --- |
 | Arrows | Turn and thrust; move in menus |
