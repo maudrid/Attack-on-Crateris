@@ -29,7 +29,7 @@ public enum PackageState
     /// <summary>Its download failed.</summary>
     DownloadFailed,
 
-    /// <summary>The player's own can't be used: not the official file, or it can't be read.</summary>
+    /// <summary>The player's own can't be used: not the official file, or it couldn't be read or copied.</summary>
     Unusable,
 }
 
@@ -155,6 +155,7 @@ public sealed class FirstRunFiles
     public void ContentRefused(string why)
     {
         _contentHere = false;
+        _note = "";
         _downloaded.Remove(Content);
         _own.Remove(Content);   // a copy of the same file would be no better
         _trouble[Content] = (PackageState.NotFound, why);
@@ -175,8 +176,7 @@ public sealed class FirstRunFiles
         var steps = Wanted.Where(p => download || _own.ContainsKey(p))
             .Select(p => new DownloadStep(p, p == Content ? _destination : OfficialPackages.StoredPath(_userFolder, p),
                 Required: p == Content && download, CopyFrom: _own.GetValueOrDefault(p))).ToList();
-        foreach (var step in steps)
-            _trouble.Remove(step.Package);
+        var failed = new List<OfficialPackage>();   // in this run: a reason from before stays till its file comes, or fails anew
         _note = "";
         Busy = true;
         try
@@ -197,6 +197,8 @@ public sealed class FirstRunFiles
             {
                 _now = null;
                 Ended(step, why);
+                if (why is not null)
+                    failed.Add(step.Package);
                 changed();
             }, skip: step => IsHere(step.Package));   // the about screen got it meanwhile
             if (result.Outcome == DownloadOutcome.Cancelled)
@@ -215,13 +217,14 @@ public sealed class FirstRunFiles
             foreach (var step in steps.Where(s => s.CopyFrom is not null && !IsHere(s.Package)))
                 _own.Remove(step.Package);
         }
-        return _note == "" && !steps.Any(s => _trouble.ContainsKey(s.Package) && !IsHere(s.Package));
+        return _note == "" && failed.All(IsHere);
     }
 
     private void Ended(DownloadStep step, string? why)
     {
         if (why is null)
         {
+            _trouble.Remove(step.Package);
             if (step.Package == Content)
                 _contentHere = true;
             if (step.CopyFrom is null)

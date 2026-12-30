@@ -9,8 +9,9 @@
 namespace Crateris.Core.Content;
 
 /// <summary>
-/// A package to fetch and where to keep it; <see cref="Required"/> if the
-/// game needs it (the content); <see cref="CopyFrom"/> the player's own
+/// A package to fetch and where to keep it; <see cref="Required"/> if
+/// nothing after it is wanted without it (the content, as it downloads);
+/// <see cref="CopyFrom"/> the player's own
 /// file, copied instead of downloading.
 /// </summary>
 public sealed record DownloadStep(OfficialPackage Package, string Destination, bool Required = false, string? CopyFrom = null);

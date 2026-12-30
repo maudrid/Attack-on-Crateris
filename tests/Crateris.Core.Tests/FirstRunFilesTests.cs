@@ -291,8 +291,16 @@ public sealed class FirstRunFilesTests : IDisposable
         _files.LookIn(Folder("content"));
         await Get(download: false);
         Assert.True(_files.CanPlay);
-        _files.ContentRefused("no names");
-        Assert.Equal("no names", _files.Message);
+        _files.Tick(_voice, true);
+        using (var cancel = new CancellationTokenSource())
+        {
+            _downloading = _ => cancel.Cancel();
+            await Get(download: true, cancel.Token);
+            _downloading = null;
+        }
+        _files.ContentRefused("no names");   // Play, after that
+        Assert.Equal("no names", _files.Message);   // and not "Cancelled."
+        _files.Tick(_voice, false);
         Assert.False(_files.CanPlay || _files.HasCopies);
         Assert.Equal((PackageState.NotFound, 1000L), (_files.StateOf(_content), _files.DownloadSize));
         Assert.True(await Get(download: true));
@@ -337,6 +345,32 @@ public sealed class FirstRunFilesTests : IDisposable
         _files.Tick(_voice, true);
         Assert.Contains("404", _files.Message);
         PutInPlace(_voice);   // the about screen got it
+        Assert.Equal("", _files.Message);
+    }
+
+    [Fact]
+    public async Task ARunThatDoesntReachAFileKeepsWhyItCouldntBeGot()
+    {
+        _files.Tick(_voice, true);
+        _files.LookIn(Folder("!voice"));
+        Assert.False(await Get(download: false));
+        _broken.Add("content.uqm");
+        Assert.False(await Get(download: true));
+        Assert.Equal(new[] { "content.uqm" }, _asked);   // no add-on is downloaded without the content
+        Assert.Equal((PackageState.DownloadFailed, PackageState.Unusable), (_files.StateOf(_content), _files.StateOf(_voice)));
+        Assert.Contains("404", _files.Message);
+        Assert.Contains("voice.uqm isn't the official", _files.Message);
+
+        using var cancel = new CancellationTokenSource();
+        _downloading = _ => cancel.Cancel();
+        Assert.False(await Get(download: true, cancel.Token));
+        Assert.StartsWith("Cancelled.\n", _files.Message);
+        _files.Tick(_music, true);
+        Assert.StartsWith("The download failed: 404", _files.Message);   // the reason still, not "Cancelled."
+
+        _downloading = null;
+        _broken.Clear();
+        Assert.True(await Get(download: true));
         Assert.Equal("", _files.Message);
     }
 
