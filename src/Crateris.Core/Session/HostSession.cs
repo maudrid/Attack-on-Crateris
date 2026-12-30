@@ -1588,8 +1588,7 @@ public sealed partial class HostSession : IHosted
     {
         _rejoining.Remove(peer);
         _closing.Remove(peer);
-        if (_known.Find(k => k.Peer == peer) is { } known)
-            known.Peer = null;
+        Parted(peer);
         _chat.Forget(peer);
         _snapshots.Forget(peer);
         _connections.Forget(peer);

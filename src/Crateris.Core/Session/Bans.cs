@@ -105,19 +105,21 @@ public sealed class Bans
     /// <summary>The time, for how long bans last (tests set their own).</summary>
     public Func<DateTimeOffset> Clock { get; set; } = () => DateTimeOffset.Now;
 
-    /// <summary>Why the file's bans weren't taken, or null.</summary>
-    public string? Problem { get; private set; }
+    /// <summary>Why the file's bans aren't taken, or null (once it's been written afresh too).</summary>
+    public string? Problem => _bad ? _problem : null;
+
+    private string? _problem;
 
     /// <summary>The bans that hold now, oldest first.</summary>
     public IReadOnlyList<Ban> All => _bans.Where(b => Holds(b.Until)).ToList();
 
     private bool Holds(DateTimeOffset? until) => until is not { } end || Clock() < end;
 
-    /// <summary>The ban that keeps this player out, by their id or else by the address they come from; null if none does.</summary>
+    /// <summary>The ban that keeps this player out, by their id ("" not to look at it) or else by the address they come from; null if none does.</summary>
     /// <param name="address">Where they come from, or null not to look at it.</param>
     public (Ban Ban, bool ByAddress)? Of(string id, string? address)
     {
-        if (All.FirstOrDefault(b => b.Id == id) is { } named)
+        if (id.Length > 0 && All.FirstOrDefault(b => b.Id == id) is { } named)
             return (named, false);
         return BanAddress.Of(address) is { } form
                 && All.Where(b => b.Address == form && b.AddressUntil is not null && Holds(b.AddressUntil)).MaxBy(b => b.AddressUntil) is { } there
@@ -172,7 +174,7 @@ public sealed class Bans
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or NotSupportedException)
         {
             _bad = true;
-            Problem = $"The bans in {_path} couldn't be read ({e.Message}): no one in them is kept out.";
+            _problem = $"The bans in {_path} couldn't be read ({e.Message}): no one in them is kept out.";
         }
     }
 

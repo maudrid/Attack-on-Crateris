@@ -33,6 +33,9 @@ public interface ICommandHost
 
     /// <summary>The bans, a line each.</summary>
     IReadOnlyList<string> BanLines { get; }
+
+    /// <summary>What's wrong with the bans, if they couldn't be read; or null.</summary>
+    string? BansProblem { get; }
 }
 
 /// <summary>A choice for the word being typed: what Tab puts in the line from <paramref name="From"/> on (a character's place in it), and what it is.</summary>
@@ -77,7 +80,7 @@ public sealed class ChatCommands
     private ChatCommands(ICommandHost? host, string? none)
     {
         (_host, _none) = (host, none);
-        var here = new NameWord("NAME", () => _host!.Players(gone: false), "No player called \"{0}\" is in the game.");
+        var here = new NameWord("NAME", () => _host!.Players(gone: false), "No player called \"{0}\" is in the game.", () => _host!.Players(gone: true));
         var known = new NameWord("NAME", () => _host!.Players(gone: true), "No player called \"{0}\" has been in the game.");
         var banned = new NameWord("NAME", () => _host!.Banned, "No player called \"{0}\" is banned.");
         _table = new Command[]
@@ -153,7 +156,7 @@ public sealed class ChatCommands
     {
         var all = _host!.BanLines;
         if (all.Count == 0)
-            return new[] { "No one is banned." };
+            return new[] { _host.BansProblem ?? "No one is banned." };
         int pages = (all.Count + BansAPage - 1) / BansAPage;
         page = Math.Min(page, pages);
         return all.Skip((page - 1) * BansAPage).Take(BansAPage)
@@ -188,9 +191,10 @@ public sealed class ChatCommands
             choices.AddRange(word.Offers(rest).Select(o => new CommandChoice(o.Text, from, o.About)));
             if (rest.Length == 0)
                 return new(choices, command.Labels(i));
-            var taken = word.Take(rest, last: i == command.Words.Count - 1);
+            bool last = i == command.Words.Count - 1;
+            var taken = word.Take(last ? rest.TrimEnd() : rest, last);
             // Whole, with a space after it: on to the next word. (A name may go on past the space: both are offered.)
-            if (taken is { } t && t.Length < rest.Length)
+            if (taken is { } t && t.Length < rest.Length)   // (after the last word, only spaces are right)
             {
                 at += t.Length;
                 continue;
@@ -235,8 +239,11 @@ public sealed class ChatCommands
     }
 
     // A player's name, which may have spaces: the longest one known that's there, else as much of a name's start as only one has.
-    private sealed record NameWord(string Label, Func<IReadOnlyList<NamedPlayer>> Known, string Unknown) : Word(Label)
+    // (One of <paramref name="Before"/>, if given, who isn't among them now is still who's meant by their whole name, not another whose name starts so.)
+    private sealed record NameWord(string Label, Func<IReadOnlyList<NamedPlayer>> Known, string Unknown, Func<IReadOnlyList<NamedPlayer>>? Before = null) : Word(Label)
     {
+        private bool Left(string name) => Before?.Invoke().Any(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) == true;
+
         private IEnumerable<NamedPlayer> Fit(string typed) => Known().Where(p => p.Name.StartsWith(typed, StringComparison.OrdinalIgnoreCase));
 
         public override IEnumerable<(string, string?)> Offers(string typed) => Fit(typed).Select(p => (p.Name, p.About));
@@ -247,6 +254,8 @@ public sealed class ChatCommands
                 && (rest.Length == p.Name.Length || !last && rest[p.Name.Length] == ' ')).MaxBy(p => p.Name.Length);
             if (whole is not null)
                 return (whole.Id, whole.Name.Length);
+            if (Left(rest))
+                return null;
             for (int cut = rest.Length; cut > 0; cut = last ? 0 : rest.LastIndexOf(' ', cut - 1))
             {
                 var fit = Fit(rest[..cut]).ToList();
@@ -258,6 +267,8 @@ public sealed class ChatCommands
 
         public override string Problem(string rest)
         {
+            if (Left(rest))
+                return $"{Quoted(rest)} has left the game.";
             for (int cut = rest.Length; cut > 0; cut = rest.LastIndexOf(' ', cut - 1))
                 if (Fit(rest[..cut]).ToList() is { Count: > 1 } fit)
                     return $"More than one fits \"{Quoted(rest[..cut])}\": {string.Join(", ", fit.Take(4).Select(p => Quoted(p.Name)))}{(fit.Count > 4 ? "…" : "")}";
