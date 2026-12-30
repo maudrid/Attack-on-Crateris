@@ -68,14 +68,57 @@ public static class NoticeLabels
 }
 
 /// <summary>
+/// A full-screen notice with buttons, worked by keyboard as by mouse: the
+/// arrows (or Tab) move between what can be chosen, Enter or Space chooses
+/// it, and one button has the focus from the start (<see cref="Focus"/>).
+/// </summary>
+public abstract partial class NoticeScreen : PanelContainer
+{
+    private Control? _focus;   // what has the keyboard's focus, or gets it back once nothing covers the screen
+    private bool _covered;
+
+    public override void _Ready()
+    {
+        if (_focus is not null)
+            Focus(_focus);
+    }
+
+    /// <summary>
+    /// Whether another screen (the about screen) is over this one: its
+    /// buttons then take no keys, so an Enter there can't press one unseen,
+    /// and the one that had the focus gets it back after.
+    /// </summary>
+    public bool Covered
+    {
+        set
+        {
+            if (_covered == value)
+                return;
+            _covered = value;
+            if (value && GetViewport().GuiGetFocusOwner() is { } owner && IsAncestorOf(owner))
+                _focus = owner;
+            FocusBehaviorRecursive = value ? FocusBehaviorRecursiveEnum.Disabled : FocusBehaviorRecursiveEnum.Inherited;
+            if (!value && _focus is not null)
+                Focus(_focus);
+        }
+    }
+
+    /// <summary>Gives a button the keyboard's focus; before the screen is up, or covered, it's kept for later.</summary>
+    protected void Focus(Control button)
+    {
+        _focus = button;
+        if (!_covered && IsInsideTree())
+            button.GrabFocus();
+    }
+}
+
+/// <summary>
 /// The first-run screen: the content notice, a Download button (no "I
 /// agree": the license needs no acceptance), "Use a file I already have",
 /// progress, and what went wrong if it did. When the package is in place
-/// and checked, <see cref="Installed"/> gets its path. The keyboard works it
-/// as the mouse does: the arrows (or Tab) move between what can be chosen,
-/// Enter or Space chooses it, and one button always has the focus.
+/// and checked, <see cref="Installed"/> gets its path.
 /// </summary>
-public partial class FirstRunScreen : PanelContainer
+public partial class FirstRunScreen : NoticeScreen
 {
     private readonly string _destination;
     private readonly string _userFolder;
@@ -97,8 +140,6 @@ public partial class FirstRunScreen : PanelContainer
         UseNativeDialog = true,
     };
     private CancellationTokenSource? _cancel;
-    private Control _focus;   // what has the keyboard's focus, or gets it back once nothing covers the screen
-    private bool _covered;
 
     /// <summary>The package is in place and checked; its path.</summary>
     public event Action<string>? Installed;
@@ -151,7 +192,7 @@ public partial class FirstRunScreen : PanelContainer
         AddChild(_picker);
 
         _status.Text = problem ?? "";
-        _focus = _download;
+        Focus(_download);
         _download.Pressed += Download;
         _useFile.Pressed += () => _picker.PopupCentered(new Vector2I(800, 500));
         _picker.FileSelected += UseFile;
@@ -166,36 +207,6 @@ public partial class FirstRunScreen : PanelContainer
 
     public FirstRunScreen() : this("", null)
     {
-    }
-
-    public override void _Ready() => Focus(_focus);
-
-    /// <summary>
-    /// Whether another screen (the about screen) is over this one: its
-    /// buttons then take no keys, so an Enter there can't press one unseen,
-    /// and the one that had the focus gets it back after.
-    /// </summary>
-    public bool Covered
-    {
-        set
-        {
-            if (_covered == value)
-                return;
-            _covered = value;
-            if (value && GetViewport().GuiGetFocusOwner() is { } owner && IsAncestorOf(owner))
-                _focus = owner;
-            FocusBehaviorRecursive = value ? FocusBehaviorRecursiveEnum.Disabled : FocusBehaviorRecursiveEnum.Inherited;
-            if (!value)
-                Focus(_focus);
-        }
-    }
-
-    // Gives a button the keyboard's focus, or, covered, keeps it for later.
-    private void Focus(Control button)
-    {
-        _focus = button;
-        if (!_covered)
-            button.GrabFocus();
     }
 
     // Whether a button can be chosen: the arrows pass one that can't.
@@ -299,11 +310,13 @@ public partial class FirstRunScreen : PanelContainer
         catch (OperationCanceledException)
         {
             ShowFailure("Cancelled.");
+            OfferContinue(_contentDone);   // content already in place is kept
             return;
         }
         catch (Exception e)
         {
             ShowFailure(e.Message);
+            OfferContinue(_contentDone);
             return;
         }
         // Then the ticked add-ons, if any, downloaded as with Download.
@@ -365,7 +378,7 @@ public partial class FirstRunScreen : PanelContainer
 /// <paramref name="exitCode"/>. Offering the download again wouldn't help,
 /// since it would fetch the same file.
 /// </summary>
-public partial class ContentErrorScreen : PanelContainer
+public partial class ContentErrorScreen : NoticeScreen
 {
     public ContentErrorScreen(string message, int exitCode = 4)
     {
@@ -383,6 +396,7 @@ public partial class ContentErrorScreen : PanelContainer
         var quit = new Button { Text = "Quit", SizeFlagsHorizontal = SizeFlags.ShrinkCenter };
         quit.Pressed += () => GetTree().Quit(exitCode);
         box.AddChild(quit);
+        Focus(quit);
     }
 
     public ContentErrorScreen() : this("")
@@ -399,7 +413,7 @@ public partial class ContentErrorScreen : PanelContainer
 /// write over it. A file named by --load gets Quit only: the command line
 /// asked for that game.
 /// </summary>
-public partial class SaveErrorScreen : PanelContainer
+public partial class SaveErrorScreen : NoticeScreen
 {
     /// <summary>The player chose a new game.</summary>
     public event Action? NewGame;
@@ -427,14 +441,16 @@ public partial class SaveErrorScreen : PanelContainer
         var buttons = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
         buttons.AddThemeConstantOverride("separation", 12);
         box.AddChild(buttons);
+        var quit = new Button { Text = "Quit" };
+        quit.Pressed += () => GetTree().Quit(5);
+        Focus(quit);
         if (offerNewGame)
         {
             var start = new Button { Text = "Start a new game" };
             start.Pressed += () => NewGame?.Invoke();
             buttons.AddChild(start);
+            Focus(start);
         }
-        var quit = new Button { Text = "Quit" };
-        quit.Pressed += () => GetTree().Quit(5);
         buttons.AddChild(quit);
     }
 
