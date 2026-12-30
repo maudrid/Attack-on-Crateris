@@ -1,0 +1,38 @@
+# Text chat between players
+
+**Status:** the owner's go-ahead of 2026-12-30: the plan, then items 1 and 2 (the story game), then stop so they can try it. Item 3 (Super Melee) waits for a yes. See "Progress".
+
+## Goal
+
+Players in a game can write to each other, whatever each of them is doing (`docs/design.md`, "Chat"; `docs/differences.md` row 21). UQM has nothing like it, so nothing here is ported.
+
+## Decided by the owner (2026-12-30)
+
+1. **T opens the chat line.** The giving screen, which had T, moves to **G**.
+2. **The story game first.** Super Melee gets chat after the owner has tried it there.
+
+## The readings
+
+Mine, each the simplest that fits "in every activity"; the owner may change any.
+
+1. **Everyone reads everything.** No private messages. The host relays: a guest sends its text alone, the host puts the sender's name to it (so no one can write as another) and sends it to every player in the game, the sender too, so all see the same messages in the same order. A player watching the intro before their first join isn't in the game yet, and gets none.
+2. **Typing doesn't stop the world.** While the line is open it takes every key but F3 and F11; the ship gets none and coasts (in a battle too), and a lander stops. Enter sends and closes it, Esc closes it. A key held as it closes is the game's again once it's come up, as when the giving screen closes.
+3. **Where it opens:** everywhere in a game, in a talk, a battle, a pause and on the star map too, but not where a key is already typed or awaited: a name or the map's search being typed, the save screen, "Really Quit?", the lander's report and the minerals' count-down, the intro, the game over and the ending. With no one else in the game it says so and doesn't open.
+4. **Reading:** a message shows for 10 seconds, at most the newest 5 at once, above the message strip at the window's foot; the communication screen has its replies there, so there they show at the top. With the line open the last 10 show, however old. 100 are kept, by each player's own game; none are saved, and a player who joins doesn't get the earlier ones. They stay when the host loads a saved game, and so does a line being typed.
+5. **What a message may be:** 200 characters, on one line. Line breaks and other control characters become spaces; invisible format characters (which could turn a line round) are dropped, but for the two joiners some scripts and emoji need. The host cleans what it's sent whatever the sender's game did; an empty one goes nowhere.
+6. **Not too fast:** a player's own game lets 5 go at once and one a second after that, the text kept in the line meanwhile. The host lets a guest send twice that and drops the rest, so a changed client can't flood the others.
+7. **No sound** as a message comes. To be judged by playing.
+
+## Work
+
+1. **The core and the network (S).** `Session/ChatMessage.cs` (a message, its cleaning, the rate), `Session/PlayerChat.cs` (a player's side: the line, the messages kept and shown, those to send), `HostSession` taking and relaying them, two calls on the wire (SendChat to the host, ShowChat from it; both reliable), protocol 64. A script's `chat:TEXT` step sends one. Tests; the network test's scenario `chat`.
+2. **Typing and reading in the story game (S).** T and the line's keys; `ChatView`, its lines laid out by `Presentation/ChatLayout.cs`; giving on G everywhere T was named (the keys no control may have, F1's list, the debug text, the documents). `docs/how-to-try/chat.md`.
+3. **Super Melee (S; waits).** The same `PlayerChat` in a melee's session, on the setup screen, the picks and the battle; the melee's own line at the picture's foot and its key handling are its own. With two at one keyboard, either types, under the first one's name.
+
+## Progress
+
+| Item | State | Where |
+| --- | --- | --- |
+| 1. The core and the network | Not started | |
+| 2. Typing and reading in the story game | Not started | |
+| 3. Super Melee | Waits for the owner's yes | |
