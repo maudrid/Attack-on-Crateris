@@ -131,25 +131,29 @@ public abstract partial class NoticeScreen : PanelContainer
 }
 
 /// <summary>
-/// The first-run screen: the content notice, a Download button (no "I
-/// agree": the license needs no acceptance), "Use files I already have" (a
-/// folder of the player's own), both for the content and the ticked
-/// add-ons, progress, and what went wrong if it did. When the package is in place
-/// and checked, <see cref="Installed"/> gets its path.
+/// The first-run screen: what the game needs, its files (a row each: ticked
+/// or not, needed or optional, its size, and whether it's found), Download
+/// (no "I agree": the license needs no acceptance) and "Use files I already
+/// have" (a folder of the player's own), then Play once the content is here,
+/// and the copyright notice. <see cref="FirstRunFiles"/> has the rules;
+/// Play gives the content's path to <see cref="Installed"/>.
 /// </summary>
 public partial class FirstRunScreen : NoticeScreen
 {
+    private const int Wide = 720;
+
     private readonly string _destination;
-    private readonly string _userFolder;
-    private readonly List<(OfficialPackage Package, CheckBox Box)> _addons = new();
-    private readonly Button _continue = new() { Text = "Continue", Visible = false };
-    private bool _contentDone;   // the content is in place: a try again fetches only the add-ons
-    private (IReadOnlyList<OfficialPackage> Missing, string Folder)? _asked;   // what the status asks to download (AskFor)
-    private readonly Label _status = new() { AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(640, 0) };
-    private readonly ProgressBar _bar = new() { CustomMinimumSize = new Vector2(640, 20), Visible = false };
-    private readonly Button _download = new();   // its size: what it would fetch (Offer)
+    private readonly FirstRunFiles _files;
+    private readonly List<(OfficialPackage Package, CheckBox Box, Label State)> _rows = new();
+    private readonly Label _status = new()
+    {
+        AutowrapMode = TextServer.AutowrapMode.WordSmart,
+        CustomMinimumSize = new Vector2(Wide - 40, 40),   // two lines kept free, so a message doesn't move the rest
+    };
+    private readonly Button _download = new();   // its size: what it would fetch
     private readonly Button _useFiles = new() { Text = "Use files I already have..." };
     private readonly Button _cancelButton = new() { Text = "Cancel", Visible = false };
+    private readonly Button _play = new() { Text = "Play" };
     private readonly Button _quit = new() { Text = "Quit" };
     private readonly FileDialog _picker = new()
     {
@@ -160,64 +164,58 @@ public partial class FirstRunScreen : NoticeScreen
     };
     private CancellationTokenSource? _cancel;
 
-    /// <summary>The package is in place and checked; its path.</summary>
+    /// <summary>The player chose Play, the package in place and checked; its path.</summary>
     public event Action<string>? Installed;
 
     public FirstRunScreen(string destination, string? problem, string userFolder = "")
     {
         NoticeLabels.Opaque(this);
         _destination = destination;
-        _userFolder = userFolder;
+        _files = new FirstRunFiles(userFolder, destination);
+        if (problem != null)
+            _files.ContentRefused(problem);
         SetAnchorsPreset(LayoutPreset.FullRect);
         var center = new CenterContainer();
         AddChild(center);
-        var box = new VBoxContainer { CustomMinimumSize = new Vector2(680, 0) };
-        box.AddThemeConstantOverride("separation", 14);
+        var box = new VBoxContainer { CustomMinimumSize = new Vector2(Wide, 0) };
+        box.AddThemeConstantOverride("separation", 8);
         center.AddChild(box);
         var heading = NoticeLabels.Heading(ContentNotice.Title);
         heading.AddThemeFontSizeOverride("font_size", 26);
         box.AddChild(heading);
-        box.AddChild(NoticeLabels.Paragraph(ContentNotice.Body));
-        // The 3DO add-ons, unticked (docs/design.md): loaded as the game starts (stage 6c item 6).
-        var addons = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
-        addons.AddThemeConstantOverride("separation", 24);
-        foreach (var package in OfficialPackages.Addons)
-        {
-            var tick = new CheckBox();
-            NoticeLabels.LightBoxes(tick);
-            tick.Toggled += _ =>
-            {
-                Offer(false);
-                AskAgain();
-            };
-            _addons.Add((package, tick));
-            addons.AddChild(tick);
-        }
-        box.AddChild(addons);
-        box.AddChild(NoticeLabels.Paragraph(
-            "The 3DO music plays in place of the original music where it has a track, and with the voiceovers the aliens speak their lines. " +
-            "You can also get them later from the about screen (F1): one got there is used from the game's next start. " +
-            "Setup's Sound page turns each on or off."));
-        var buttons = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
-        buttons.AddThemeConstantOverride("separation", 16);
-        buttons.AddChild(_download);
-        buttons.AddChild(_useFiles);
-        buttons.AddChild(_cancelButton);
-        buttons.AddChild(_continue);
-        buttons.AddChild(_quit);
-        box.AddChild(buttons);
-        box.AddChild(_bar);
-        box.AddChild(_status);
+        box.AddChild(NoticeLabels.Paragraph(ContentNotice.Intro));
+
+        var panel = new PanelContainer();
+        var frame = new StyleBoxFlat { BgColor = new Color(0.11f, 0.11f, 0.13f), BorderColor = new Color(0.35f, 0.35f, 0.4f) };
+        frame.SetBorderWidthAll(1);
+        frame.SetCornerRadiusAll(4);
+        frame.SetContentMarginAll(12);
+        panel.AddThemeStyleboxOverride("panel", frame);
+        box.AddChild(panel);
+        var files = new VBoxContainer();
+        files.AddThemeConstantOverride("separation", 10);
+        panel.AddChild(files);
+        foreach (var package in _files.All)
+            files.AddChild(Row(package));
+        files.AddChild(ButtonRow(_download, _useFiles, _cancelButton));
+        _status.AddThemeFontSizeOverride("font_size", 13);   // a reason for each of the three still fits the window
+        files.AddChild(_status);
+
+        box.AddChild(NoticeLabels.Heading("You can add the optional files later from the about screen (F1)."));
+        box.AddChild(ButtonRow(_play, _quit));
+        var legal = NoticeLabels.Paragraph(ContentNotice.Legal);
+        legal.AddThemeFontSizeOverride("font_size", 13);
+        legal.AddThemeColorOverride("font_color", Dim);
+        box.AddChild(legal);
         AddChild(_picker);
 
-        _status.Text = problem ?? "";
-        Offer(true);
+        ShowFiles();
         Focus(_download);
-        _download.Pressed += Download;
+        _download.Pressed += () => Get(download: true);
         _useFiles.Pressed += () => _picker.PopupCentered(new Vector2I(800, 500));
         _picker.DirSelected += UseFolder;
         _cancelButton.Pressed += () => _cancel?.Cancel();
-        _continue.Pressed += () => Installed?.Invoke(_destination);
+        _play.Pressed += () => Installed?.Invoke(_destination);
         _quit.Pressed += () =>
         {
             _cancel?.Cancel();
@@ -229,6 +227,82 @@ public partial class FirstRunScreen : NoticeScreen
     {
     }
 
+    private static readonly Color Dim = new(0.68f, 0.68f, 0.72f);
+
+    private static HBoxContainer ButtonRow(params Button[] buttons)
+    {
+        var row = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
+        row.AddThemeConstantOverride("separation", 16);
+        foreach (var button in buttons)
+        {
+            Raise(button, "normal", 0.22f);
+            Raise(button, "hover", 0.3f);
+            Raise(button, "pressed", 0.17f);
+            Raise(button, "disabled", 0.14f);
+            row.AddChild(button);
+        }
+        return row;
+
+        // The default theme's buttons hardly show on the dark notice.
+        static void Raise(Button button, string state, float light)
+        {
+            var box = new StyleBoxFlat { BgColor = new Color(light, light, light + 0.03f) };
+            box.SetCornerRadiusAll(3);
+            box.SetContentMarginAll(4);
+            box.ContentMarginLeft = box.ContentMarginRight = 12;
+            button.AddThemeStyleboxOverride(state, box);
+        }
+    }
+
+    // A file: its box, whether it's needed, its size and its state, and under them what it is.
+    private VBoxContainer Row(OfficialPackage package)
+    {
+        bool needed = package == _files.Content;
+        var tick = new CheckBox { Text = needed ? "Game content" : package.Title, SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        NoticeLabels.LightBoxes(tick);
+        // One that can't be changed (the content's, one that's here) still reads as the others do.
+        tick.AddThemeColorOverride("font_disabled_color", new Color(0.88f, 0.88f, 0.88f));
+        tick.Toggled += on => Ticked(package, on);
+        var state = Column("", 180);
+        var line = new HBoxContainer();
+        line.AddThemeConstantOverride("separation", 16);
+        line.AddChild(tick);
+        line.AddChild(Column(needed ? "needed" : "optional", 80));
+        line.AddChild(Column(package.SizeText, 90, HorizontalAlignment.Right));
+        line.AddChild(state);
+        var row = new VBoxContainer();
+        row.AddThemeConstantOverride("separation", 0);
+        row.AddChild(line);
+        var what = new Label
+        {
+            Text = needed ? "Graphics, sounds, music and dialogue"
+                : package == OfficialPackages.Voice ? "The aliens speak their lines"
+                : "Plays in place of the original music where it has a track",
+        };
+        what.AddThemeColorOverride("font_color", Dim);
+        what.AddThemeFontSizeOverride("font_size", 14);
+        var indent = new MarginContainer();
+        indent.AddThemeConstantOverride("margin_left", 30);
+        indent.AddChild(what);
+        row.AddChild(indent);
+        _rows.Add((package, tick, state));
+        return row;
+
+        static Label Column(string text, int width, HorizontalAlignment side = HorizontalAlignment.Left) =>
+            new() { Text = text, CustomMinimumSize = new Vector2(width, 0), HorizontalAlignment = side };
+    }
+
+    private string Words(PackageState state) => state switch
+    {
+        PackageState.Found => "Found locally",
+        PackageState.Downloaded => "Downloaded",
+        PackageState.Downloading => $"Downloading {_files.Percent}%",
+        PackageState.Copying => $"Copying {_files.Percent}%",
+        PackageState.DownloadFailed => "Download failed",
+        PackageState.Unusable => "Can't be used",
+        _ => "Not found locally",
+    };
+
     // Whether a button can be chosen: the arrows pass one that can't.
     private static void Allow(BaseButton button, bool allowed)
     {
@@ -236,160 +310,82 @@ public partial class FirstRunScreen : NoticeScreen
         button.FocusMode = allowed ? FocusModeEnum.All : FocusModeEnum.None;
     }
 
-    private void Download()
+    // Everything as the files are now, and what the player should know (while busy, the rows say it).
+    private void ShowFiles()
     {
-        // The content once (a try again after an add-on failed doesn't fetch it again), then the ticked add-ons.
-        var steps = new List<DownloadStep>();
-        if (!_contentDone)
-            steps.Add(new DownloadStep(OfficialPackages.Content, _destination, Required: true));
-        steps.AddRange(TickedAddons());
-        Fetch(steps, "Downloading from the Ur-Quan Masters project...");
-    }
-
-    // The two ways to get what's still wanted, the content and the ticked add-ons, with the download's size: neither
-    // once there's nothing left to get. ticks: the add-ons' boxes too, those not here yet to be ticked.
-    private void Offer(bool ticks)
-    {
-        foreach (var (package, tick) in ticks ? _addons : new())
-        {
-            bool have = _userFolder != "" && OfficialPackages.IsInstalled(_userFolder, package);
-            tick.Text = have ? $"{package.Title}: already here" : $"{package.Title} ({package.SizeText})";
-            Allow(tick, !have && _userFolder != "");
-        }
-        long size = (_contentDone ? 0 : OfficialPackages.Content.Size) + TickedAddons().Sum(s => s.Package.Size);
+        ShowRows();
+        long size = _files.DownloadSize;
         _download.Text = size > 0 ? $"Download ({size / 1e6:0.0} MB)" : "Download";
-        Allow(_download, size > 0);
-        Allow(_useFiles, size > 0);
-        KeepInRows();
+        Allow(_download, size > 0 && !_files.Busy);
+        Allow(_useFiles, !_files.Busy && !_files.All.All(_files.IsHere));
+        _download.Visible = _useFiles.Visible = !_files.Busy;
+        _cancelButton.Visible = _files.Busy;
+        Allow(_play, _files.CanPlay);
+        _status.Text = _files.Busy ? "" : _files.Message;
+        foreach (var (_, tick, _) in _rows)
+            KeepInRow(new[] { tick });
+        KeepInRow(new[] { _download, _useFiles, _cancelButton });
+        KeepInRow(new[] { _play, _quit });
     }
 
-    /// <summary>The about screen has got an add-on: it's here now, and nothing asks for it any more.</summary>
+    private void ShowRows()
+    {
+        foreach (var (package, tick, state) in _rows)
+        {
+            tick.SetPressedNoSignal(_files.IsTicked(package));
+            Allow(tick, _files.CanTick(package));
+            state.Text = Words(_files.StateOf(package));
+        }
+    }
+
+    private void Ticked(OfficialPackage package, bool on)
+    {
+        _files.Tick(package, on);
+        if (_files.HasCopyOf(package))
+            Get(download: false);   // it was in the folder chosen before
+        else
+            ShowFiles();
+    }
+
+    // What to do next: get the rest, or play.
+    private Button Next => !_download.Disabled ? _download : !_play.Disabled ? _play : _quit;
+
+    /// <summary>The about screen has got an add-on: it's here now.</summary>
     public void AddonFetched()
     {
-        if (_cancelButton.Visible)
-            return;   // a download or copy is under way: what's here is looked at as it ends
+        if (_files.Busy)
+            return;   // looked at as that ends
         var focused = Focused;   // before its box can't be chosen any more, which drops the focus
-        Offer(true);
-        AskAgain();
+        ShowFiles();
         if (focused?.FocusMode == FocusModeEnum.None)
-            Focus(_continue.Visible ? _continue : _download.Disabled ? _quit : _download);
+            Focus(Next);
     }
 
-    private void KeepInRows()
+    // next: what has the focus after, if not what comes next.
+    private async void Get(bool download, Button? next = null)
     {
-        KeepInRow(_addons.Select(a => a.Box));
-        KeepInRow(new[] { _download, _useFiles, _cancelButton, _continue, _quit });
-    }
-
-    // The ticked add-ons not yet here (the boxes are locked while busy, so not their Disabled).
-    private IEnumerable<DownloadStep> TickedAddons() =>
-        _addons.Where(a => a.Box.ButtonPressed && _userFolder != "" && !OfficialPackages.IsInstalled(_userFolder, a.Package))
-            .Select(a => new DownloadStep(a.Package, OfficialPackages.StoredPath(_userFolder, a.Package)));
-
-    // missing: ticked add-ons that weren't in the player's folder, to offer as downloads after.
-    private async void Fetch(List<DownloadStep> steps, string busy, IReadOnlyList<OfficialPackage>? missing = null, string folder = "")
-    {
-        Busy(busy);
+        _cancel?.Dispose();
+        _cancel = new CancellationTokenSource();
         using var http = new System.Net.Http.HttpClient();
         http.DefaultRequestHeaders.UserAgent.ParseAdd("AttackOnCrateris/0.1");
-        DownloadResult result;
-        try
+        var getting = _files.Get(http, download, ShowRows, _cancel.Token);
+        if (_files.Busy)
         {
-            result = await PackageDownloads.Run(http, steps,
-                step =>
-                {
-                    _status.Text = step.CopyFrom is not null ? $"Copying the {step.Package.Title}..."
-                        : step.Required ? busy : $"Downloading the {step.Package.Title} ({step.Package.SizeText})...";
-                    _bar.Value = 0;
-                },
-                new Progress<InstallProgress>(ShowProgress), _cancel!.Token);
+            ShowFiles();
+            Focus(_cancelButton);
         }
-        catch (Exception e)
-        {
-            // Run reports what it expects; anything else is unexpected, but still told.
-            ShowFailure(e.Message);
-            OfferContinue(_contentDone);
-            return;
-        }
-        if (result.Installed.Contains(OfficialPackages.Content))
-            _contentDone = true;
-        missing = StillMissing(missing ?? Array.Empty<OfficialPackage>());
-        switch (result.Outcome)
-        {
-            case DownloadOutcome.Done when missing.Count > 0:
-                AskFor(missing, folder);
-                break;
-            case DownloadOutcome.Done:
-                Done();
-                break;
-            case DownloadOutcome.RequiredFailed:
-                ShowFailure(string.Join(" ", result.Problems) + " You can try again, or use files you already have.");
-                break;
-            case DownloadOutcome.Cancelled:
-                ShowFailure("Cancelled.");
-                OfferContinue(_contentDone);
-                break;
-            case DownloadOutcome.OptionalFailed when !TickedAddons().Any():
-                Done();   // the about screen got what failed here (both fetched it at once): nothing is missing
-                break;
-            case DownloadOutcome.OptionalFailed:
-                // The game can start; the add-ons can be fetched again here or later from the about screen.
-                ShowFailure(string.Join(" ", result.Problems) + (missing.Count > 0 ? " " + NotThere(missing, folder) : "")
-                    + " The game doesn't need them: Continue to play, or Download to try again.");
-                OfferContinue(true);
-                break;
-        }
-    }
-
-    // Those still ticked that the about screen hasn't got meanwhile.
-    private List<OfficialPackage> StillMissing(IReadOnlyList<OfficialPackage> packages) =>
-        packages.Intersect(TickedAddons().Select(s => s.Package)).ToList();
-
-    // The content is in place, and ticked add-ons weren't in the player's folder: download them, or go on without?
-    private void AskFor(IReadOnlyList<OfficialPackage> missing, string folder)
-    {
-        Ask("");
-        _asked = (missing, folder);
-        AskAgain();
-        OfferContinue(true);
-        Focus(_download);   // they were ticked
-    }
-
-    // The status once what's wanted has changed (a tick, an add-on got): that question, if it's up, for what's still
-    // wanted of it; nothing once there's nothing to download, a failure's "try again" neither.
-    private void AskAgain()
-    {
-        if (_download.Disabled)
-        {
-            _status.Text = "";
-            return;
-        }
-        if (_asked is not var (packages, folder))
-            return;
-        var missing = StillMissing(packages);
-        _status.Text = missing.Count > 0 ? NotThere(missing, folder) + " Download to get what's missing, or Continue without." : "";
-    }
-
-    // "The 3DO voiceovers and the 3DO music aren't in FOLDER."
-    private static string NotThere(IReadOnlyList<OfficialPackage> missing, string folder)
-    {
-        string names = string.Join(" and the ", missing.Select(p => p.Title));
-        bool one = missing.Count == 1 && missing[0] == OfficialPackages.Music;   // the music is; the voiceovers are
-        return $"The {names} {(one ? "isn't" : "aren't")} in {folder}.";
-    }
-
-    private void OfferContinue(bool offered)
-    {
-        _continue.Visible = offered;
-        KeepInRows();
-        if (offered)
-            Focus(_continue);
+        bool well = await getting;
+        if (!well)
+            GD.PrintErr(_files.Message);
+        ShowFiles();
+        // After a problem the game can still start without what failed, if the content is here.
+        Focus(next ?? (!well && !_play.Disabled ? _play : Next));
     }
 
     /// <summary>Ticks an add-on, by its file name (testing).</summary>
     public void Tick(string fileName)
     {
-        foreach (var (package, tick) in _addons)
+        foreach (var (package, tick, _) in _rows)
         {
             if (package.FileName == fileName && !tick.Disabled)
                 tick.ButtonPressed = true;
@@ -399,87 +395,32 @@ public partial class FirstRunScreen : NoticeScreen
     /// <summary>Acts as if the player chose <paramref name="folder"/> with "Use files I already have" (testing).</summary>
     public void Choose(string folder) => UseFolder(folder);
 
-    // The player's own files, from the folder they're in: the content must be there (unless it's in place already);
-    // a ticked add-on that isn't is offered as a download once the rest are copied (the owner, 2026-12-30).
+    // The player's own files, from the folder they're in (the owner, 2026-12-30): each row says whether it's found,
+    // those wanted are copied, and Download is left with the rest.
     private void UseFolder(string folder)
     {
-        var steps = new List<DownloadStep>();
-        if (!_contentDone)
+        if (_files.Busy)
         {
-            if (OfficialPackages.FindIn(folder, OfficialPackages.Content) is not { } content)
-            {
-                ShowFailure($"{OfficialPackages.Content.FileName} isn't in {folder}. Choose the folder it's in, or download it.");
-                Focus(_useFiles);
-                return;
-            }
-            steps.Add(new DownloadStep(OfficialPackages.Content, _destination, Required: true, CopyFrom: content));
+            // The desktop's own chooser leaves this window open to the player: Download was chosen meanwhile.
+            _status.Text = "Choose the folder again once this has finished, or cancel it first.";
+            return;
         }
-        var missing = new List<OfficialPackage>();
-        foreach (var step in TickedAddons())
+        var next = _files.LookIn(folder) ? null : _useFiles;   // without the content: another folder?
+        if (_files.HasCopies)
         {
-            if (OfficialPackages.FindIn(folder, step.Package) is { } own)
-                steps.Add(step with { CopyFrom = own });
-            else
-                missing.Add(step.Package);
+            Get(download: false, next);
+            return;
         }
-        Fetch(steps, $"Looking in {folder}...", missing, folder);
-    }
-
-    private void Busy(string text)
-    {
-        _cancel?.Dispose();
-        _cancel = new CancellationTokenSource();
-        _asked = null;
-        Allow(_download, false);
-        Allow(_useFiles, false);
-        _continue.Visible = false;
-        foreach (var (package, tick) in _addons)
-            Allow(tick, false);
-        _cancelButton.Visible = true;
-        KeepInRows();
-        Focus(_cancelButton);
-        _bar.Visible = true;
-        _bar.Value = 0;
-        _status.Text = text;
-    }
-
-    private void ShowProgress(InstallProgress p)
-    {
-        if (p.Total is long total && total > 0)
-            _bar.Value = 100.0 * p.Done / total;
+        ShowFiles();
+        Focus(next ?? Next);
     }
 
     /// <summary>The package put in place couldn't be opened after all: it's to be got again.</summary>
     public void Refused(string message)
     {
-        _contentDone = false;
-        _asked = null;
-        OfferContinue(false);
-        ShowFailure(message);
-    }
-
-    // Shows what went wrong and lets the player try again.
-    private void ShowFailure(string message)
-    {
-        Ask(message);
-        GD.PrintErr(message);
-    }
-
-    // Nothing under way: the choices again, with what the player should know.
-    private void Ask(string message)
-    {
-        _cancelButton.Visible = false;
-        Offer(true);
-        Focus(_download.Disabled ? _quit : _download);
-        _bar.Visible = false;
-        _status.Text = message;
-    }
-
-    private void Done()
-    {
-        _cancelButton.Visible = false;
-        _status.Text = "Done.";
-        Installed?.Invoke(_destination);
+        _files.ContentRefused(message);
+        ShowFiles();
+        Focus(Next);
     }
 }
 
