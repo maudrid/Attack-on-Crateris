@@ -13,7 +13,7 @@
     python3 tools/build_release.py --only windows       just that one
     python3 tools/build_release.py --version 0.1        name it so (else the commit's short hash)
     python3 tools/build_release.py --get-templates      first download Godot's export templates (1.2 GB, once)
-    python3 tools/build_release.py --get-templates TPZ  or take them from a file you have
+    python3 tools/build_release.py --get-templates TPZ  or take them from a file you have (its checksum is still fetched)
     python3 tools/build_release.py --wine               also start the Windows build, under Wine
 
 Runs on Linux and makes both. It needs the .NET 8 SDK, the Godot .NET build
@@ -42,6 +42,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+import urllib.error
 import urllib.request
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
@@ -104,7 +105,9 @@ It is built with Godot and .NET, whose licenses are in the licenses folder.
 The Ur-Quan Masters content is under CC BY-NC-SA 2.5 and isn't included.
 """
 START = {
-    "linux": "Run {executable}: double-click it, or ./{executable} in a terminal.",
+    "linux": "Run {executable}: double-click it, or ./{executable} in a terminal.\n"
+             "If nothing happens, your system may lack the ICU library: install libicu\n"
+             "with its package manager.",
     "windows": "Run {executable}. Unpack the zip first: the game doesn't start from inside it.\n"
                "Windows may say it protected your PC, as the game isn't signed: choose More\n"
                "info, then Run anyway. If its firewall asks, allow the game, or friends\n"
@@ -160,8 +163,11 @@ def templates_folder(version):
 
 
 def sha512(path):
+    digest = hashlib.sha512()
     with open(path, "rb") as f:
-        return hashlib.file_digest(f, "sha512").hexdigest()
+        while block := f.read(1 << 20):
+            digest.update(block)
+    return digest.hexdigest()
 
 
 def get_templates(version, tpz):
@@ -170,6 +176,8 @@ def get_templates(version, tpz):
     release = "-".join(release.rsplit(".", 1))
     name = f"Godot_v{release}_mono_export_templates.tpz"
     folder = templates_folder(version)
+    if tpz and not os.path.isfile(tpz):
+        raise Failed(f"--get-templates names {tpz}, which doesn't exist")
     os.makedirs(folder, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix=".downloading-", dir=folder) as scratch:   # not /tmp, which may be in memory
         with urllib.request.urlopen(f"{DOWNLOADS}/{release}/SHA512-SUMS.txt") as answer:
@@ -183,9 +191,11 @@ def get_templates(version, tpz):
             raise Failed(f"{tpz} isn't the official {name} (its SHA-512 differs)")
         with zipfile.ZipFile(tpz) as package:
             for file in ["version.txt"] + [t for build in BUILDS.values() for t in build["templates"]]:
-                with package.open(f"templates/{file}") as source, open(os.path.join(folder, file), "wb") as f:
+                part = os.path.join(scratch, file)
+                with package.open(f"templates/{file}") as source, open(part, "wb") as f:
                     shutil.copyfileobj(source, f)
-                os.chmod(os.path.join(folder, file), 0o644 if file == "version.txt" else 0o755)
+                os.chmod(part, 0o644 if file == "version.txt" else 0o755)
+                os.replace(part, os.path.join(folder, file))   # there whole or not at all
     print(f"The export templates are in {folder}")
 
 
@@ -222,14 +232,23 @@ def dotnet_licenses(folder, build, out):
         shutil.copyfile(os.path.join(packages, package.lower(), version, file), os.path.join(out, f"dotnet-{file.lower()}"))
 
 
+def forget_old_builds():
+    """Removes what earlier exports compiled: the compiler would use it again, made with other settings or not."""
+    for place in [os.path.join(GAME, ".godot", "mono", "temp", part) for part in ("bin", "obj")] + [
+            os.path.join(ROOT, "src", project, part) for project in ("Crateris.Core", "Crateris.Presentation") for part in ("bin", "obj")]:
+        shutil.rmtree(os.path.join(place, "ExportRelease"), ignore_errors=True)
+
+
 def export(program, name, version, scratch):
     """Exports one build into a folder ready to be zipped; the folder's path."""
     build, windows = BUILDS[name], name == "windows"
     folder = os.path.join(scratch, name, "Crateris")
     os.makedirs(folder)
     # PathMap (MSBuild reads properties from the environment): the assemblies name their sources by the path in the
-    # repository, not by where it is on this computer. The reused build servers would outlive the run.
-    env = os.environ | {"PathMap": f"{ROOT}=/crateris", "MSBUILDDISABLENODEREUSE": "1", "UseSharedCompilation": "false"}
+    # repository, not by where it is on this computer. Source Link would put that place in the debug symbols all the
+    # same. The reused build servers would outlive the run.
+    env = os.environ | {"PathMap": f"{ROOT}=/crateris", "EnableSourceLink": "false",
+                        "MSBUILDDISABLENODEREUSE": "1", "UseSharedCompilation": "false"}
     said = run([program, "--headless", "--path", GAME, "--export-release", build["preset"], os.path.join(folder, build["executable"])],
                f"Exporting for {build['preset']}", env=env)
     if not os.path.exists(os.path.join(folder, build["executable"])):   # Godot can fail and still exit with 0
@@ -257,7 +276,16 @@ def export(program, name, version, scratch):
 
 
 def pack(folder, path):
-    """Zips a build's folder, keeping what may be run runnable."""
+    """Zips a build's folder, keeping what may be run runnable; first makes sure nothing is in it that mustn't be."""
+    private = [text.encode(coding) for text in {ROOT, os.path.expanduser("~")} for coding in ("utf-8", "utf-16-le")]
+    for where, _, files in os.walk(folder):
+        for file in files:
+            with open(os.path.join(where, file), "rb") as f:
+                held = f.read()
+            if file.endswith(".uqm") or file.endswith(".pck") and b".uqm" in held:
+                raise Failed(f"{file} in the build holds UQM's content, which must never be in one")
+            if any(text in held for text in private):
+                raise Failed(f"{file} in the build names a folder of this computer ({ROOT} or your home folder)")
     with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as package:
         for where, folders, files in os.walk(folder):
             folders.sort()
@@ -268,9 +296,6 @@ def pack(folder, path):
 
 def unpack(path, folder):
     with zipfile.ZipFile(path) as package:
-        names = package.namelist()
-        if any(name.endswith(".uqm") for name in names):
-            raise Failed(f"{path} holds UQM's content, which must never be in a build")
         for entry in package.infolist():
             os.chmod(package.extract(entry, folder), entry.external_attr >> 16)
 
@@ -355,7 +380,10 @@ def main():
     if not templates_version.startswith(project_godot_version() + "."):
         raise Failed(f"{program} is {templates_version}; the game is made for Godot {project_godot_version()}")
     if args.get_templates is not None:
-        get_templates(templates_version, args.get_templates)
+        try:
+            get_templates(templates_version, args.get_templates)
+        except (urllib.error.URLError, zipfile.BadZipFile) as e:
+            raise Failed(f"Godot's export templates couldn't be fetched: {e}") from e
     names = [args.only] if args.only else list(BUILDS)
     folder = templates_folder(templates_version)
     if missing := [t for name in names for t in BUILDS[name]["templates"] if not os.path.exists(os.path.join(folder, t))]:
@@ -389,6 +417,7 @@ def main():
         # checked while the next one is exported.
         with ThreadPoolExecutor() as pool:
             finishing = []
+            forget_old_builds()
             for name in names:
                 print(f"{BUILDS[name]['preset']}: exporting...", flush=True)
                 finishing.append(pool.submit(finish, name, export(program, name, version, scratch)))

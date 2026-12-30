@@ -1,6 +1,6 @@
 # How to try it: the builds players download
 
-`tools/build_release.py` makes a zip for Linux and one for Windows (both x86_64) that need nothing installed: unpack, start the game, and click Download for UQM's content the first time.
+`tools/build_release.py` makes a zip for Linux and one for Windows (both x86_64) that need nothing installed (but on Linux the ICU library, `libicu`, which most desktops have): unpack, start the game, and click Download for UQM's content the first time.
 
 ## Set up (once)
 
@@ -10,7 +10,7 @@ The .NET 8 SDK and the Godot 4.7.2 .NET build, as for building the game (`sudo t
 python3 tools/build_release.py --get-templates
 ```
 
-This downloads 1.2 GB, checks it against Godot's published SHA-512, keeps only the four files the builds use (about 360 MB, in Godot's `export_templates` folder), and goes on to make the builds. If you have `Godot_v4.7.2-stable_mono_export_templates.tpz` already, name it after `--get-templates`. The first build also downloads the .NET runtimes for Linux and Windows from NuGet.
+This downloads 1.2 GB, checks it against Godot's published SHA-512, keeps only the four files the builds use (about 360 MB, in Godot's `export_templates` folder), and goes on to make the builds. If you have `Godot_v4.7.2-stable_mono_export_templates.tpz` already, name it after `--get-templates` (only its checksum is then fetched). The first build also downloads the .NET runtimes for Linux and Windows from NuGet.
 
 Both builds are made on Linux; the script isn't meant to run on Windows.
 
@@ -28,7 +28,7 @@ Each holds one folder, `Crateris`: the game (`Crateris.x86_64` or `Crateris.exe`
 
 ## What it checks
 
-Each zip is unpacked into a scratch folder and started there, with no window, no .NET or Godot on the path and a user folder of its own. It must find its data and say the content is missing; then, with `CRATERIS_CONTENT` set, it must host a game. A build that fails isn't put in `dist/`. The Windows build is only started with `--wine`, which needs Wine and about 1.2 GB of disk while it runs. Wine isn't Windows, so try the zip on a Windows computer before giving it out.
+Each zip is unpacked into a scratch folder and started there, with no window, no .NET or Godot on the path and a user folder of its own. It must find its data and say the content is missing; then, with `CRATERIS_CONTENT` set, it must host a game. A build that fails isn't put in `dist/`, nor is one that holds UQM's content or names a folder of this computer. The Windows build is only started with `--wine`, which needs Wine and about 1.2 GB of disk while it runs. Wine isn't Windows, so try the zip on a Windows computer before giving it out.
 
 What the script can't see is the window, the sound, the download on first start and joining over a network. Try those by hand:
 
@@ -38,6 +38,7 @@ What the script can't see is the window, the sound, the download on first start 
 
 ## If it doesn't start
 
+- **Nothing happens on Linux:** start it from a terminal. "Couldn't find a valid ICU package" means `libicu` isn't installed.
 - **"The game's own data (...) couldn't be read":** `data/` isn't beside the executable. Unpack the whole zip and keep its files together. An export made from Godot's editor lacks `data/`; use the script.
 - **Windows says it protected your PC:** the game isn't signed. More info, then Run anyway.
 - **Relative paths on the command line** (`--save`, `--content` and the like) count from the game's own folder in a build, not from the terminal's: give whole paths.
