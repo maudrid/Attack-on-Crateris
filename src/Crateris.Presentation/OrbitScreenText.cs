@@ -150,9 +150,9 @@ public sealed class OrbitScreenText
     /// PM_SOUND_ON on, so the PC menu's words for PM_CHANGE_CAPTAIN,
     /// PM_CHANGE_SHIP and PM_EXIT_SETTINGS are at places 3, 4 and 5
     /// ("captain", "flagship", "exit menu"), not at their own numbers (empty
-    /// strings in the PC table).
+    /// strings in the PC table). Hosting is the port's own.
     /// </summary>
-    public string SettingsEntry(SettingsItem item) => _strings[GameStrings.MainMenuBase + PmSoundOn + item switch
+    public string SettingsEntry(SettingsItem item) => item == SettingsItem.Hosting ? "hosting" : _strings[GameStrings.MainMenuBase + PmSoundOn + item switch
     {
         SettingsItem.Sound => 0,
         SettingsItem.Music => 1,
@@ -228,9 +228,8 @@ public sealed class OrbitScreenText
         Menu(Core.Systems.GameMenu.Items.Select(GameMenuEntry).ToList(), (int)selected);
 
     /// <summary>The in-game Settings (DoSettings' DrawMenuStateStrings (PM_SOUND_ON, ...)) with the entries shown.</summary>
-    public DrawnMenu SettingsMenu(SettingsItem selected) =>
-        Menu(Core.Systems.SettingsMenu.Shown.Select(SettingsEntry).ToList(),
-            Core.Systems.SettingsMenu.Shown.ToList().IndexOf(selected));
+    public DrawnMenu SettingsMenu(SettingsMenu menu) =>
+        Menu(menu.Shown.Select(SettingsEntry).ToList(), menu.Shown.ToList().IndexOf(menu.Selected));
 
     /// <summary>SHIP_NAME_WIDTH (STATUS_WIDTH - 4) and SHIP_NAME_HEIGHT: the flagship's name's box.</summary>
     public const int ShipNameWidth = UqmCanvas.StatusWidth - 4, ShipNameHeight = 7;

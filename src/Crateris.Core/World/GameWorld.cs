@@ -44,6 +44,20 @@ public enum JoinResult
     OtherGame,
     /// <summary>The host's game is of another version: what a guest's own game makes of any answer it gives (<see cref="Net.Protocol.ReadWelcome"/>), never sent.</summary>
     OtherVersion,
+    /// <summary>Not an answer yet: the hello is to be said again with what the host asks for (<see cref="Net.JoinAsk"/>), who's joining proved.</summary>
+    Prove,
+    /// <summary>It wasn't proved who's joining: the signature isn't their key's.</summary>
+    NotProven,
+    /// <summary>The game has a password, and none was given.</summary>
+    NeedsPassword,
+    /// <summary>The password given isn't the game's.</summary>
+    WrongPassword,
+    /// <summary>Too many wrong passwords from the player's internet address.</summary>
+    TooManyTries,
+    /// <summary>The host hasn't started the game yet (the host screen is up): to be tried again.</summary>
+    NotStarted,
+    /// <summary>The player's ship is there, but with another key than theirs, or none yet: the host is asked, and it's to be tried again.</summary>
+    AsksHost,
 }
 
 /// <summary>

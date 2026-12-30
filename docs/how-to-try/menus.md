@@ -154,7 +154,17 @@ hosts a new game from the menu (a `select` closing the host screen, item 6), qui
 
 A name longer than a line holds (`--name` takes up to 64 characters) shows cut, but joins whole unless you change the line. The name you type is yours from then on: Connect keeps it in the settings, with the address and port (item 7). `--join ADDRESS[:PORT]` still joins at once, skipping the menu.
 
-**Host.** Whenever you host from the main menu (New Game's Host, a save picked on Load Game, or Super Melee, the same for all) the host screen shows over black before the game: the game's code, if a lobby service is set (Setup's Network page, or `--lobby ADDRESS`; `--no-lobby` turns it off for a run); up to three of this computer's addresses that friends on your network join with (`ADDRESS:PORT`); and the address friends on the internet join with, once the router has opened the port (UPnP), or that no router answered, it refused, or its own address isn't on the internet. Under Play it says what else there is to know: the port to forward by hand, why there's no code, or that a code may no longer work. With `--no-upnp` it says UPnP is off. The game has started underneath (friends can join already); alone, its world waits, as under the game menu, and a new game's intro plays once you close the screen with Enter or Esc. `--host` skips the menu and the host screen; the status line says the same things as before.
+**Host.** Whenever you host from the main menu (New Game's Host, a save picked on Load Game, or Super Melee, the same for all) the host screen shows over black before the game: the game's code, if a lobby service is set (Setup's Network page, or `--lobby ADDRESS`; `--no-lobby` turns it off for a run); up to three of this computer's addresses that friends on your network join with (`ADDRESS:PORT`); and the address friends on the internet join with, once the router has opened the port (UPnP), or that no router answered, it refused, or its own address isn't on the internet. Under Play it says what else there is to know: the port to forward by hand, why there's no code, or that a code may no longer work. With `--no-upnp` it says UPnP is off.
+
+- **Password** (Up from Play, Enter types in it): friends have to know it to join, by code or address. At least 8 characters; empty is none. It shows while its line is lit, as stars otherwise, and each hosting starts without one.
+- **Play** (Enter) lets friends in. The game has started underneath, but a friend who joins before Play sees "Waiting for the host to start..." and gets in by themselves after it. Alone, the world waits, as under the game menu, and a new game's intro plays once the screen closes. Esc only moves the light to Play.
+- **During the game** it opens again: in a story game from the game menu's Settings, **hosting** (the host's alone); in Super Melee with **Net...** over Quit. The button is "Back to the game" then, and Esc leaves the password as it was. A new password is for those who join from then on.
+
+`--host` skips the menu and the host screen; the status line says the same things as before. `--password WORD` sets its password.
+
+**A game with a password** asks for it in a box on the join screen; a wrong one is said, the text kept. `--join` takes it from `--password WORD`.
+
+**Your ship is yours:** the game makes a key for your player id (`keys/` beside the settings), and your ship in a host's save goes with it. Joining from another computer, or a game saved before keys, you wait while the host is asked in the chat; their `/allow NAME` lets you have it.
 
 Try it with two programs, a host from its menu and a guest from its join screen:
 
@@ -182,7 +192,7 @@ XDG_DATA_HOME=/tmp/crateris-xdg godot --headless --path game -- --no-upnp --port
   --menu-script "key,select,select,select,up,select" --script "none:48,f10:1,menuleft:1,select:1" --quit-after 1200
 ```
 
-logs "The host screen: Hosting your game / Code: no lobby service set / On your network: ADDRESS:24900 / ..." and, alone, "The game waits while the host has the host screen up" until its `select`. A testing run (headless, or with `--report`) at the host screen with no `--menu-script` key left ends there.
+logs "The host screen: Hosting your game / Code: no lobby service set / On your network: ADDRESS:24900 / On the internet: UPnP is off / Password: none / Play / ..." and, alone, "The game waits while the host has the host screen up" until its `select`. A testing run (headless, or with `--report`) at the host screen with no `--menu-script` key left ends there.
 
 ## Setup and the settings (item 7)
 
@@ -193,7 +203,7 @@ At the main menu choose **Setup**: it opens at once over the menu, with six line
 - **Controls**: thrust, down, turn left, turn right, weapon, special and escape, three keys each (`-` an empty one). Left and Right choose a key, Enter waits for the new key (the next you press: it leaves any control that had it), Delete clears it. F1, F10, F11, P, Pause, T and G are the game's own and are refused, and so is a key Godot can't name back (some layouts' letters, Ö or ß). **Default keys** puts back Up, Down, Left, Right, Enter Space Ctrl, Shift and Escape. The keys apply in flight, on a planet and in battle; the menus keep theirs. Down is for picking ships in Super Melee, where thrust moves up; a settings file from before it gets the Down arrow for it, unless another control has that key there: then down has none until you give it one.
 - **Player 2** (on the Controls page, stage 6d item 9): the name and keys of a second player at the same keyboard, for Super Melee alone. The keys are changed as your own; they start as UQM's second set: W thrust, S down, A and D turn, V weapon, B special, Escape. **Default keys** there puts back these alone. A key can be in both players' sets, and then works for both; the line says so ("(Up: player 1's too)"). An empty name is "Player 2". Done or Esc goes back to Controls.
 - **Player**: the name (empty: your system's user name) and the player id; Enter types in them as on the join screen.
-- **Network**: the port you host on (and the join screen's Port), UPnP, whether online codes and games are used (with No the game never contacts a lobby service), and your own lobby service, tried as you type it: the line says "Works." or what's wrong. Use one run by someone you trust: it sees the internet addresses of those who meet there.
+- **Network**: the port you host on (and the join screen's Port), UPnP, whether online codes and games are used (with No the game never contacts a lobby service), and your own lobby service, tried as you type it: the line says "Works." or what's wrong. Use one run by someone you trust: it sees the internet addresses of those who meet there. One on this computer has to be given with this computer's address on your network, as friends can't reach `localhost`.
 
 ![Setup's Player 2 page: Down has the first player's Up as a second key](../screenshots/stage6d-setup-player2.png)
 
@@ -220,7 +230,7 @@ says "Hosting on port 24713." as Tester; with `--port 24714 --name Cli` it hosts
 
 ## The in-game Settings (item 8)
 
-Open the game menu (Esc, Down twice, Enter in hyperspace; or from the system or orbit menu, the host's encounter screen, or the starbase's Save/Load) and choose **Settings**, its fourth entry: UQM's Settings open in its place with **sound**, **music**, **captain**, **flagship** and **exit menu** (UQM's PC words; there's no Cyborg). The cursor starts on sound; Up and Down (or Left and Right) move round the five; while captain or flagship is lit the status says "Enter name", and on sound and music "Sound ON", "Music OFF" and so on, as UQM's. **Esc**, or Enter on exit menu, goes back to the game menu on Settings.
+Open the game menu (Esc, Down twice, Enter in hyperspace; or from the system or orbit menu, the host's encounter screen, or the starbase's Save/Load) and choose **Settings**, its fourth entry: UQM's Settings open in its place with **sound**, **music**, **captain**, **flagship**, for the host **hosting** (the host screen again, item 6), and **exit menu** (UQM's PC words; there's no Cyborg). The cursor starts on sound; Up and Down (or Left and Right) move round the five; while captain or flagship is lit the status says "Enter name", and on sound and music "Sound ON", "Music OFF" and so on, as UQM's. **Esc**, or Enter on exit menu, goes back to the game menu on Settings.
 
 - **Enter** on sound or music turns your own off or on (since stage 6c item 9: `docs/how-to-try/audio.md`).
 - **Enter** on captain or flagship names it as UQM's does: the box starts empty and you type the new name (drawn in the status area's captain's or flagship's box, in UQM's colours with its cursor). A character that would make the name wider than its box (or past UQM's 15 bytes) isn't taken. **Enter** keeps the name, an empty one too (as UQM's); **Esc** leaves the old name; either goes back to the Settings. Arrows, Home, End, Delete and Backspace edit; Up, Down, PageUp and PageDown work UQM's joystick alphabet at the cursor, as on the save screen.

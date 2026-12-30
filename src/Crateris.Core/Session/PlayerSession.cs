@@ -165,7 +165,9 @@ public sealed partial class PlayerSession
             StarMapMessageFits = StarMapMessageFits,
             BattleRaceName = BattleRaceName,
             Chat = Chat,
+            HostScreen = HostScreen,
         };
+        HostScreen?.Close();
         fresh._guestCount = _guestCount;
         fresh.ChatReaders = ChatReaders;
         fresh.Logged = Logged;
@@ -837,7 +839,9 @@ public sealed partial class PlayerSession
             _pausePressed |= pause;
             if (map is not null)
                 SendStarMap(map);   // the star map's messages (stage 6b item 2), until the map (items 3 and 7)
-            if (typed is not null)
+            if (typed is not null && HostScreen is { Up: true })
+                PressHosting(null, typed);
+            else if (typed is not null)
                 PressName(null, typed);   // into the Settings' name (stage 6a item 8)
             if (_script.Chat is { } said)
                 Chat.Say(said);

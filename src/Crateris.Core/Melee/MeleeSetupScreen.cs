@@ -27,6 +27,8 @@ public enum MeleeOption
     SaveBottom,
     ControlsBottom,
     Quit,
+    /// <summary>UQM's netmelee's "Net...", over Quit: the port's host screen, on the host's own (<see cref="MeleeSetupScreen.Hosting"/>).</summary>
+    Hosting,
 }
 
 /// <summary>What the setup screen is doing (UQM's InputFunc, and the loops it runs in one).</summary>
@@ -269,6 +271,9 @@ public sealed class MeleeSetupScreen
     /// <summary>Whether two computers' battle starts by itself (<see cref="AttractDelay"/>); none: it does.</summary>
     public Func<bool>? Attract { get; set; }
 
+    /// <summary>Opens the host screen; none: there's no "Net..." (a guest's).</summary>
+    public Action? Hosting { get; set; }
+
     /// <summary>Whether the last turn's keys asked for something this player may not do (<see cref="MayEdit"/>, <see cref="MayConfirm"/>).</summary>
     public bool Refused { get; private set; }
 
@@ -460,14 +465,23 @@ public sealed class MeleeSetupScreen
         if (Pulsed(MenuKeys.Up))
         {
             _lastInput = now;
-            if (option > MeleeOption.ControlsTop)
-                --option;
+            option = option switch
+            {
+                MeleeOption.Quit when Hosting is not null => MeleeOption.Hosting,
+                MeleeOption.Hosting => MeleeOption.ControlsBottom,
+                MeleeOption.ControlsTop => option,
+                _ => option - 1,
+            };
         }
         else if (Pulsed(MenuKeys.Down))
         {
             _lastInput = now;
-            if (option < MeleeOption.Quit)
-                ++option;
+            option = option switch
+            {
+                MeleeOption.ControlsBottom when Hosting is not null => MeleeOption.Hosting,
+                MeleeOption.Quit or MeleeOption.Hosting => MeleeOption.Quit,
+                _ => option + 1,
+            };
         }
         bool attract = Setup.Top.IsComputer && Setup.Bottom.IsComputer && now - _lastInput > AttractDelay && Attract?.Invoke() != false;
         if (attract)
@@ -522,6 +536,9 @@ public sealed class MeleeSetupScreen
                 break;
             case MeleeOption.Quit:
                 State = MeleeSetupState.Closed;
+                break;
+            case MeleeOption.Hosting:
+                Hosting?.Invoke();
                 break;
         }
     }

@@ -75,6 +75,9 @@ public partial class MainMenuView : Node2D
         _host = new HostScreenDrawing(player, starCon);
     }
 
+    /// <summary>How the host screen is drawn, the one opened again during a game too; none before the content.</summary>
+    public HostScreenDrawing? HostLook => _host;
+
     private static ImageTexture Texture(SpriteImage image) =>
         ImageTexture.CreateFromImage(Image.CreateFromData(image.Width, image.Height, false, Image.Format.Rgba8, image.Rgba));
 
@@ -138,7 +141,9 @@ public partial class MainMenuView : Node2D
                 else if (menu.Box == MainMenuBox.Join && menu.Join is { } join && _join is { } j)
                 {
                     UqmText.Draw(this, j.Dialog(join), Vector2.Zero, 1);
-                    if (join.Message is { } said)
+                    if (join.State == JoinState.Password)
+                        UqmText.Draw(this, j.PasswordBox(join), Vector2.Zero, 1);
+                    else if (join.Message is { } said)
                         UqmText.Draw(this, join.State == JoinState.Asking ? d.Question(said, join.YesLit) : d.Popup(said), Vector2.Zero, 1);
                 }
             }

@@ -8,6 +8,8 @@
 
 using Crateris.Core.Net;
 using Crateris.Core.Session;
+using Crateris.Core.Systems;
+using Crateris.Core.World;
 
 namespace Crateris.Core.Tests;
 
@@ -35,6 +37,8 @@ public class HostScreenTests
         Assert.Empty(HostScreen.Shareable(new[] { "127.0.0.1", "::1" }));
     }
 
+    private const string JustAddress = "Only friends with your address can join.", CodeOrAddress = "Only friends with the code or your address can join.";
+
     private static readonly LobbyUse Own = new(LobbyAddress.TryParse("lobby.example.org"));
 
     [Fact]
@@ -45,12 +49,12 @@ public class HostScreenTests
         Assert.Equal(new[]
         {
             "Hosting your game", "Code: no lobby service set", "On your network: 192.168.1.5:24642, [2001:db8::5]:24642",
-            "On the internet: asking the router...", "Play",
+            "On the internet: asking the router...", "Password: none", "Play", JustAddress,
         }, s.Lines());
         s.UpnpAnswered(UpnpState.Opened, "203.0.113.9");
         Assert.Equal((UpnpState.Opened, "203.0.113.9"), (s.Upnp, s.ExternalAddress));
         Assert.Equal("On the internet: 203.0.113.9:24642", s.Lines()[3]);
-        Assert.Empty(s.Notes());
+        Assert.Equal(new[] { JustAddress }, s.Notes());
         // Taken only while asking: a second answer changes nothing.
         s.UpnpAnswered(UpnpState.Refused);
         Assert.Equal(UpnpState.Opened, s.Upnp);
@@ -71,7 +75,7 @@ public class HostScreenTests
         Assert.Equal(UpnpState.Off, off.Upnp);
         off.UpnpAnswered(UpnpState.Opened, "1.2.3.4");   // not asked: nothing
         Assert.Equal(UpnpState.Off, off.Upnp);
-        Assert.Equal(new[] { "Hosting your game", "Code: no lobby service set", "On your network: no address found", "On the internet: UPnP is off", "Play",
+        Assert.Equal(new[] { "Hosting your game", "Code: no lobby service set", "On your network: no address found", "On the internet: UPnP is off", "Password: none", "Play", JustAddress,
             "For friends on the internet, forward UDP port 7 on your router by hand." }, off.Lines());
         var asking = new HostScreen(7, null, Array.Empty<string>(), upnp: true);
         asking.UpnpAnswered(UpnpState.Asking);   // not an answer
@@ -91,9 +95,9 @@ public class HostScreenTests
         Assert.Equal(said, HostScreen.UpnpText(7, UpnpState.Opened, external));
         var s = new HostScreen(7, null, Array.Empty<string>(), upnp: true, Own);
         s.UpnpAnswered(UpnpState.Opened, external);
-        Assert.Equal(new[] { "On the internet: not by address", "Play", $"{said} Friends there need the code, or Tailscale or ZeroTier." }, s.Lines().Skip(3));
+        Assert.Equal(new[] { "On the internet: not by address", "Password: none", "Play", CodeOrAddress, $"{said} Friends there need the code, or Tailscale or ZeroTier." }, s.Lines().Skip(3));
         s.CodeIs(LobbyState.None, null, "Why not.", false);
-        Assert.Equal(new[] { "Why not.", $"{said} Friends there need Tailscale or ZeroTier." }, s.Notes());
+        Assert.Equal(new[] { JustAddress, "Why not.", $"{said} Friends there need Tailscale or ZeroTier." }, s.Notes());
     }
 
     [Fact]
@@ -101,20 +105,20 @@ public class HostScreenTests
     {
         var s = new HostScreen(7, null, Array.Empty<string>(), upnp: false, Own);
         const string byHand = "If friends can't join by the code, forward UDP port 7 on your router by hand.";
-        Assert.Equal(("asking for one...", byHand), (s.CodeText, Assert.Single(s.Notes())));
+        Assert.Equal(("asking for one...", byHand), (s.CodeText, Assert.Single(s.Notes().Skip(1))));
         Assert.True(s.CodeIs(LobbyState.Asking, null, null, false));
         Assert.False(s.CodeIs(LobbyState.Asking, null, null, false));
         Assert.True(s.CodeIs(LobbyState.Open, "K7M2QX", null, false));
-        Assert.Equal(("K7M 2QX@lobby.example.org", byHand), (s.CodeText, Assert.Single(s.Notes())));
+        Assert.Equal(("K7M 2QX@lobby.example.org", byHand), (s.CodeText, Assert.Single(s.Notes().Skip(1))));
         Assert.Contains("Code: K7M 2QX@lobby.example.org", s.Lines());
         s.CodeIs(LobbyState.Lost, "K7M2QX", null, true);
         Assert.Equal("K7M 2QX@lobby.example.org", s.CodeText);
-        Assert.Contains("till it's back", s.Notes()[0]);
+        Assert.Contains("till it's back", s.Notes()[1]);
         s.CodeIs(LobbyState.Open, "K7M2QX", null, true);
-        Assert.Contains("may no longer work", s.Notes()[0]);
+        Assert.Contains("may no longer work", s.Notes()[1]);
         s.CodeIs(LobbyState.None, null, "Your internet address has changed.", true);
         Assert.Equal("none", s.CodeText);
-        Assert.Equal(new[] { "Your internet address has changed.", "For friends on the internet, forward UDP port 7 on your router by hand." }, s.Notes());
+        Assert.Equal(new[] { JustAddress, "Your internet address has changed.", "For friends on the internet, forward UDP port 7 on your router by hand." }, s.Notes());
     }
 
     [Fact]
@@ -130,8 +134,8 @@ public class HostScreenTests
         Assert.Equal("off (--no-lobby)", With(new LobbyUse(null, LobbyUse.OffForRun)).CodeText);
         var here = With(new LobbyUse(LobbyAddress.TryParse("http://localhost:8787")));
         Assert.Equal("none", here.CodeText);
-        Assert.Contains("Friends can't reach a lobby service at localhost", here.Notes()[0]);
-        Assert.StartsWith("For friends on the internet", here.Notes()[1]);
+        Assert.Contains("Friends can't reach a lobby service at localhost", here.Notes()[1]);
+        Assert.StartsWith("For friends on the internet", here.Notes()[2]);
     }
 
     [Fact]
@@ -140,5 +144,88 @@ public class HostScreenTests
         var s = new HostScreen(24642, "CantCreate", new[] { "192.168.1.5" }, upnp: true, Own);
         Assert.Equal(UpnpState.Off, s.Upnp);
         Assert.Equal(new[] { "Hosting your game", "Play", "Could not open port 24642 (CantCreate). Playing solo: friends can't join." }, s.Lines());
+    }
+
+    [Fact]
+    public void APortThatCantBeOpenedAfterAllIsSaidOnceTheScreenIsUp()
+    {
+        var s = new HostScreen(24642, null, new[] { "192.168.1.5" }, upnp: true, Own);
+        s.Press(TextKey.Up);
+        s.Press(TextKey.Select);
+        s.CantListen("CantCreate");
+        Assert.Equal((UpnpState.Off, null, HostWidget.Play), (s.Upnp, s.Entry, s.Focus));
+        s.UpnpAnswered(UpnpState.Opened, "203.0.113.9");
+        Assert.Equal(new[] { "Hosting your game", "Play", "Could not open port 24642 (CantCreate). Playing solo: friends can't join." }, s.Lines());
+        Assert.Equal(HostPress.None, s.Press(TextKey.Up));
+        Assert.Equal(HostPress.Leave, s.Press(TextKey.Cancel));
+    }
+
+    // ------------------------------------------------------------ what's chosen
+
+    [Fact]
+    public void ThePasswordHoldsOncePlayIsChosenAndNoOneJoinsBefore()
+    {
+        var door = new HostDoor();
+        var s = new HostScreen(7, null, Array.Empty<string>(), upnp: false, Own, door);
+        Assert.Equal((true, false, HostWidget.Play, false), (s.Up, s.Again, s.Focus, door.Open));
+        Assert.Equal(HostPress.Changed, s.Press(TextKey.Down));   // round the two
+        Assert.Equal((HostWidget.Password, "none"), (s.Focus, s.PasswordText));
+        s.Press(TextKey.Select);
+        Assert.Equal(HostScreen.PasswordHint, Assert.Single(s.Notes()));
+        // A short one is refused, the line still open.
+        s.Press(null, "correct");
+        var heard = new List<MenuSound>();
+        Assert.Equal(HostPress.Changed, s.Press(TextKey.Select, null, heard.Add));
+        Assert.Equal(new[] { MenuSound.Success, MenuSound.Failure }, heard);
+        Assert.Equal("A password has at least 8 characters. Don't use one you use elsewhere.", Assert.Single(s.Notes()));
+        s.Press(null, " horse");
+        Assert.Equal(HostScreen.PasswordHint, Assert.Single(s.Notes()));
+        s.Press(TextKey.Select);
+        // Shown whole while it's lit, and never in the words for the log.
+        Assert.Equal((null, "correct horse"), (s.Entry, s.PasswordText));
+        Assert.Equal("Only friends with the code or your address can join, and only if they know the password.", s.Notes()[0]);
+        Assert.Null(door.Password);
+        Assert.Equal(HostPress.Changed, s.Press(TextKey.Cancel));   // only the light goes to Play
+        Assert.Equal((HostWidget.Play, HostScreen.Stars, true), (s.Focus, s.PasswordText, s.Up));
+        Assert.Contains("Password: set", s.Lines());
+        Assert.DoesNotContain("correct", s.Text());
+        Assert.Equal(HostPress.None, s.Press(TextKey.Cancel));
+        Assert.False(door.Open);
+        Assert.Equal(HostPress.Leave, s.Press(TextKey.Select));
+        Assert.Equal((true, "correct horse", false), (door.Open, door.Password?.Word, s.Up));
+        Assert.Equal(HostPress.None, s.Press(TextKey.Select));
+    }
+
+    [Fact]
+    public void OpenedAgainEscLeavesEverythingAsItWas()
+    {
+        var door = new HostDoor();
+        door.Lock("correct horse");
+        var s = new HostScreen(7, null, Array.Empty<string>(), upnp: false, Own, door, again: true);
+        Assert.Equal((false, true), (s.Up, door.Open));
+        s.Reopen();
+        Assert.Equal(("Back to the game", HostWidget.Play, HostScreen.Stars), (s.Button, s.Focus, s.PasswordText));
+        void None()
+        {
+            s.Press(TextKey.Up);
+            s.Press(TextKey.Select);
+            for (int i = 0; i < 13; ++i)
+                s.Press(TextKey.Backspace);
+            s.Press(TextKey.Select);
+            Assert.Equal("none", s.PasswordText);
+        }
+        None();
+        Assert.Equal(HostPress.Leave, s.Press(TextKey.Cancel));
+        Assert.Equal("correct horse", door.Password?.Word);
+        s.Reopen();
+        Assert.Equal(HostScreen.Stars, s.PasswordText);
+        None();
+        // The typing given up puts it back as it was.
+        s.Press(TextKey.Select);
+        s.Press(TextKey.Cancel, "something");
+        Assert.Equal("none", s.PasswordText);
+        s.Press(TextKey.Down);
+        s.Press(TextKey.Select);
+        Assert.Null(door.Password);
     }
 }

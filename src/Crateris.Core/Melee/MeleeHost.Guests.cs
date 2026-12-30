@@ -101,6 +101,32 @@ public sealed partial class MeleeHost
 
     protected override int? PlayerOf(int side) => _turns[side].Player;
 
+    private HostScreen? _hostScreen;
+
+    /// <summary>The host screen, opened again by the setup screen's "Net..." and then taking the keys (<see cref="PressHosting"/>), the melee going on under it.</summary>
+    public HostScreen? HostScreen
+    {
+        get => _hostScreen;
+        set
+        {
+            _hostScreen = value;
+            Setup.Hosting = value is null ? null : () =>
+            {
+                value.Reopen();
+                Log("The host screen opened again");
+            };
+        }
+    }
+
+    /// <summary>A key (and the characters typed with it) for the host screen, while it's up.</summary>
+    public HostPress PressHosting(TextKey? key, string? typed)
+    {
+        var did = _hostScreen?.Press(key, typed, Heard.Menu) ?? HostPress.None;
+        if (did == HostPress.Leave)
+            Log("The host screen left");
+        return did;
+    }
+
     // The table as the setup screen opens: the host on each side a player has.
     private void OpenTable()
     {
@@ -110,7 +136,7 @@ public sealed partial class MeleeHost
         Setup.MayEdit = place => _table[place].Players.Count == 0 || _table[place].Has(MeleeTable.Host);
         Setup.Controls = HostControl;
         Setup.Held = () => Table.WaitedFor(MeleeTable.Host).Count > 0;
-        Setup.Attract = () => _guests.Count == 0;
+        Setup.Attract = () => _guests.Count == 0 && _hostScreen is not { Up: true };
     }
 
     // nextControlType, with guests: Human (the host), Standard, Good, Awesome, then the first guest who watches, if one
@@ -288,9 +314,7 @@ public sealed partial class MeleeHost
             if (version != Version)
                 return _connections.RefuseVersion(peer, version, 0, 0) with { Mode = GameMode.Melee };
             if (_connections.TryReadHello(packet) is { PlayerId: not null, Name: not null } hello)
-                return (_connections.RefusePlayer(peer, hello.PlayerId, hello.Name, 0, 0)
-                        ?? _connections.RefuseToken(peer, hello.PlayerId, hello.Token, 0, 0)
-                        ?? _connections.RefuseBanned(peer, hello.PlayerId, byAddress: true, 0, 0)) is { } refused
+                return _connections.Examine(peer, hello, again: false, 0, 0) is { } refused
                     ? refused with { Mode = GameMode.Melee } : Join(peer, hello.PlayerId, hello.Name);
         }
         if (!InGame(peer))
@@ -303,7 +327,7 @@ public sealed partial class MeleeHost
 
     private Protocol.Welcome Join(long peer, string id, string name)
     {
-        if (_connections.SilentPeerOf(id, peer) is long dead)
+        if (_connections.SilentPeerOf(id, peer) is long dead && _connections.KeyOf(dead) == _connections.KeyOf(peer))
         {   // the player's old connection died without closing: gone now, as in a story game (audit finding F11)
             Log($"{id}: peer {dead} silent, let go for the new connection");
             GuestLeft(dead);

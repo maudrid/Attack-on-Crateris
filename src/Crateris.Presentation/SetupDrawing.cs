@@ -86,7 +86,7 @@ public static class SetupDrawing
         SetupLine.SecondPlayer => "The name and keys of a second player at this keyboard, in Super Melee.\nWith both sides played here, the top one is theirs.",
         SetupLine.SecondName => "What friends in the same melee see the second player as.",
         SetupLine.Online => "A game you host gets a code its host screen shows, and friends join with it.\nIts lobby service sees your internet address. With No, none is ever contacted.",
-        SetupLine.Lobby => "Where the codes come from: empty for the game's own, or another's address.\nUse one run by someone you trust: it brings players together, and sees their addresses.",
+        SetupLine.Lobby => "Where the codes come from: empty for the game's own, or another's address.\nUse one run by someone you trust: it brings players together, and sees their addresses.\nOne on this computer: with its address on your network, as friends can't reach localhost.",
         SetupLine.Down => "Moves down as you pick a ship in Super Melee, where Thrust moves up.\nA ship in flight has no use for it.",
         _ => null,
     };

@@ -394,14 +394,14 @@ public class ChatTests
     public void AfterALoadInTheSessionAGuestWritesAgainOnceBackInTheGame()
     {
         var host = NewHost();
-        host.Hello(1, "a", "\u202EAnn", Protocol.Version);
+        host.Greeted(1, new Protocol.Hello("a", "\u202EAnn", false));
         string saved = host.SaveJson()!;
         Assert.True(host.GuestChat(1, "before"));
         Assert.Equal(new[] { 1L }, host.LoadInSession(saved, Systems, TestContent.Shapes));
         Assert.Equal(new[] { new ChatMessage("a", "Ann", "before") }, host.TakeChat());   // taken before the load: still sent on
         Assert.False(host.GuestChat(1, "between"));
         Assert.Empty(host.TakeChat());
-        Assert.True(Protocol.Accepted(host.Hello(1, Protocol.EncodeHandshake(new Protocol.Hello("a", "Ann", false, host.Game)))!.Result));
+        Assert.True(Protocol.Accepted(host.Greeted(1, new Protocol.Hello("a", "Ann", false, host.Game))!.Result));
         Assert.True(host.GuestChat(1, "after"));
         Assert.Equal(new[] { "after" }, Texts(host.TakeChat()));
     }

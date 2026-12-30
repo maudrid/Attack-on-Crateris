@@ -6,6 +6,9 @@
 // the Free Software Foundation; either version 2 of the License, or
 // (at your option) any later version.
 
+using Crateris.Core.Net;
+using Crateris.Core.World;
+
 namespace Crateris.Core.Session;
 
 /// <summary>A guest the host has put out, to be told so before its connection closes: for good or until <paramref name="Until"/> if <paramref name="Banned"/>.</summary>
@@ -25,6 +28,7 @@ public sealed partial class HostSession : ICommandHost
         public string Id { get; } = id;
         public string Name { get; set; } = "";
         public string? Address { get; set; }
+        public string? Key { get; set; }
         public long? Peer { get; set; }
     }
 
@@ -50,6 +54,7 @@ public sealed partial class HostSession : ICommandHost
         if (known is null)
             _known.Add(known = new Known(id));
         known.Address = _connections.AddressOf(peer) ?? known.Address;
+        known.Key = _connections.KeyOf(peer) ?? known.Key;
         known.Peer = peer;
         known.Name = name;
         _names.Name(id, name);
@@ -111,7 +116,7 @@ public sealed partial class HostSession : ICommandHost
         if (_known.Find(k => k.Id == id) is not { } known)
             return new[] { "They haven't been in the game." };
         string? address = BanAddress.Bannable(known.Address, _connections.OwnAddresses());
-        var ban = Bans.Add(id, known.Name, time, address, out string? error);
+        var ban = Bans.Add(id, known.Name, time, address, out string? error, known.Key);
         Logged?.Invoke($"{id} banned {Lasting(ban)}{(address is null ? "" : ", their address too")}");
         if (known.Peer is { } peer)
             PutOut(known, peer, ban);
@@ -123,6 +128,8 @@ public sealed partial class HostSession : ICommandHost
         };
         if (_connections.ChangeCode())
             said.Add("The game's code changes too, so they can't use it again: the new one follows.");
+        if (_connections.Door.Password is not null)
+            said.Add("They know the password: set another in the game menu, Settings, Hosting.");
         AddUnsaved(said, error);
         return said;
     }
@@ -145,6 +152,81 @@ public sealed partial class HostSession : ICommandHost
         };
         AddUnsaved(said, error);
         return said;
+    }
+
+    // ------------------------------------------------------------ ships asked for
+
+    /// <summary>How long someone who asked for a ship counts as asking still, their game trying again meanwhile; and how often the host's told of them, in seconds.</summary>
+    public const double AsksFor = 90, ToldEvery = 300;
+
+    // Someone who says they're a player whose ship waits, but with another key than the ship's (or the ship has none yet).
+    private sealed class Asker
+    {
+        public required string Id { get; init; }
+        public required string Key { get; init; }
+        public double Heard { get; set; }
+        public double Told { get; set; } = double.NegativeInfinity;
+    }
+
+    private readonly List<Asker> _askers = new();
+    private readonly Dictionary<string, string> _allowed = new();   // the keys the host has let ships to, by player id, whatever save is loaded
+
+    // The refusal of someone whose key isn't their ship's, the host asked about them; null for one with no ship, or theirs.
+    private Protocol.Welcome? RefuseShip(long peer, string id, string key)
+    {
+        if (World.Find(id) is not { IsHost: false } player || player.Key == key)
+            return null;
+        Protocol.Welcome Refuse(JoinResult why) => new(why, "", World.Settings.InputDelayFrames, Protocol.Describe(why), Game);
+        if (player.Present)
+        {
+            Logged?.Invoke($"Peer {peer}: refused, {id} is playing, with another key");
+            return Refuse(JoinResult.AlreadyPresent);   // (nor is their connection let go for this one, if it's silent)
+        }
+        if (_allowed.GetValueOrDefault(id) == key)
+            return null;
+        double now = _connections.Clock();
+        _askers.RemoveAll(a => now - a.Heard >= AsksFor);
+        // The first to ask is who the host's yes is for, while they go on asking: no one else can come between.
+        if (_askers.Find(a => a.Id == id) is not { } asker)
+            _askers.Add(asker = new Asker { Id = id, Key = key });
+        Logged?.Invoke($"Peer {peer}: {id}'s ship waits, but {(player.Key is null ? "has no key yet" : "has another key")}: {(asker.Key == key ? "the host's asked" : "another asks for it already")}");
+        if (asker.Key == key)
+        {
+            asker.Heard = now;
+            if (now - asker.Told >= ToldEvery)
+            {
+                asker.Told = now;
+                string name = _names.Name(id, ChatMessage.NameOf(player.Name));
+                _asked.Enqueue($"Someone wants {name}'s ship"
+                    + (player.Key is null ? ", which this save doesn't yet know them by. " : ", from another computer than before. ")
+                    + $"If it's them, /allow {name} lets them have it.");
+            }
+        }
+        return Refuse(JoinResult.AsksHost);
+    }
+
+    private readonly Queue<string> _asked = new();
+
+    /// <summary>What the host's to be told of those who ask for a ship, since the last call.</summary>
+    public IReadOnlyList<string> TakeAsked()
+    {
+        var all = _asked.ToList();
+        _asked.Clear();
+        return all;
+    }
+
+    public IReadOnlyList<NamedPlayer> Asking =>
+        _askers.Where(a => _connections.Clock() - a.Heard < AsksFor)
+            .Select(a => new NamedPlayer(_names.Name(a.Id, ChatMessage.NameOf(World.Find(a.Id)?.Name ?? a.Id)), a.Id, "asks for their ship")).ToList();
+
+    public IReadOnlyList<string> Allow(string id)
+    {
+        if (_askers.Find(a => a.Id == id) is not { } asker)
+            return new[] { "They aren't asking any more." };
+        _askers.Remove(asker);
+        _allowed[id] = asker.Key;
+        Logged?.Invoke($"{id}'s ship let to who asks for it");
+        return new[] { $"{_names.Called(id) ?? id} may have their ship. They're in in a moment." };
     }
 
     private static void AddUnsaved(List<string> said, string? error)

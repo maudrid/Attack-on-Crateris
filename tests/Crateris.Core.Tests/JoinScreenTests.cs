@@ -309,6 +309,41 @@ public class JoinScreenTests
     }
 
     [Fact]
+    public void AGamesPasswordIsTypedInAPopupAndAWrongOnePutRight()
+    {
+        var s = Screen();
+        Assert.False(s.AskPassword("The game has a password."));   // (not while it isn't connecting)
+        Assert.Equal(JoinPress.Connect, Connect(s));
+        Assert.True(s.AskPassword("The game has a password."));
+        Assert.Equal((JoinState.Password, "The game has a password.", ""), (s.State, s.Message, s.Entry!.Text));
+        Assert.Equal(JoinPress.None, s.Press(TextKey.Select));   // nothing to try
+        Assert.Equal(JoinPress.Changed, s.Press(null, "correct house"));
+        Assert.DoesNotContain("correct", s.Describe());
+        Assert.Equal(JoinPress.Connect, s.Press(TextKey.Select));
+        Assert.Equal((JoinState.Connecting, "correct house", "127.0.0.1"), (s.State, s.Target!.Password, s.Target.Address));
+        Assert.DoesNotContain("correct", s.Message);
+        s.AskPassword("Wrong password.");
+        Assert.Equal(("Wrong password.", "correct house"), (s.Message, s.Entry!.Text));
+        Assert.Equal(JoinPress.GaveUp, s.Press(TextKey.Cancel));
+        Assert.Equal((JoinState.Lines, null, null), (s.State, s.Message, s.Entry));
+        // The next join starts without it.
+        s.Press(TextKey.Select);
+        Assert.Null(s.Target!.Password);
+    }
+
+    [Fact]
+    public void WhatsWaitedForIsSaidTillItsGivenUp()
+    {
+        var s = Screen();
+        Assert.False(s.Waits("Waiting for the host to start..."));
+        Connect(s);
+        Assert.True(s.Waits("Waiting for the host to start..."));
+        Assert.Equal("Waiting for the host to start...\nPress Esc to cancel.", s.Message);
+        Assert.True(s.Connecting);
+        Assert.Equal(JoinPress.GaveUp, s.Press(TextKey.Cancel));
+    }
+
+    [Fact]
     public void AFullGamesWordsSayTheHostsMaxPlayers()
     {
         Assert.Equal("The game is full (4 players).", Protocol.Describe(JoinResult.Full));

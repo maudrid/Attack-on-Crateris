@@ -280,16 +280,29 @@ public partial class Main
                 if (Hosting is not null || GuestGame)
                     EndGame(null, _failure is null ? 0 : 1);
                 break;
-            case JoinPress.Changed when join.State != JoinState.Editing || before != JoinState.Editing:
+            case JoinPress.Changed when join.State is not (JoinState.Editing or JoinState.Password) || before != join.State:
                 Log($"The join screen: {join.Describe()}");
                 break;
         }
     }
 
+    /// <summary>A key (and the characters typed with it) to the host screen, logged with what it did (the password never).</summary>
+    private void PressHostScreen(MainMenu menu, TextKey? key, string? typed)
+    {
+        bool typing = menu.Hosting?.Entry is not null;
+        var did = menu.PressHost(key, typed);
+        HearMenu(menu.TakeSounds());
+        if (did == HostPress.Leave)
+            Log("The host screen closed: the game goes on");
+        else if (did == HostPress.Changed && !(typing && menu.Hosting!.Entry is not null))
+            Log($"The host screen: {menu.Describe()}");
+        NoteMenuPhase(menu);
+    }
+
     // A key going down on the join screen, as the save screen's keyboard takes it (its naming's while a line is typed in).
     private void JoinScreenKey(MainMenu menu, InputEventKey k)
     {
-        var state = menu.Join!.State == JoinState.Editing ? SaveScreenState.Naming : SaveScreenState.List;
+        var state = menu.Join!.State is JoinState.Editing or JoinState.Password ? SaveScreenState.Naming : SaveScreenState.List;
         if (_joinKeys.Down(SaveInput(k.Keycode), (int)k.Unicode, k.Echo, state) is not var (key, typed))
             return;
         PressJoinScreen(menu, TextKeyOf(key), typed);
@@ -342,6 +355,16 @@ public partial class Main
                 PressJoinScreen(menu, step.Edit, step.Typed);
             return;
         }
+        // So does the host screen, its password typed.
+        if (menu.Phase == MainMenuPhase.Host)
+        {
+            if (menu.Hosting is null)
+                return;
+            ++_menuStep;
+            if (step.Edit is not null || step.Typed is not null)
+                PressHostScreen(menu, step.Edit, step.Typed);
+            return;
+        }
         // Setup (stage 6a item 7) takes the menu keys, the text entries' and bind:NAME.
         if (menu.Phase == MainMenuPhase.Menu && menu.Box == MainMenuBox.Setup && menu.Setup is not null)
         {
@@ -381,8 +404,6 @@ public partial class Main
             return;
         if (before.Phase == MainMenuPhase.Title)
             Log("The title: a key");
-        else if (before.Phase == MainMenuPhase.Host)
-            Log("The host screen closed: the game goes on");
         else if (before.Box == MainMenuBox.NewGame && menu.Box == MainMenuBox.Join)
             Log($"New Game: Join: the join screen: {menu.Describe()}");
         else if (did == MainMenuPress.Chosen)
@@ -433,6 +454,13 @@ public partial class Main
         if (menu.Phase == MainMenuPhase.Menu && menu.Box == MainMenuBox.Join)
         {
             JoinScreenKey(menu, k);   // (its own repeats: a held key types and moves on)
+            return;
+        }
+        if (menu.Phase == MainMenuPhase.Host)
+        {
+            var typing = menu.Hosting?.Entry is not null ? SaveScreenState.Naming : SaveScreenState.List;
+            if (_joinKeys.Down(SaveInput(k.Keycode), (int)k.Unicode, k.Echo, typing) is var (hostKey, hostTyped))
+                PressHostScreen(menu, TextKeyOf(hostKey), hostTyped);
             return;
         }
         if (menu.Phase == MainMenuPhase.Menu && menu.Box == MainMenuBox.Setup)
@@ -539,6 +567,8 @@ public partial class Main
         _failure = null;
         _failing = false;
         _quitWhenLetGo = false;
+        _hostScreen = null;
+        _hostScreenView.Show(null);
         _introAfterHostScreen = false;
         _introJoinAsked = false;
         _rejoiningLoad = false;

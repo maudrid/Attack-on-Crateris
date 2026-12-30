@@ -30,19 +30,36 @@ public static class LobbyJoin
     /// <summary>What's said when none of the ways leads to the host.</summary>
     public const string NoWay = "Couldn't connect: your router or the host's won't allow it. Try with another of you hosting, or over Tailscale or ZeroTier.";
 
+    /// <summary>The word for a password the game has and the guest hasn't given.</summary>
+    public const string NeedsPassword = "password";
+
     // How long the service may take over a step (it gives the host 15 s, and says so when they're up).
     private static readonly TimeSpan StepTime = TimeSpan.FromSeconds(20);
 
     /// <summary>Asks a service for the way to the host with this code. Throws <see cref="LobbyException"/>, in the player's words, if there's none.</summary>
+    /// <param name="key">The player's key.</param>
+    /// <param name="password">The game's password as the player typed it, or null for none.</param>
     /// <param name="own">This computer's addresses.</param>
-    public static async Task<LobbyWay> Ask(LobbyAddress service, string code, string playerId, IReadOnlyList<string> own, CancellationToken cancel)
+    public static async Task<LobbyWay> Ask(LobbyAddress service, string code, string playerId, PlayerKey key, string? password, IReadOnlyList<string> own, CancellationToken cancel)
     {
         var greeting = await LobbyLine.Greet(service, cancel).ConfigureAwait(false);
         using var line = await LobbyLine.Open(service, "join", cancel).ConfigureAwait(false);
         try
         {
             string token = LobbySaid.Text(await Step(line, new { type = "join", code }, "token", cancel).ConfigureAwait(false), "token") ?? throw LobbyException.NoAnswer();
-            await Step(line, new { type = "player", player = LobbyKnock.Hash(token, playerId) }, "welcome", cancel).ConfigureAwait(false);
+            string who = LobbyKnock.Hash(token, playerId);
+            var answer = await Step(line, new { type = "player", player = who, key = LobbyKnock.Hash(token, key.Public) }, "welcome", cancel, "ask").ConfigureAwait(false);
+            if (LobbySaid.Text(answer, "type") == "ask")
+            {
+                if (LobbySaid.Text(answer, "number") is not { } number || LobbySaid.Text(answer, "salt") is not { } salt || !JoinProof.IsNumber(number) || !JoinProof.IsNumber(salt))
+                    throw LobbyException.NoAnswer();
+                if (LobbySaid.Text(answer, "service") is var named && named != service.ToString())
+                    throw new LobbyException(LobbyTrouble.Refused, JoinProof.OtherName(named ?? ""));
+                if (password is null)
+                    throw new LobbyException(LobbyTrouble.Refused, Protocol.Describe(World.JoinResult.NeedsPassword), NeedsPassword);
+                string proof = JoinProof.Password(GamePassword.Stretch(password, salt), number, token, service.ToString(), who);
+                await Step(line, new { type = "proof", proof }, "welcome", cancel).ConfigureAwait(false);
+            }
             // The address only now, so the router's opening is fresh.
             LobbyPlace place;
             int port;
@@ -66,8 +83,8 @@ public static class LobbyJoin
         }
     }
 
-    // Says something and waits for the answer it should have.
-    private static async Task<JsonElement> Step(LobbyLine line, object say, string answer, CancellationToken cancel)
+    // Says something and waits for the answer it should have, or the other it may.
+    private static async Task<JsonElement> Step(LobbyLine line, object say, string answer, CancellationToken cancel, string? or = null)
     {
         using var time = CancellationTokenSource.CreateLinkedTokenSource(cancel);
         time.CancelAfter(StepTime);
@@ -79,7 +96,7 @@ public static class LobbyJoin
             string? type = LobbySaid.Text(said, "type");
             if (type == "refused" && LobbySaid.Text(said, "reason") is { } reason)
                 throw new LobbyException(LobbyTrouble.Refused, Refusal(reason, Session.Bans.Received(LobbySaid.Number(said, "until"))), reason);
-            return type == answer ? said : throw LobbyException.NoAnswer();
+            return type is not null && (type == answer || type == or) ? said : throw LobbyException.NoAnswer();
         }
         catch (Exception e) when (e is not LobbyException && !cancel.IsCancellationRequested)
         {
@@ -91,6 +108,9 @@ public static class LobbyJoin
     public static string Refusal(string reason, DateTimeOffset? until) => reason switch
     {
         LobbyRefusal.Banned or LobbyRefusal.AddressBanned => Session.Bans.Refusal(reason == LobbyRefusal.AddressBanned, until),
+        LobbyRefusal.NotStarted => Protocol.Describe(World.JoinResult.NotStarted),
+        LobbyRefusal.WrongPassword => Protocol.Describe(World.JoinResult.WrongPassword),
+        LobbyRefusal.TooManyTries => Protocol.Describe(World.JoinResult.TooManyTries),
         "nocode" => "No game has that code.",
         "gone" => "The host has gone.",
         "busy" => "Too many are joining that game just now. Try again in a moment.",
@@ -132,7 +152,7 @@ public static class LobbyTry
         try
         {
             await LobbyLine.Greet(service, CancellationToken.None).ConfigureAwait(false);
-            return service.IsThisComputer ? "Works, but not for friends: they need this computer's address on your network in its place." : Works;
+            return service.IsThisComputer ? "Works, but only on this computer." : Works;
         }
         catch (LobbyException e)
         {

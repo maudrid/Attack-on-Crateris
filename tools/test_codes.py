@@ -135,18 +135,24 @@ class Lab:
 
     def guest(self, code, frames=60, *args, computer="h2", name="guest", player="guest-1"):
         """A guest that joins by CODE and has quit: its report."""
-        p = self.game(name, computer, *args, "--join", f"{code}@{LOBBY}", "--name", name.title(), "--id", player, "--quit-after", str(frames))
-        p.wait(timeout=60)
+        p = self.game(name, computer, *args, "--join", code if "." in code else f"{code}@{LOBBY}", "--name", name.title(), "--id", player, "--quit-after", str(frames))
+        p.wait(timeout=90)
         return self.report(name)
 
     def report(self, name):
         with open(self.path(name + ".json")) as f:
             return json.load(f)
 
+    def log(self, name):
+        """What NAME's game has said so far."""
+        with open(self.path(name + ".log"), errors="replace") as f:
+            return f.read().splitlines()
+
     def joined(self, report, tries=1, what="the guest is in the game"):
         self.check(report["welcome"] == "Joined" and report["lobby"] == {"tries": tries}, f"{what}, by way {tries} ({report['welcome']}, {report['lobby']}, {report['status']})")
 
 
+WORD = "correct horse"
 NO_WAY = "Couldn't connect: your router or the host's won't allow it."
 
 
@@ -206,6 +212,54 @@ def case_screens(lab):
     lab.check(said["status"].startswith("The host banned you"), f"banned, they're told so ({said['status']})")
     new = lab.said("host", r"Chat: This game's code is now (\w{3} \w{3})@")
     lab.check(new is not None and new[1] != code[1], f"and the host is told the code that's come with it ({new and new[0]})")
+
+
+@case()
+def case_password(lab):
+    # By code through the service and by address straight to the host, each without the password, with a wrong one and with it.
+    _, code = lab.host(2400, "--password", WORD)
+    lab.joined(lab.guest(code, 60, "--password", WORD))
+    for name, words, why in (("none", [], "The game has a password. Give it with --password WORD."), ("wrong", ["--password", "wrong horse"], "Wrong password. Give it with --password WORD.")):
+        said = lab.guest(code, 60, *words, name=name, player="guest-2")
+        lab.check(said["status"] == why and said["lobby"] == {"tries": 0}, f"{name}: told so before any address ({said['status']}, {said['lobby']})")
+        near = lab.guest("192.168.1.20", 60, *words, computer="h3", name=name + "-near", player="guest-3")
+        lab.check(near["status"] == why, f"{name}, by address: told so ({near['status']})")
+    near = lab.guest("192.168.1.20", 60, "--password", WORD, computer="h3", name="near", player="guest-3")
+    lab.check(near["welcome"] == "Joined", f"by address with it: in the game ({near['welcome']}, {near['status']})")
+    lab.check(not any(WORD in l for l in lab.log("host")), "the host's log hasn't the password")
+
+
+@case()
+def case_before_play(lab):
+    # From the screens: the host still typing the password as a guest joins, who waits, is asked for it once Play is chosen, and gets in.
+    for name, settings in (("host", {"lobby": LOBBY}), ("guest", {"lobby": LOBBY})):
+        os.makedirs(lab.path(name))
+        with open(lab.path(name + "/settings.json"), "w") as f:
+            json.dump(settings, f)
+    lab.game("host", "h1", "--menu-script", f"key,select,select,up,select,type:{WORD},select,wait:480,down,select", "--name", "Host", "--id", "host", "--saves", lab.path("saves"),
+             "--quit-after", "3000", "--script", "none:2000")
+    code = lab.said("host", r"The host screen's code: (\w{3} \w{3})@")
+    guest = lab.game("guest", "h2", "--menu-script", f"key,select,right,select,select,type:{code[1]}@{LOBBY},select,up,up,select,type:wrong horse,select,home,delete,delete,delete,delete,delete,type:correct,select",
+                     "--name", "Guest", "--id", "guest-1", "--quit-after", "1500")
+    guest.wait(timeout=90)
+    said = lab.report("guest")
+    lab.check(any(l.endswith("Waiting for the host to start...") for l in said["log"]), "the guest waits for the host")
+    asked = [l.split("The join screen: ", 1)[1] for l in said["log"] if "The join screen: The game has" in l or "The join screen: Wrong" in l]
+    lab.check(asked == ["The game has a password.", "Wrong password."], f"is asked for the password, and told of a wrong one ({asked})")
+    lab.check(said["welcome"] == "Joined", f"and is in the game with it ({said['welcome']}, {said['status']})")
+    lab.check(not any(w in l for w in (WORD, "wrong horse") for l in said["log"] + lab.log("host")), "neither log has the password")
+
+
+@case()
+def case_another_key(lab):
+    # The same player from another computer: their ship isn't given out till the host has said yes.
+    _, code = lab.host(2400, "--script", ",".join(["none:120,chat:/allow Guest"] * 18))
+    lab.joined(lab.guest(code))
+    shutil.rmtree(lab.path("guest/keys"))
+    again = lab.guest(code, 720)
+    lab.check(any("Waiting for the host to say it's you" in l for l in again["log"]), "with another key they wait for the host")
+    lab.check(again["welcome"] == "Rejoined", f"and have their ship after the host's yes ({again['welcome']}, {again['status']})")
+    lab.check(any("may have their ship" in l for l in lab.log("host")), "which the host gave in the chat")
 
 
 @case("nopunch")

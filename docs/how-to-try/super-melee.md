@@ -78,7 +78,7 @@ With friends in the melee too, two at one computer count as one of its four play
 
 Each computer needs the program built from the same version of the code, and UQM's content, which the game offers to download the first time it starts. (A version whose network messages differ is refused, "Version mismatch"; one that differs otherwise isn't, so check.)
 
-One player opens Super Melee and gives the others the address and port on the first screen, or the code it shows with a lobby service set (Setup, Network). Over the internet the port must be open: the game asks the router, and says if it has to be forwarded by hand. It's **UDP 24642**, unless Setup's Network page or `--port` changes it. If the router can't be opened, Tailscale or ZeroTier works too: join with the host's address there. The others choose **New Game**, then **Join**, type them in and connect: they find out it's a melee and see its setup screen. (`godot --path game -- --join ADDRESS` does the same.) Up to four play, the host with them. A friend can come in at any time; in the middle of a battle they watch it.
+One player opens Super Melee and gives the others the address and port on the first screen, or the code it shows with a lobby service set (Setup, Network). That screen has a password too, if the host wants one, and opens again with **Net...** over Quit. Over the internet the port must be open: the game asks the router, and says if it has to be forwarded by hand. It's **UDP 24642**, unless Setup's Network page or `--port` changes it. If the router can't be opened, Tailscale or ZeroTier works too: join with the host's address there. The others choose **New Game**, then **Join**, type them in and connect: they find out it's a melee and see its setup screen. (`godot --path game -- --join ADDRESS` does the same.) Up to four play, the host with them. A friend can come in at any time; in the middle of a battle they watch it.
 
 ![The host at the left, a guest at the right: Battle! confirmed by one, the picks, the battle, the game over](../screenshots/stage6d-melee-guests.png)
 
@@ -96,7 +96,7 @@ One player opens Super Melee and gives the others the address and port on the fi
 
 Each battle is UQM's, frame for frame: the tests fight UQM's recorded battles again. What you'd notice round it:
 
-- **No "Net..." buttons.** Friends join the whole game as they join a story game, up to four of them, not one computer to a side. Someone leaving doesn't end the others' melee.
+- **No "Net..." buttons under the sides;** the one over Quit is the host's, for the host screen. Friends join the whole game as they join a story game, up to four of them, not one computer to a side. Someone leaving doesn't end the others' melee.
 - **Both sides pick at once** when two ships are lost together; UQM asks one after the other. With friends you see their cursor move, where UQM shows it standing still.
 - **The music doesn't stop for a death.** It's lowered under the winner's tune, and the next pick doesn't wait for the tune to end. The last one plays on over the game over and the setup screen.
 - **No joystick.** UQM's second player starts on one; here they have keys. Setup has two sets of keys instead of UQM's six.

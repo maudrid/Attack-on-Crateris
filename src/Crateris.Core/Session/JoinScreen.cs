@@ -30,8 +30,10 @@ public enum JoinState
     Problem,
     /// <summary>A question in a popup, the code being another lobby service's: whether to go on (<see cref="JoinScreen.YesLit"/>).</summary>
     Asking,
-    /// <summary>"Connecting to ..." in a popup, the guest's game started: Cancel gives it up, back to the lines.</summary>
+    /// <summary>"Connecting to ..." in a popup, the guest's game started, or what's waited for before it's tried again: Cancel gives it up, back to the lines.</summary>
     Connecting,
+    /// <summary>The game's password being typed in a popup (<see cref="JoinScreen.Entry"/>): Select joins with it, Cancel goes back to the lines.</summary>
+    Password,
     /// <summary>The join refused or failed, said in a popup: Select or Cancel goes back to the main menu.</summary>
     Refused,
 }
@@ -44,14 +46,14 @@ public enum JoinPress
     Changed,
     /// <summary>Connect: the guest's game is to start, to <see cref="JoinScreen.Target"/>.</summary>
     Connect,
-    /// <summary>Cancel while connecting: the guest's game is to end; the screen is back on its lines.</summary>
+    /// <summary>Cancel while connecting or asked for the password: the guest's game is to end; the screen is back on its lines.</summary>
     GaveUp,
     /// <summary>The screen is left (Cancel, or a refusal said): back to the main menu.</summary>
     Leave,
 }
 
-/// <summary>Where a join goes: the host's address and port, or the code of their game (the address then found by it), and the player's name.</summary>
-public sealed record JoinTarget(string Address, int Port, string Name, JoinCode? Code = null)
+/// <summary>Where a join goes: the host's address and port, or the code of their game (the address then found by it), the player's name, and the game's password if they've typed it.</summary>
+public sealed record JoinTarget(string Address, int Port, string Name, JoinCode? Code = null, string? Password = null)
 {
     /// <summary>The code, or the address and port as the messages say them (an IPv6 address in brackets).</summary>
     public override string ToString() => Code?.ToString() ?? $"{Protocol.AddressText(Address)}:{Port}";
@@ -76,8 +78,9 @@ public sealed record JoinTarget(string Address, int Port, string Name, JoinCode?
 /// own is asked about first, the light on No; a port 1 to 65535; a name a
 /// player may have), saying a problem in a popup, else opens "Connecting to
 /// ADDRESS:PORT..." while the client's game connects: Cancel gives it up,
-/// the host's welcome closes the screen (the game shows), and a refusal or
-/// a failure (<see cref="Failed"/>) is said in a popup whose Select or
+/// the host's welcome closes the screen (the game shows); a password the game
+/// has is typed in a popup (<see cref="AskPassword"/>), a wrong one still
+/// there to be put right; and a refusal or a failure (<see cref="Failed"/>) is said in a popup whose Select or
 /// Cancel goes back to the main menu. A name given longer than the buffer
 /// (--name's or the system's, up to a player's 64 characters) shows cut to
 /// it, but goes whole to Connect and <see cref="NameKept"/> unless its line
@@ -94,6 +97,9 @@ public sealed class JoinScreen
 
     /// <summary>The Code or address line's: the longest lobby service's address, its <c>http://</c>, and a code before it.</summary>
     public const int HostMaxSize = LobbyAddress.MostChars + 18;
+
+    /// <summary>The password popup's line and hint, and what it says of a wrong one.</summary>
+    public const string PasswordLabel = "Password", PasswordHint = "Enter: join   Esc: back";
 
     /// <summary>The question's answers.</summary>
     public const string YesLabel = "Yes", NoLabel = "No";
@@ -149,7 +155,7 @@ public sealed class JoinScreen
     /// <summary>The line with the focus (the menu screen's first as it opens).</summary>
     public JoinWidget Focus { get; private set; } = JoinWidget.Host;
 
-    /// <summary>The text entry being typed in (with <see cref="JoinState.Editing"/>), on the line with the focus.</summary>
+    /// <summary>The text entry being typed in: with <see cref="JoinState.Editing"/> on the line with the focus, with <see cref="JoinState.Password"/> the password.</summary>
     public TextEntry? Entry { get; private set; }
 
     /// <summary>The popup's words (a problem, "Connecting to ...", a refusal), else null.</summary>
@@ -206,7 +212,7 @@ public sealed class JoinScreen
     public MenuPair SoundPair => State switch
     {
         JoinState.Lines or JoinState.Asking => MenuPair.Menu,
-        JoinState.Editing => MenuPair.SelectOnly,
+        JoinState.Editing or JoinState.Password => MenuPair.SelectOnly,
         _ => MenuPair.None,
     };
 
@@ -239,6 +245,8 @@ public sealed class JoinScreen
                         return JoinPress.Changed;
                 }
                 return JoinPress.None;
+            case JoinState.Password:
+                return TypePassword(key, typed);
             case JoinState.Connecting:
                 if (key != TextKey.Cancel)
                     return JoinPress.None;
@@ -287,6 +295,42 @@ public sealed class JoinScreen
             return JoinPress.Changed;
         }
         return (step & TextEntryStep.Changed) != 0 ? JoinPress.Changed : JoinPress.None;
+    }
+
+    private JoinPress TypePassword(TextKey? key, string? typed)
+    {
+        var step = Entry!.Step(typed, key);
+        if ((step & TextEntryStep.Cancelled) != 0)
+        {
+            (State, Entry, Message) = (JoinState.Lines, null, null);
+            return JoinPress.GaveUp;
+        }
+        if ((step & TextEntryStep.Done) == 0)
+            return (step & TextEntryStep.Changed) != 0 ? JoinPress.Changed : JoinPress.None;
+        if (Entry.Text.Trim().Length == 0)
+            return JoinPress.None;   // (nothing to try)
+        Target = Target! with { Password = Entry.Text.Trim() };
+        Entry = null;
+        return GoOn();
+    }
+
+    /// <summary>The game has a password, or the one tried was wrong (<paramref name="why"/> says which): it's typed, what was tried still there. Only while connecting.</summary>
+    public bool AskPassword(string why)
+    {
+        if (State != JoinState.Connecting)
+            return false;
+        (State, Message) = (JoinState.Password, why);
+        Entry = new TextEntry(Target!.Password ?? "", GamePassword.MostBytes + 1, _joystick);
+        return true;
+    }
+
+    /// <summary>The host isn't ready for this player yet: what's waited for, till it's tried again. Only while connecting.</summary>
+    public bool Waits(string why)
+    {
+        if (State != JoinState.Connecting)
+            return false;
+        Message = $"{why}\n{CancelHint}";
+        return true;
     }
 
     // Connect: what was typed checked, then "Connecting to ...".
@@ -374,6 +418,7 @@ public sealed class JoinScreen
     public string Describe() => State switch
     {
         JoinState.Asking => $"{Message}   {(YesLit ? $"> {YesLabel} <" : YesLabel)}   {(YesLit ? NoLabel : $"> {NoLabel} <")}",
+        JoinState.Password => $"{Message} {PasswordLabel}: {(Entry!.Length > 0 ? "typed" : "")}",
         JoinState.Problem or JoinState.Connecting or JoinState.Refused => (Message ?? "").Replace('\n', ' '),
         _ => string.Join("  ", Widgets.Select(w =>
         {

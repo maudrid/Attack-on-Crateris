@@ -29,7 +29,8 @@ namespace Crateris.Presentation;
 /// are the game strings UQM's dialog uses, but "Code or address", which
 /// takes a code too, and "Name", the port's lines.
 /// A popup over it (a problem, "Connecting to ...", a refusal) is the main
-/// menu's (<see cref="MainMenuDrawing.Popup"/>).
+/// menu's (<see cref="MainMenuDrawing.Popup"/>), but the password's
+/// (<see cref="PasswordBox"/>).
 /// </summary>
 public sealed class JoinScreenDrawing
 {
@@ -97,48 +98,65 @@ public sealed class JoinScreenDrawing
             // MCD_DrawTextEntry: the category at the left in PlayerFont, then the text.
             texts.Add(new DrawnText(Player, Player.Layout(Label(w), x, y), color));
             if (screen.State == JoinState.Editing && focus && screen.Entry is { } entry)
-                Editing(entry, x, y, rects, texts);
+                // r.extent.width = MCD_WIDTH - r.corner.x - 10: UQM takes the box's width less the screen's x (its quirk, kept).
+                Editing(Player, entry, x + EditX, y, Width - (x + EditX - 1) - 10, rects, texts);
             else if (value.Length > 0)
             {
                 // Centred on the screen if that leaves the category clear, else from where it's typed in, as much as fits.
                 int room = BoxX + Width - 10 - (x + EditX);
                 texts.Add(new DrawnText(Player, Player.TextRectDeltas(value).Width <= 2 * (160 - (x + EditX))
-                    ? Player.Layout(value, 160, y, TextAlign.Center) : Player.Layout(Fitting(value, room), x + EditX, y), color));
+                    ? Player.Layout(value, 160, y, TextAlign.Center) : Player.Layout(Fitting(Player, value, room), x + EditX, y), color));
             }
         }
         return new DrawnMenu(rects, texts);
     }
 
-    // As much of a text's start as fits so many pixels, with what says there's more.
-    private string Fitting(string text, int room, string more = "...")
+    /// <summary>The game's password being typed, a box in the screen's middle: what's said of it, its line, typed in as the dialog's are, and the keys.</summary>
+    public DrawnMenu PasswordBox(JoinScreen screen)
     {
-        if (Player.TextRectDeltas(text).Width <= room)
+        const int height = 58;
+        int top = (UqmCanvas.ScreenHeight - height) / 2;
+        var rects = OrbitScreenText.ShadowedBox(BoxX, top, Width, height, OrbitScreenText.ShadowBoxBackground,
+            OrbitScreenText.ShadowBoxDark, OrbitScreenText.ShadowBoxMedium);
+        var texts = new List<DrawnText>
+        {
+            new(StarCon, StarCon.Layout(screen.Message ?? "", UqmCanvas.ScreenWidth / 2, top + 16, TextAlign.Center), OrbitScreenText.ConfirmText),
+            new(Player, Player.Layout(JoinScreen.PasswordLabel, BoxX + 10, top + 32), OrbitScreenText.ConfirmHighlight),
+            new(StarCon, StarCon.Layout(JoinScreen.PasswordHint, UqmCanvas.ScreenWidth / 2, top + 48, TextAlign.Center), OrbitScreenText.ConfirmText),
+        };
+        if (screen.Entry is { } entry)
+            Editing(Player, entry, BoxX + 10 + EditX, top + 32, Width - EditX - 20, rects, texts);
+        return new DrawnMenu(rects, texts);
+    }
+
+    // As much of a text's start as fits so many pixels, with what says there's more.
+    internal static string Fitting(UqmFont font, string text, int room, string more = "...")
+    {
+        if (font.TextRectDeltas(text).Width <= room)
             return text;
         var runes = text.EnumerateRunes().ToList();
         int n = runes.Count;
-        while (n > 0 && Player.TextRectDeltas(string.Concat(runes.Take(n)) + more).Width > room)
+        while (n > 0 && font.TextRectDeltas(string.Concat(runes.Take(n)) + more).Width > room)
             --n;
         return string.Concat(runes.Take(n)) + more;
     }
 
     // MCD_DrawTextEntry's editing state: the lit box, the cursor (a block over a character after a joystick change),
-    // the text left at x + 90.
-    private void Editing(Crateris.Core.World.TextEntry entry, int x, int y, List<DrawnRect> rects, List<DrawnText> texts)
+    // the text at tx in a box rw wide.
+    internal static void Editing(UqmFont font, Crateris.Core.World.TextEntry entry, int tx, int y, int rw, List<DrawnRect> rects, List<DrawnText> texts)
     {
-        int tx = x + EditX;
-        int rx = tx - 1, ry = y - Player.Leading + BoxVertOffset;
-        // r.extent.width = MCD_WIDTH - r.corner.x - 10: UQM takes the box's width less the screen's x (its quirk, kept).
-        int rw = Width - rx - 10, rh = Player.Leading + 2;
+        int rx = tx - 1, ry = y - font.Leading + BoxVertOffset;
+        int rh = font.Leading + 2;
         rects.Add(new DrawnRect(rx, ry, rw, rh, OrbitScreenText.ConfirmHighlight));
         // The part of the text that's shown: from as near its start as keeps the cursor in the box.
         var runes = entry.Text.EnumerateRunes().ToList();
-        var all = Player.TextRectDeltas(entry.Text).Deltas;
+        var all = font.TextRectDeltas(entry.Text).Deltas;
         int from = 0;
         for (int before = all.Take(entry.Cursor).Sum(d => d); before > rw - 4; before -= all[from++]) { }
         string text = string.Concat(runes.Skip(from));
-        if (Player.TextRectDeltas(text).Width > rw - 2)
-            text = Fitting(text, rw - 2, "");
-        var (_, _, _, _, count, deltas) = Player.TextRectDeltas(text);
+        if (font.TextRectDeltas(text).Width > rw - 2)
+            text = Fitting(font, text, rw - 2, "");
+        var (_, _, _, _, count, deltas) = font.TextRectDeltas(text);
         int cursor = entry.Cursor - from;
         int cx = rx, k = 0;
         for (int i = cursor; i > 0; --i)
@@ -150,6 +168,6 @@ public sealed class JoinScreenDrawing
             cw = (k < deltas.Length ? deltas[k] : 0) + (cursor + 1 == count ? 2 : 1);
         rects.Add(new DrawnRect(cx + 1, ry + 1, cw, rh - 2, Cursor));
         if (text.Length > 0)
-            texts.Add(new DrawnText(Player, Player.Layout(text, tx, y), OrbitScreenText.ConfirmText));
+            texts.Add(new DrawnText(font, font.Layout(text, tx, y), OrbitScreenText.ConfirmText));
     }
 }

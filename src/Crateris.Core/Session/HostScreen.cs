@@ -9,6 +9,8 @@
 using System.Net;
 using System.Net.Sockets;
 using Crateris.Core.Net;
+using Crateris.Core.Systems;
+using Crateris.Core.World;
 
 namespace Crateris.Core.Session;
 
@@ -29,13 +31,30 @@ public enum UpnpState
     Failed,
 }
 
+/// <summary>The host screen's lines to choose on, top to bottom.</summary>
+public enum HostWidget { Password, Play }
+
+/// <summary>What a key did on the host screen.</summary>
+public enum HostPress
+{
+    None,
+    /// <summary>The screen changed (the light, the text).</summary>
+    Changed,
+    /// <summary>The screen is left, what was chosen taken or (Esc during a game) not.</summary>
+    Leave,
+}
+
 /// <summary>
 /// The host screen (stage 6a item 6): shown whenever the player hosts a
 /// game from the main menu (New Game's Host, Load Game, Super Melee), over black before the game shows: the
 /// code friends join by, as the lobby service gives it (docs/plans/online-lobby.md),
 /// the addresses friends on the same network join with, and the one the
 /// router said as it opened the port (UPnP); what's still being asked comes
-/// while it's up. Select or Cancel closes it (Play) and the game goes on.
+/// while it's up. Under them the game's password, typed as on the join screen,
+/// none as it starts. It opens with the light on Play, which takes what was
+/// chosen (<see cref="HostDoor"/>) and lets the game go on; no one joins
+/// before that. The same screen opens again during the game
+/// (<see cref="Reopen"/>), Esc then leaving everything as it was.
 /// The port's own: UQM has no such screen (its netplay dialog's "Wait for
 /// incoming connection" shows nothing of the kind). A melee's
 /// is the same: friends join it as a game (stage 6d item 8).
@@ -46,9 +65,15 @@ public sealed class HostScreen
     public const int MostAddresses = 3;
 
     /// <summary>The screen's title, its lines' words, and its button.</summary>
-    public const string Title = "Hosting your game", CodeLabel = "Code", NearLabel = "On your network", FarLabel = "On the internet", PlayLabel = "Play";
+    public const string Title = "Hosting your game", CodeLabel = "Code", NearLabel = "On your network", FarLabel = "On the internet",
+        PasswordLabel = "Password", PlayLabel = "Play", BackLabel = "Back to the game";
+
+    /// <summary>What's said while the password is typed, and what stands for it where it isn't shown.</summary>
+    public const string PasswordHint = "At least 8 characters. Don't use one you use elsewhere.", Stars = "********";
 
     private readonly LobbyUse _lobby;
+    private readonly HostDoor _door;
+    private readonly JoystickAlphabet? _joystick;
     private (LobbyState State, string? Code, string? Problem, bool MayNotWork) _code = (LobbyState.Starting, null, null, false);
 
     /// <param name="port">The port the game listens on.</param>
@@ -56,19 +81,129 @@ public sealed class HostScreen
     /// <param name="localAddresses">This computer's addresses (all of them: those worth sharing are kept, <see cref="Shareable"/>).</param>
     /// <param name="upnp">Whether the router is being asked (not --no-upnp).</param>
     /// <param name="lobby">The lobby service the game gets its code from, if any (none given: the game's own).</param>
-    public HostScreen(int port, string? serverProblem, IEnumerable<string> localAddresses, bool upnp, LobbyUse? lobby = null)
+    /// <param name="door">Who may come in, what's chosen here (none given: no one's).</param>
+    /// <param name="again">The game is on already (one the command line hosted): the screen isn't up till it's opened (<see cref="Reopen"/>). Else no one may join till it's left.</param>
+    /// <param name="joystick">The joystick alphabet for the password.</param>
+    public HostScreen(int port, string? serverProblem, IEnumerable<string> localAddresses, bool upnp, LobbyUse? lobby = null,
+        HostDoor? door = null, bool again = false, JoystickAlphabet? joystick = null)
     {
         Port = port;
         ServerProblem = serverProblem;
         Addresses = Shareable(localAddresses);
         Upnp = serverProblem is null && upnp ? UpnpState.Asking : UpnpState.Off;
         _lobby = lobby ?? new LobbyUse();
+        (_door, _joystick, Again, Up) = (door ?? new HostDoor(), joystick, again, !again);
+        _door.Open = again;
+        Password = _door.Password?.Word ?? "";
     }
 
     public int Port { get; }
 
     /// <summary>Why the game couldn't listen on its port (it plays solo), or null.</summary>
-    public string? ServerProblem { get; }
+    public string? ServerProblem { get; private set; }
+
+    /// <summary>The port couldn't be opened after all (a lobby service had asked something from it first): the game is played alone.</summary>
+    public void CantListen(string problem) => (ServerProblem, Upnp, Focus, Entry) = (problem, UpnpState.Off, HostWidget.Play, null);
+
+    /// <summary>Whether the screen is up.</summary>
+    public bool Up { get; private set; }
+
+    /// <summary>Whether the game is on already: the screen was left once.</summary>
+    public bool Again { get; private set; }
+
+    /// <summary>The line lit.</summary>
+    public HostWidget Focus { get; private set; } = HostWidget.Play;
+
+    /// <summary>The password while it's being typed.</summary>
+    public TextEntry? Entry { get; private set; }
+
+    /// <summary>The password as it's chosen here (the game's once Play is), empty for none.</summary>
+    public string Password { get; private set; }
+
+    // What's wrong with the password just typed, till it's changed.
+    private string? _refused;
+
+    /// <summary>Opens the screen during the game, the light on "Back to the game".</summary>
+    public void Reopen()
+    {
+        (Up, Focus, Entry, _refused) = (true, HostWidget.Play, null, null);
+        Password = _door.Password?.Word ?? "";
+    }
+
+    /// <summary>Closes it with nothing taken (what it was opened from going).</summary>
+    public void Close() => (Up, Entry) = (false, null);
+
+    /// <summary>
+    /// A key (and the characters typed with it): Up and Down move the light,
+    /// Select types in the password or leaves with what was chosen. Cancel
+    /// gives up the typing; on the lines, during a game, it leaves them as
+    /// they were, and before it only moves the light to Play, so nothing
+    /// chosen is lost.
+    /// </summary>
+    /// <param name="sound">Hears the menu's sounds: the join screen's (none while there's nothing to choose).</param>
+    public HostPress Press(TextKey? key, string? typed = null, Action<MenuSound>? sound = null)
+    {
+        if (!Up)
+            return HostPress.None;
+        if (ServerProblem is not null)
+            return key is TextKey.Select or TextKey.Cancel ? Leave(take: true) : HostPress.None;
+        if ((Entry is null ? MenuPair.Menu : MenuPair.SelectOnly).Of(key) is { } heard)
+            sound?.Invoke(heard);
+        if (Entry is not null)
+            return Type(key, typed, sound);
+        switch (key)
+        {
+            case TextKey.Up or TextKey.Down:
+                Focus = Focus == HostWidget.Play ? HostWidget.Password : HostWidget.Play;
+                return HostPress.Changed;
+            case TextKey.Select when Focus == HostWidget.Password:
+                Entry = new TextEntry(Password, GamePassword.MostBytes + 1, _joystick);
+                return HostPress.Changed;
+            case TextKey.Select:
+                return Leave(take: true);
+            case TextKey.Cancel when Again:
+                return Leave(take: false);
+            case TextKey.Cancel when Focus != HostWidget.Play:
+                Focus = HostWidget.Play;
+                return HostPress.Changed;
+        }
+        return HostPress.None;
+    }
+
+    private HostPress Type(TextKey? key, string? typed, Action<MenuSound>? sound)
+    {
+        var step = Entry!.Step(typed, key);
+        for (int i = 0; i < Entry.Refusals; ++i)
+            sound?.Invoke(MenuSound.Failure);
+        if ((step & TextEntryStep.Done) != 0)
+        {
+            string word = Entry.Text.Trim();
+            _refused = word.Length == 0 ? null : GamePassword.Problem(word);
+            if (_refused is null)
+                (Password, Entry) = (word, null);
+            else
+                sound?.Invoke(MenuSound.Failure);   // the line still open
+            return HostPress.Changed;
+        }
+        if ((step & TextEntryStep.Cancelled) != 0)
+            (Entry, _refused) = (null, null);
+        else if ((step & TextEntryStep.Changed) != 0)
+            _refused = null;
+        else
+            return HostPress.None;
+        return HostPress.Changed;
+    }
+
+    private HostPress Leave(bool take)
+    {
+        if (take)
+        {
+            _door.Lock(Password);
+            _door.Open = true;
+        }
+        (Up, Again) = (false, true);
+        return HostPress.Leave;
+    }
 
     /// <summary>The addresses friends on this computer's networks join with (without the port).</summary>
     public IReadOnlyList<string> Addresses { get; }
@@ -192,6 +327,12 @@ public sealed class HostScreen
     private static string SharedAddress(int port, string? external) =>
         $"The router opened port {port}, but its own address ({external}) isn't one on the internet: another router or your provider is before it.";
 
+    /// <summary>The last line's words.</summary>
+    public string Button => Again ? BackLabel : PlayLabel;
+
+    /// <summary>The password as the screen shows it: whole while its line is lit, so that the host can read it out.</summary>
+    public string PasswordText => Password.Length == 0 ? "none" : Focus == HostWidget.Password ? Password : Stars;
+
     /// <summary>The lines: a label, and what's said there (an address each).</summary>
     public IReadOnlyList<(string Label, IReadOnlyList<string> Values)> Rows() => ServerProblem is not null
         ? Array.Empty<(string, IReadOnlyList<string>)>()
@@ -207,7 +348,12 @@ public sealed class HostScreen
     {
         if (ServerProblem is not null)
             return new[] { $"Could not open port {Port} ({ServerProblem}). Playing solo: friends can't join." };
-        var notes = new List<string>();
+        if (Entry is not null)
+            return new[] { _refused is null ? PasswordHint : $"{_refused} Don't use one you use elsewhere." };
+        var notes = new List<string>
+        {
+            $"Only friends with {(MayHaveCode ? "the code or " : "")}your address can join{(Password.Length > 0 ? ", and only if they know the password" : "")}.",
+        };
         if (_lobby.Service is { IsThisComputer: true })
             notes.Add("Friends can't reach a lobby service at localhost: in Setup, put this computer's address on your network in its place.");
         else if (_lobby.Service is not null)
@@ -226,9 +372,11 @@ public sealed class HostScreen
         return notes;
     }
 
-    /// <summary>The screen in words, a line each (the log's, the report's).</summary>
+    /// <summary>The screen in words, a line each (the log's, the report's; the password only as set or not).</summary>
     public IReadOnlyList<string> Lines() =>
-        Rows().Select(r => $"{r.Label}: {string.Join(", ", r.Values)}").Prepend(Title).Append(PlayLabel).Concat(Notes()).ToList();
+        Rows().Select(r => $"{r.Label}: {string.Join(", ", r.Values)}").Prepend(Title)
+            .Concat(ServerProblem is null ? new[] { $"{PasswordLabel}: {(Password.Length > 0 ? "set" : "none")}" } : Array.Empty<string>())
+            .Append(Button).Concat(Notes()).ToList();
 
     /// <summary>The screen as one message, its lines apart.</summary>
     public string Text() => string.Join("\n", Lines());

@@ -56,8 +56,8 @@ public sealed record LobbyPlace(IPEndPoint Address, int? Router, IReadOnlyList<I
     }
 }
 
-/// <summary>Someone asking the host's game, through the service, to be let in: their join's token, their hashed id, and the address they're seen at.</summary>
-public sealed record LobbyKnock(string Token, string Player, string? Seen)
+/// <summary>Someone asking the host's game, through the service, to be let in: their join's token, their hashed id, the address they're seen at, and their public key, hashed as the id is.</summary>
+public sealed record LobbyKnock(string Token, string Player, string? Seen, string? Key = null)
 {
     /// <summary>What stands for a player at one join, so the service isn't told their id: the SHA-256, in hex, of the token and the id.</summary>
     public static string Hash(string token, string playerId) =>
@@ -65,13 +65,16 @@ public sealed record LobbyKnock(string Token, string Player, string? Seen)
 
     /// <summary>Whether it's this player.</summary>
     public bool Is(string playerId) => Player == Hash(Token, playerId);
+
+    /// <summary>Whether they said they have this key (which they've yet to prove).</summary>
+    public bool Has(string? publicKey) => publicKey is { Length: > 0 } && Key == Hash(Token, publicKey);
 }
 
 /// <summary>Why someone isn't let in: a word of the game's own (small letters), and until when, if it ends.</summary>
 public sealed record LobbyRefusal(string Reason, DateTimeOffset? Until = null)
 {
-    /// <summary>The host's words: a player banned, or the address they come from.</summary>
-    public const string Banned = "banned", AddressBanned = "addressbanned";
+    /// <summary>The host's words: a player banned, or the address they come from; the game not started yet; a wrong password, and too many of them.</summary>
+    public const string Banned = "banned", AddressBanned = "addressbanned", NotStarted = "wait", WrongPassword = "wrongpassword", TooManyTries = "tries";
 }
 
 /// <summary>Reading what the service says, a JSON object a message.</summary>

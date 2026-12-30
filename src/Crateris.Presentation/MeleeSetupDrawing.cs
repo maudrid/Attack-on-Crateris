@@ -207,6 +207,8 @@ public sealed class MeleeSetupDrawing
         _c.Space.Within = r;
         Icon(BackgroundFrame);
         Icon(26);   // "Battle!", lit
+        if (Screen.Hosting is not null)
+            Icon(HostingFrame);
         foreach (var side in new[] { MeleePlace.Top, MeleePlace.Bottom })
         {   // DrawTeams, whose DrawControls takes the side the other way round
             DrawControl(side == MeleePlace.Top ? MeleePlace.Bottom : MeleePlace.Top, lit: false);
@@ -247,6 +249,9 @@ public sealed class MeleeSetupDrawing
             y += font.Leading;
         }
     }
+
+    // The bottom side's "Net...", from UQM's netmelee.
+    private const int HostingFrame = 37;
 
     // DrawMeleeIcon: a frame of the menu's sheet, its place its hot spot's.
     private void Icon(int frame) => _c.Stamp(MenuSheet, frame, 0, 0);
@@ -333,6 +338,9 @@ public sealed class MeleeSetupDrawing
                 break;
             case MeleeOption.Quit:
                 Icon(lit ? 30 : 29);
+                break;
+            case MeleeOption.Hosting:
+                Icon(lit ? HostingFrame + 1 : HostingFrame);
                 break;
         }
     }

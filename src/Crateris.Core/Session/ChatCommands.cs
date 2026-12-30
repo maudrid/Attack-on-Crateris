@@ -35,6 +35,12 @@ public interface ICommandHost
     /// <summary>Lets a banned player back in: what to answer.</summary>
     IReadOnlyList<string> Unban(string id);
 
+    /// <summary>Those who say they're a player whose ship waits, from another computer than before.</summary>
+    IReadOnlyList<NamedPlayer> Asking { get; }
+
+    /// <summary>Lets one of them have the ship: what to answer.</summary>
+    IReadOnlyList<string> Allow(string id);
+
     /// <summary>The bans, a line each.</summary>
     IReadOnlyList<string> BanLines { get; }
 
@@ -87,6 +93,7 @@ public sealed class ChatCommands
         var here = new NameWord("NAME", () => _host!.Players(gone: false), (n, unclear) => _host!.Called(n, unclear), "No player called \"{0}\" is in the game.");
         var known = new NameWord("NAME", () => _host!.Players(gone: true), (n, unclear) => _host!.Called(n, unclear), "No player called \"{0}\" has been in the game.");
         var banned = new NameWord("NAME", () => _host!.Banned, (n, unclear) => _host!.Called(n, unclear), "No player called \"{0}\" is banned.");
+        var asking = new NameWord("NAME", () => _host!.Asking, (n, unclear) => _host!.Called(n, unclear), "No player called \"{0}\" is asking for their ship.");
         _table = new Command[]
         {
             new("kick", "puts a player out of the game. They may join again at once.", "/kick Bob", false, new Word[] { here },
@@ -98,6 +105,8 @@ public sealed class ChatCommands
                 w => new(BansPage((int?)w[0] ?? 1), StayOpen: true)),
             new("unban", "lets a banned player back in.", "/unban Bob", false, new Word[] { banned },
                 w => new(_host!.Unban((string)w[0]!))),
+            new("allow", "lets a player who's on another computer than before have their ship.", "/allow Bob", false, new Word[] { asking },
+                w => new(_host!.Allow((string)w[0]!))),
             new("help", "lists the commands, or says how one is written.", "/help, or /help COMMAND for one of them", true, new Word[] { new CommandWord(this) },
                 w => new(Help((string?)w[0]), StayOpen: true)),
         };

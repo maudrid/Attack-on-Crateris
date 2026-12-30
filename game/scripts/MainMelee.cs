@@ -67,15 +67,9 @@ public partial class Main
         OpenMelee(host);
         int port = HostPort;
         var err = OpenServer(port, host.MaxPlayers);
-        if (_menu is { Phase: MainMenuPhase.Host } menu)
-        {
-            menu.Hosting = new HostScreen(port, err != Error.Ok ? err.ToString() : null, IP.GetLocalAddresses(),
-                err == Error.Ok && UseUpnp, Lobby);
-            ++_hostScreens;
-            Log($"The host screen: {menu.Describe()}");
-        }
-        else if (err != Error.Ok)
-            host.Notify($"Could not open port {port} ({err}): friends can't join.", 20);   // no host screen says it
+        host.HostScreen = ShowHostScreen(host, port, err);
+        if (_menu is null && err != Error.Ok)
+            host.Notify(NoGuests(err), 20);   // no host screen says it
         if (err == Error.Ok && UseUpnp)
             OpenPortWithUpnp(port);
         Log($"Super Melee: {MeleeSetupWords(screen.Setup)}");
@@ -237,6 +231,7 @@ public partial class Main
         _meleeScript2?.Next(melee);
         melee.Advance(MeleeSession.FrameTicks);
         _meleeView.Follow();
+        _hostScreenView.Show(_hostScreen);
         SendMelee(melee);
         if (melee.Phase == MeleePhase.Closed && _meleeAudio?.Playing(all: true) != true)
             EndGame(null, 0);

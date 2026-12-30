@@ -161,4 +161,45 @@ public class JoinScreenDrawingTests
             Assert.Equal($"K7M 2QX@{service}".Replace(" ", ""), string.Concat(drawn.Texts.Where(t => t.Color == MainMenuDrawing.White).Select(Words)).Replace(" ", ""));
         }
     }
+
+    [ContentFact]
+    public void ThePasswordIsDrawnInFullOnlyWhileItsLineIsLit()
+    {
+        var d = TestContent.With(p => new HostScreenDrawing(UqmFont.Load(p, "font.player"), UqmFont.Load(p, "font.starcon")));
+        var door = new HostDoor();
+        door.Lock(new string('w', GamePassword.MostBytes));
+        var s = new HostScreen(24642, null, new[] { "192.168.1.5" }, upnp: false, door: door, again: true);
+        s.Reopen();
+        string[] Said() => d.Dialog(s).Texts.Select(Words).ToArray();
+        Assert.Contains(HostScreen.Stars, Said());
+        Assert.Contains("BACK TO THE GAME", Said());
+        void Inside()
+        {
+            var drawn = d.Dialog(s);
+            Assert.All(drawn.Texts, t => Assert.True(t.Layout.X + t.Layout.Width <= (UqmCanvas.ScreenWidth + HostScreenDrawing.Width) / 2 - 5, $"{Words(t)}: {t.Layout}"));
+            Assert.All(drawn.Rects.TakeLast(s.Entry is null ? 0 : 2), r => Assert.True(r.X + r.Width <= (UqmCanvas.ScreenWidth + HostScreenDrawing.Width) / 2 + 1, $"{r}"));
+        }
+        s.Press(TextKey.Up);
+        Assert.Contains(Said(), t => t.StartsWith("www", StringComparison.Ordinal));
+        Inside();
+        int rects = d.Dialog(s).Rects.Count;
+        s.Press(TextKey.Select);
+        Assert.Equal(rects + 2, d.Dialog(s).Rects.Count);   // the lit box and the cursor
+        Inside();
+    }
+
+    [ContentFact]
+    public void TheGamesPasswordHasItsOwnBox()
+    {
+        var d = TestContent.With(p => new JoinScreenDrawing(UqmFont.Load(p, "font.player"), UqmFont.Load(p, "font.starcon")));
+        var s = new JoinScreen("127.0.0.1", "7", "Ann");
+        for (int i = 0; i < 3; ++i)
+            s.Press(TextKey.Down);
+        s.Press(TextKey.Select);
+        s.AskPassword("Wrong password.");
+        s.Press(null, new string('w', GamePassword.MostBytes));
+        var drawn = d.PasswordBox(s);
+        Assert.Equal(new[] { "Wrong password.", "Password", JoinScreen.PasswordHint }, drawn.Texts.Take(3).Select(Words));
+        Assert.All(drawn.Texts, t => Assert.True(t.Layout.X >= JoinScreenDrawing.BoxX && t.Layout.X + t.Layout.Width <= JoinScreenDrawing.BoxX + JoinScreenDrawing.Width - 5, $"{Words(t)}: {t.Layout}"));
+    }
 }

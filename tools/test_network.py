@@ -1688,9 +1688,9 @@ def scenario_main_menu(t):
     audio = rn.get("audio") or {}
     check((audio.get("stops") or 0) >= 1 and silenced_between_songs(audio),
           f"menu-new: the first game's end silenced its sound before the second game ({audio.get('stops')} stops)")
-    # Stage 6c item 7: New Game and Host, twice, and "Really Quit?"'s Left and Enter in each game (the title's key, the
-    # host screen's and the intro's have no sound).
-    check(audio.get("menu_sounds") == {"Success": 6, "Move": 2},
+    # Stage 6c item 7: New Game, Host and the host screen's Play, twice, and "Really Quit?"'s Left and Enter in each game
+    # (the title's key and the intro's have no sound).
+    check(audio.get("menu_sounds") == {"Success": 8, "Move": 2},
           f"menu-new: the menus' keys sounded, by each menu's own ({audio.get('menu_sounds')})")
     check(nl.count("A new game: Sound and Music on") == 1 and switches("menu-new") == (True, True) and audio.get("sound_on") is True,
           f"menu-new: the first new game set Sound and Music on again, kept in the settings {switches('menu-new')}")
@@ -2170,7 +2170,7 @@ def scenario_melee_menu(t):
     check(run.returncode == 0 and len(seen) == len(want),
           f"melee-menu: from the main menu to a battle's end and back, twice, then Quit ({len(seen)} of {len(want)} steps)")
     screens = [l for l in log if l.startswith("The host screen: ")]
-    check(all(l.startswith("The host screen: Hosting your game / ") and f" / Play / For friends on the internet, forward UDP port {PORT} " in l and "UPnP is off" in l
+    check(all(l.startswith("The host screen: Hosting your game / ") and " / Password: none / Play / Only friends with your address can join. / " in l and f"forward UDP port {PORT} " in l and "UPnP is off" in l
               for l in screens) and r["menu"]["host_screens"] == 2,
           f"melee-menu: the host screen says how friends join, as a game's ({screens[:1]})")
     back = [log[i + 1] for i, l in enumerate(log[:-1]) if l == "Super Melee is over: the main menu"]
@@ -2184,10 +2184,10 @@ def scenario_melee_menu(t):
           and [l.split("(")[1].split(",")[0] for l in log if l.startswith('Melee: "Tops" (') and " against " in l] == ["Good", "Awesome"]
           and saved["melee"]["top"]["control"] == "awesome",
           f"melee-menu: each battle fought to its end, the second with the setup the first left ({[x['outcome'] for x in results]})")
-    # The keys' sounds, as the second visit ends: the main menu's two Downs and two Super Melees (the host screen's Enter has
-    # none); in each melee the control's three Ups and its Select, three Downs and Battle!, both picks, "Really Quit?"'s two.
+    # The keys' sounds, as the second visit ends: the main menu's two Downs and two Super Melees, each with the host
+    # screen's Play; in each melee the control's three Ups and its Select, three Downs and Battle!, both picks, "Really Quit?"'s two.
     audio = r.get("audio") or {}
-    check(audio.get("menu_sounds") == {"Move": 16, "Success": 12}, f"melee-menu: the menus' keys sounded ({audio.get('menu_sounds')})")
+    check(audio.get("menu_sounds") == {"Move": 16, "Success": 14}, f"melee-menu: the menus' keys sounded ({audio.get('menu_sounds')})")
     check(audio.get("music") == ["music.battle"] * 2 and audio.get("ditties") == ["ship.urquan.ditty"] * 2
           and (audio.get("effects") or 0) > 28 and (audio.get("stops") or 0) >= 2,
           f"melee-menu: each battle's music, its winner's ditty and the effects ({audio.get('music')}, {audio.get('ditties')}, "

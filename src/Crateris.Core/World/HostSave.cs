@@ -205,7 +205,7 @@ public static class HostSave
         FlightState Flight, int? SystemStar = null, IpFlightState? System = null, HoldState? Hold = null,
         string? ShipName = null, string? CaptainName = null, ModulesState? Modules = null, bool Wrecked = false,
         MelnormeState? Melnorme = null, QuasiState? Quasi = null, bool Hypnotized = false, JourneyState? Journey = null,
-        bool Aboard = false, Dictionary<string, Story.KnownSphere>? Spheres = null);
+        bool Aboard = false, Dictionary<string, Story.KnownSphere>? Spheres = null, string? Key = null);
 
     /// <summary>
     /// A hypnotised ship's journey to the Ur-Quan: the star it
@@ -361,7 +361,7 @@ public static class HostSave
                     : new MelnormeState(p.Ship.MelnormeRescueRefused, p.Ship.MelnormeRescueCount, p.Ship.UsedBroadcaster),
                 QuasiFor(p.Ship), p.Ship.Hypnotized,
                 journey is null ? null : new JourneyState(journey.From, start.Date.Year, start.Date.Month, start.Date.Day, start.Frames),
-                p.Ship.Aboard);
+                p.Ship.Aboard, Key: p.Key);
         }).ToList();
         var c = world.Clock;
         var worlds = world.Planets.Worlds
@@ -757,6 +757,7 @@ public static class HostSave
                 Present = false,
                 UndockPending = ps.UndockPending,
                 CaptainName = ps.CaptainName,
+                Key = ps.Key,   // (none in a save from before there were keys: the host's asked, as for another's)
             });
         }
         if (world.Players.Any(p => p.Ship.Aboard) && world.Players.FirstOrDefault(p => p.IsHost)?.Ship.Journey is null)

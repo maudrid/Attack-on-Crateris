@@ -11,6 +11,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text.Json;
 using System.Threading.Channels;
+using Crateris.Core.Session;
 
 namespace Crateris.Core.Net;
 
@@ -28,6 +29,9 @@ public enum LobbyState
     /// <summary>No code for this game, <see cref="LobbyHost.Problem"/> says why.</summary>
     None,
 }
+
+/// <summary>Someone let in through a lobby service: the password they knew, or null if none was asked for.</summary>
+public sealed record LobbyIntroduction(GamePassword? Knows);
 
 /// <summary>A packet to send from the port ENet has (ENetConnection.SocketSend).</summary>
 public readonly record struct LobbyPacket(string Address, int Port, byte[] Bytes);
@@ -48,10 +52,16 @@ public sealed class LobbyHost : IDisposable
     /// <summary>How often, and how long, packets go to one who's on their way in, in seconds.</summary>
     public const double PunchSeconds = 0.2, PunchFor = 30;
 
-    /// <summary>How long one let in has to say hello, in seconds: the tries of a slow join, and some.</summary>
-    public const double TokenFor = 120;
+    /// <summary>How long one let in has to say hello, in seconds: the tries of a slow join, and some; and how long the password's answer is waited for.</summary>
+    public const double TokenFor = 120, AnswerFor = 30;
 
-    /// <summary>The most guests let in and not yet arrived that are kept (the service lets 16 be on their way at once), and the most messages of the service's kept and looked at in a frame: whatever it says, this game isn't one that floods others.</summary>
+    /// <summary>How long one let in has to say where they come from, in seconds (the service gives them 30).</summary>
+    public const double PlaceFor = 45;
+
+    /// <summary>The most guests from one internet address that are on their way in at once (the service lets 3).</summary>
+    public const int MostTogether = 6;
+
+    /// <summary>The most guests on their way in and not yet arrived that are kept (the service lets 16 be at once), and the most messages of the service's kept and looked at in a frame: whatever it says, this game isn't one that floods others.</summary>
     public const int MostGuests = 48, MostHeard = 256, MostHeardAtOnce = 16;
 
     // A packet that opens the way and that ENet throws away unread (shorter than its header).
@@ -60,7 +70,11 @@ public sealed class LobbyHost : IDisposable
     private sealed class Guest
     {
         public required LobbyKnock Knock { get; init; }
-        public double Until { get; init; }
+        public double Until { get; set; }
+        public bool LetIn { get; set; }
+        public bool Arrived { get; set; }
+        public GamePassword? Password { get; init; }   // the one asked for, and once let in, known
+        public string Number { get; init; } = "";      // the number it's asked with
         public IReadOnlyList<IPEndPoint> Ways { get; set; } = Array.Empty<IPEndPoint>();
         public double PunchUntil { get; set; }
         public double NextPunch { get; set; }
@@ -98,7 +112,10 @@ public sealed class LobbyHost : IDisposable
     /// <summary>The time in seconds (tests set their own).</summary>
     public Func<double> Clock { get; set; } = () => Environment.TickCount64 / 1000.0;
 
-    /// <summary>Why one who knocks isn't let in, or null to let them (<see cref="Session.HostConnections.Judge"/>).</summary>
+    /// <summary>The game's password, asked for before anyone's told where it is.</summary>
+    public HostDoor Door { get; set; } = new();
+
+    /// <summary>Why one who knocks isn't let in, or null to let them, a password still to be asked for (<see cref="Session.HostConnections.Judge"/>).</summary>
     public Func<LobbyKnock, LobbyRefusal?> Judge { get; set; } = _ => null;
 
     /// <summary>Said of what happens, for the game's log.</summary>
@@ -166,6 +183,9 @@ public sealed class LobbyHost : IDisposable
         {
             if (_code is null)
                 return false;
+            // (Those who haven't said yet where they come from are let go with it.)
+            foreach (var token in _guests.Where(g => g.Value.Ways.Count == 0).Select(g => g.Key).ToList())
+                _guests.Remove(token);
             _renew = true;
             if (_hosting)
                 _out?.Writer.TryWrite(LobbySaid.Say(new { type = "newcode" }));
@@ -174,15 +194,16 @@ public sealed class LobbyHost : IDisposable
     }
 
     /// <summary>
-    /// Whether this token was given to this player as they were let in; they've
-    /// arrived then, and no more packets are sent for them (<see cref="Protocol.Hello.Token"/>).
+    /// Whether this token was given to this player, with this key, as they were
+    /// let in, and the password they knew then; they've arrived, and no more
+    /// packets are sent for them (<see cref="Protocol.Hello.Token"/>). Null if it wasn't.
     /// </summary>
-    public bool Introduced(string token, string playerId)
+    public LobbyIntroduction? Introduced(string token, string playerId, string key)
     {
-        if (!_guests.TryGetValue(token, out var guest) || Clock() >= guest.Until || !guest.Knock.Is(playerId))
-            return false;
-        guest.PunchUntil = 0;
-        return true;
+        if (!_guests.TryGetValue(token, out var guest) || !guest.LetIn || Clock() >= guest.Until || !guest.Knock.Is(playerId) || !guest.Knock.Has(key))
+            return null;
+        (guest.PunchUntil, guest.Arrived) = (0, true);
+        return new LobbyIntroduction(guest.Password);
     }
 
     /// <summary>Each frame: answers those who knock, says what's happened, and gives the packets to send now from the game's port.</summary>
@@ -226,31 +247,66 @@ public sealed class LobbyHost : IDisposable
         switch (LobbySaid.Text(said, "type"))
         {
             case "knock" when token is not null && LobbySaid.Text(said, "player") is { } player:
-                var knock = new LobbyKnock(token, player, LobbySaid.Text(said, "seen"));
+                var knock = new LobbyKnock(token, player, LobbySaid.Text(said, "seen"), LobbySaid.Text(said, "key"));
                 if (Judge(knock) is { } refused)
                 {
-                    Logged?.Invoke($"The lobby: someone refused before they were told where this game is ({refused.Reason})");
-                    if (refused.Until is { } until)
-                        Say(new { type = "answer", token, ok = false, reason = refused.Reason, until = until.ToUnixTimeSeconds() });
-                    else
-                        Say(new { type = "answer", token, ok = false, reason = refused.Reason });
+                    Refuse(token, refused);
                     break;
                 }
-                if (_guests.Count >= MostGuests || _guests.ContainsKey(token))
+                if (_guests.TryGetValue(token, out var again) && again.Knock.Player == player)
+                {
+                    // (Knocked again, as this connection is new and the answer may have gone with the one before.)
+                    if (again.LetIn)
+                        Say(new { type = "answer", token, ok = true });
+                    else
+                        Ask(token, again);
+                    break;
+                }
+                var coming = _guests.Values.Where(g => !g.Arrived).ToList();
+                if (again is not null || coming.Count >= MostGuests || coming.Count(g => g.Knock.Seen == knock.Seen) >= MostTogether)
                 {
                     Say(new { type = "answer", token, ok = false, reason = "busy" });
                     break;
                 }
-                _guests[token] = new Guest { Knock = knock, Until = now + TokenFor };
+                var come = _guests[token] = new Guest
+                {
+                    Knock = knock, Password = Door.Password, Number = JoinProof.Number(), LetIn = Door.Password is null,
+                    Until = now + (Door.Password is null ? PlaceFor : AnswerFor),
+                };
+                if (come.LetIn)
+                    Say(new { type = "answer", token, ok = true });
+                else
+                    Ask(token, come);
+                break;
+            case "proof" when token is not null && _guests.TryGetValue(token, out var asked) && !asked.LetIn && LobbySaid.Text(said, "proof") is { } proof:
+                if (asked.Password != Door.Password || !Door.Takes(asked.Password!, proof, asked.Number, token, asked.Knock.Player, asked.Knock.Seen))
+                {
+                    _guests.Remove(token);
+                    Refuse(token, new LobbyRefusal(LobbyRefusal.WrongPassword));
+                    break;
+                }
+                (asked.LetIn, asked.Until) = (true, now + PlaceFor);
                 Say(new { type = "answer", token, ok = true });
                 break;
-            case "guest" when token is not null && _guests.TryGetValue(token, out var guest) && guest.Ways.Count == 0 && said.TryGetProperty("place", out var at)
+            case "guest" when token is not null && _guests.TryGetValue(token, out var guest) && guest.LetIn && guest.Ways.Count == 0 && said.TryGetProperty("place", out var at)
                               && LobbyPlace.Read(at) is { } place:
                 Logged?.Invoke("The lobby: someone is on their way in by the code");
                 guest.Ways = place.Local.Prepend(place.Address).ToList();
-                (guest.PunchUntil, guest.NextPunch) = (now + PunchFor, now);
+                (guest.PunchUntil, guest.NextPunch, guest.Until) = (now + PunchFor, now, now + TokenFor);
                 break;
         }
+    }
+
+    private void Ask(string token, Guest guest) =>
+        Say(new { type = "ask", token, number = guest.Number, salt = guest.Password!.Salt, service = Door.Service });
+
+    private void Refuse(string token, LobbyRefusal refused)
+    {
+        Logged?.Invoke($"The lobby: someone refused before they were told where this game is ({refused.Reason})");
+        if (refused.Until is { } until)
+            Say(new { type = "answer", token, ok = false, reason = refused.Reason, until = until.ToUnixTimeSeconds() });
+        else
+            Say(new { type = "answer", token, ok = false, reason = refused.Reason });
     }
 
     private void Say(object said)

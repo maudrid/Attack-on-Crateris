@@ -385,6 +385,13 @@ public sealed class Player
     /// </summary>
     public string? CaptainName { get; internal set; }
 
+    /// <summary>
+    /// The public key a guest has proved to have (<see cref="Net.PlayerKey"/>):
+    /// the ship is let to no one else who says they're this player, but by
+    /// the host. Null for the host, and for a ship from before there were keys.
+    /// </summary>
+    public string? Key { get; internal set; }
+
     /// <summary>Set on a guest's first join until their client has shown the undocking scene.</summary>
     public bool UndockPending { get; set; }
 

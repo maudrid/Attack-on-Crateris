@@ -336,7 +336,7 @@ public sealed class MeleeScreenTests
     {
         var (host, guest) = (new Shown(p), new Shown(p, guest: true));
         var melee = (MeleeGuest)guest.Session;
-        Assert.Equal(JoinResult.Joined, host.Melee.Hello(5, Protocol.EncodeHandshake(new Protocol.Hello("ann", "Ann", false)))!.Result);
+        Assert.Equal(JoinResult.Joined, host.Melee.Greeted(5, new Protocol.Hello("ann", "Ann", false))!.Result);
         void Step(MeleeScript? script = null)
         {
             script?.Next(host.Melee);

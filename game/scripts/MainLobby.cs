@@ -7,10 +7,12 @@
 // (at your option) any later version.
 
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Net.Sockets;
 using System.Threading;
 using System.Threading.Tasks;
+using Crateris.Core.Melee;
 using Crateris.Core.Net;
 using Crateris.Core.Session;
 using Crateris.Core.World;
@@ -37,6 +39,19 @@ public partial class Main
     private ulong _wayUntil;
     private bool _wayOver;
     private string? _wayRefusal;   // what a game of another version there said
+    private string _wayService = "";   // the service it came by, as this game has it; none by address
+
+    // What the host asked for being worked out; a join the host didn't let in, looked at once its message has been taken; and when
+    // it's tried again (in ms), waiting since when.
+    private (Task<(Protocol.Hello? Hello, string? Problem)> Answer, MultiplayerPeer To)? _answering;
+    private (JoinResult Result, string Message)? _notIn;
+    private ulong? _tryAgainAt;
+    private ulong? _waitsSince;
+    private Protocol.Hello? _hello;
+    private readonly Dictionary<string, PlayerKey> _keys = new();
+
+    // The host's side: its screen, the game's as long as it's on.
+    private HostScreen? _hostScreen;
 
     /// <summary>The lobby services this run uses: the command line's, else the settings'.</summary>
     private LobbyUse Lobby =>
@@ -64,6 +79,8 @@ public partial class Main
         if (Hosting is { } hosted)
         {
             _lobby.Judge = hosted.Connections.Judge;
+            _lobby.Door = hosted.Connections.Door;
+            hosted.Connections.Door.Service = service.ToString();
             hosted.Connections.Introduced = _lobby.Introduced;
             hosted.Connections.ChangeCode = _lobby.NewCode;
         }
@@ -82,16 +99,20 @@ public partial class Main
         if (_serverWaits is { } connections && lobby.PortFree)
         {
             _serverWaits = null;
-            if (Listen(HostPort, connections) != Error.Ok)
+            if (Listen(HostPort, connections) is var err && err != Error.Ok)
             {
                 LeaveLobby();
+                ClosePortWithUpnp();   // (nothing's there for the router to lead to)
+                _hostScreen?.CantListen(err.ToString());
+                if (_menu is null && _melee is MeleeHost melee)
+                    melee.Notify(NoGuests(err), 20);
                 return;
             }
             lobby.Listening();
         }
         foreach (var packet in lobby.Poll())
             (Multiplayer.MultiplayerPeer as ENetMultiplayerPeer)?.Host?.SocketSend(packet.Address, packet.Port, packet.Bytes);
-        if (_menu?.Hosting is { } screen && screen.CodeIs(lobby.State, lobby.Code, lobby.Problem, lobby.MayNotWork))
+        if (_hostScreen is { } screen && screen.CodeIs(lobby.State, lobby.Code, lobby.Problem, lobby.MayNotWork))
             Log($"The host screen's code: {screen.CodeText}");
     }
 
@@ -102,6 +123,39 @@ public partial class Main
         (_lobby, _serverWaits) = (null, null);
         _askingStop?.Cancel();
         (_asking, _askingStop, _way, _wayOver) = (null, null, null, false);
+        (_answering, _notIn, _tryAgainAt) = (null, null, null);
+    }
+
+    private static string NoGuests(Error err) => $"Could not open port ({err}): friends can't join.";
+
+    /// <summary>The host screen of what's hosted: over the main menu, if that's where it's hosted from, till its Play; opened again from the game's Settings or Super Melee's "Net...".</summary>
+    private HostScreen ShowHostScreen(IHosted hosted, int port, Error err)
+    {
+        var menu = _menu is { Phase: MainMenuPhase.Host } up ? up : null;
+        var door = hosted.Connections.Door;
+        if (menu is null)
+            door.Lock(_options.Password ?? "");
+        _hostScreen = new HostScreen(port, err != Error.Ok ? err.ToString() : null, IP.GetLocalAddresses(), err == Error.Ok && UseUpnp, Lobby,
+            door, again: menu is null, _saveView.Joystick);
+        if (menu is not null)
+        {
+            menu.Hosting = _hostScreen;
+            ++_hostScreens;
+            Log($"The host screen: {menu.Describe()}");
+        }
+        return _hostScreen;
+    }
+
+    // A key going down on the host screen opened again: every key is its, a line typed in or not.
+    private void HostScreenKey(InputEventKey k)
+    {
+        var state = _hostScreen!.Entry is not null ? SaveScreenState.Naming : SaveScreenState.List;
+        if (_joinKeys.Down(SaveInput(k.Keycode), (int)k.Unicode, k.Echo, state) is not var (key, typed))
+            return;
+        if (_melee is MeleeHost melee)
+            melee.PressHosting(TextKeyOf(key), typed);
+        else
+            _player?.PressHosting(TextKeyOf(key), typed);
     }
 
     // ------------------------------------------------------------ a guest
@@ -116,10 +170,12 @@ public partial class Main
             Fail(problem!);
             return;
         }
+        _wayService = service.ToString();
         _askingStop = new CancellationTokenSource();
-        var (id, own, stop) = (_playerId, IP.GetLocalAddresses(), _askingStop.Token);
-        _asking = Task.Run(() => LobbyJoin.Ask(service, code.Code, id, own, stop));
-        SetStatus($"Looking for the game with the code {code}...");
+        var (id, key, password, own, stop) = (_playerId, KeyOf(_playerId), _joinTarget!.Password, IP.GetLocalAddresses(), _askingStop.Token);
+        _asking = Task.Run(() => LobbyJoin.Ask(service, code.Code, id, key, password, own, stop));
+        if (_waitsSince is null)
+            SetStatus($"Looking for the game with the code {code}...");
     }
 
     // The join by code, each frame: the ways tried in turn, each its time, from the port the host's router was opened for.
@@ -131,6 +187,11 @@ public partial class Main
             if (!asked.IsCompletedSuccessfully)
             {
                 var why = asked.Exception?.GetBaseException();
+                if (why is LobbyException { Result: { } result })
+                {
+                    NotIn(result, why.Message);
+                    return;
+                }
                 Fail(why is LobbyException ? why.Message : $"The lobby service can't be used ({why?.Message}).");
                 return;
             }
@@ -152,6 +213,86 @@ public partial class Main
         (_wayOver, _wayUntil) = (err != Error.Ok, Time.GetTicksMsec() + (ulong)(seconds * 1000));
         if (err == Error.Ok)
             Multiplayer.MultiplayerPeer = peer;
+    }
+
+    /// <summary>The player's key on this computer, beside the settings.</summary>
+    private PlayerKey KeyOf(string id)
+    {
+        if (_keys.TryGetValue(id, out var key))
+            return key;
+        key = _keys[id] = PlayerKey.Of(SettingsFolder, id, out string? problem);
+        if (problem is not null)
+        {
+            GD.PushWarning(problem);
+            Log(problem);
+        }
+        return key;
+    }
+
+    // The host asks for proof of who this is, and the password if it has one: worked out aside (a good part of a second).
+    private void AnswerHost(JoinAsk ask)
+    {
+        if (_hello is not { } hello || Multiplayer.MultiplayerPeer is not { } to)
+            return;
+        string? password = _joinTarget?.Password;
+        if (ask.Salt is not null && password is null)
+        {
+            NotIn(JoinResult.NeedsPassword, Protocol.Describe(JoinResult.NeedsPassword));
+            return;
+        }
+        var (key, service) = (KeyOf(hello.PlayerId), hello.Token.Length > 0 ? _wayService : "");
+        _answering = (Task.Run(() => (JoinProof.Answer(hello, ask, key, password, service, out string? problem), problem)), to);
+    }
+
+    // Not let in, or not yet: done about once the host's message has been taken (FollowJoin).
+    private void NotIn(JoinResult result, string message) => _notIn ??= (result, message);
+
+    /// <summary>
+    /// A guest's way in, each frame: the answer to what the host asked sent;
+    /// a password asked for; and a host that isn't ready for this player yet
+    /// tried again in a while: every 5 seconds, or by a code, which costs
+    /// the service something, every 10 and after a minute every 30.
+    /// </summary>
+    private void FollowJoin()
+    {
+        if (_answering is { Answer.IsCompleted: true } done)
+        {
+            _answering = null;
+            var (hello, problem) = done.Answer.IsCompletedSuccessfully ? done.Answer.Result : (null, done.Answer.Exception?.GetBaseException().Message);
+            if (hello is null)
+                Fail(problem!);
+            else if (Multiplayer.MultiplayerPeer == done.To && done.To.GetConnectionStatus() == MultiplayerPeer.ConnectionStatus.Connected)
+                Send(hello);
+        }
+        if (_notIn is var (result, message))
+        {
+            _notIn = null;
+            (Multiplayer.MultiplayerPeer as ENetMultiplayerPeer)?.Close();
+            Multiplayer.MultiplayerPeer = new OfflineMultiplayerPeer();
+            _way = null;
+            _answering = null;
+            ulong now = Time.GetTicksMsec();
+            if (Protocol.ToTryAgain(result))
+            {
+                if (_waitsSince is null || _status != message)
+                    SetStatus(message);
+                _waitsSince ??= now;
+                _menu?.JoinWaits(message);
+                _tryAgainAt = now + (_joinTarget!.Code is null ? 5_000ul : now - _waitsSince < 60_000 ? 10_000ul : 30_000ul);
+            }
+            else if (_menu?.JoinNeedsPassword(message) == true)
+            {
+                Log($"The join screen: {message}");
+                EndGame(null, 0);
+            }
+            else
+                Fail($"{message} Give it with --password WORD.");
+        }
+        if (_tryAgainAt is { } at && Time.GetTicksMsec() >= at)
+        {
+            _tryAgainAt = null;
+            StartClient();
+        }
     }
 
     // The way being tried is no good, or leads to another game, which said so: whether it was one of a code's, the next then

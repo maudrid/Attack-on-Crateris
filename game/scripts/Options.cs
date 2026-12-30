@@ -26,6 +26,7 @@ namespace Crateris.Game;
 /// is 1 to 65535)
 /// Both take --content PATH: the UQM content package (or its folder), if
 /// not the game's own downloaded copy.
+/// --password WORD is the password of what --host or --melee hosts, or what --join answers one with.
 /// --name, --id, --port, --no-upnp, --lobby ADDRESS and --no-lobby hold for the run over the player's settings (stage 6a item 7: the name, the id,
 /// the port, UPnP and the lobby service Setup keeps in user://settings.json), which they don't change; --settings FILE (testing) reads and
 /// writes the settings in FILE instead (one that isn't there gives the defaults), so a testing run leaves the player's own alone.
@@ -159,7 +160,7 @@ namespace Crateris.Game;
 /// unless its next step is cancel, which gives the connection up (wait:N still counts its frames meanwhile);
 /// Setup (stage 6a item 7) takes the menu keys, delete, the text entries' keys and bind:NAME, the key a control's slot
 /// waits for by the keyboard's name for it (bind:W, "bind:Kp 8");
-/// the host screen takes select or cancel; the Load screen it opens takes --save-screen-keys'; a headless run, or one
+/// the host screen takes the join screen's keys; the Load screen it opens takes --save-screen-keys'; a headless run, or one
 /// with --report, at the menu, its Load screen or the host screen with no key left to press ends there (a windowed
 /// --quit-after run without --report stays to its frame limit, the exit code the same), with code 1 if the last game
 /// ended in a failure (the host gone, a refused join), else 0: stage 6a item 5), --credits-speed N (the credits' and the
@@ -225,6 +226,9 @@ public sealed class Options
 
     /// <summary>--lobby ADDRESS: the player's own lobby service for this run, online codes and games on, over the settings'.</summary>
     public LobbyAddress? Lobby { get; private set; }
+
+    /// <summary>--password WORD: the password of what --host or --melee hosts, or the one --join answers with.</summary>
+    public string? Password { get; private set; }
 
     /// <summary>--no-lobby: online codes and games off for this run.</summary>
     public bool NoLobby { get; private set; }
@@ -400,7 +404,7 @@ public sealed class Options
     /// --guests-in-orbit, --guests-in-battle, --quit-after-join,
     /// --bad-save-new-game) or --hello-version, all of which start the game
     /// at once as before. The run's own options (--content, --name, --id,
-    /// --port, --saves, --settings, --no-upnp, --lobby, --no-lobby, --skip-intro, --seconds-per-day, --script,
+    /// --port, --saves, --settings, --no-upnp, --lobby, --no-lobby, --password, --skip-intro, --seconds-per-day, --script,
     /// --save-screen-keys, --report, --quit-after, --screenshot, --debug-text, --show-about,
     /// --first-run-tick, --first-run-use, --credits-speed, --menu-script,
     /// --melee-setup, --melee-script, --melee-script2)
@@ -465,6 +469,9 @@ public sealed class Options
                     string lobby = Next();
                     o.NoLobby = false;
                     o.Lobby = LobbyAddress.TryParse(lobby) ?? throw new ArgumentException($"--lobby takes a lobby service's address, not \"{lobby}\"");
+                    break;
+                case "--password":
+                    o.Password = Next().Trim();
                     break;
                 case "--no-lobby": (o.NoLobby, o.Lobby) = (true, null); break;
                 case "--debug-text": o.DebugText = true; break;
@@ -583,6 +590,9 @@ public sealed class Options
                 throw new ArgumentException("--save-screen and --save-screen-keys are the host's");
             o.SaveScreen = SaveScreenScript.Parse(saveScreen, saveScreenKeys);
         }
+        if (o.Password is { } password && (o.ShowsMenu ? "it goes with --host, --melee or --join: the main menu's screens ask for one"
+                : !o.Join ? GamePassword.Problem(password) : null) is { } wrong)
+            throw new ArgumentException($"--password: {wrong}");
         if (o.Melee && (o.NamesStory || o.Script != null || o.SaveScreen != null))
             throw new ArgumentException("--melee is a game of its own: not with --host, --join, --load, --save, --script or the host's game's options");
         if (!o.Melee && !o.Join && !o.ShowsMenu && (o.MeleeSetupPath != null || o.MeleeScript != null || o.MeleeScript2 != null))

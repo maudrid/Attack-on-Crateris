@@ -53,6 +53,9 @@ public class CommandTests : IDisposable
         public IReadOnlyList<string> Kick(string id) => Note($"kick {id}");
         public IReadOnlyList<string> Ban(string id, TimeSpan? time) => Note($"ban {id} {time?.TotalMinutes}");
         public IReadOnlyList<string> Unban(string id) => Note($"unban {id}");
+        public List<string> Askers { get; } = new() { "Dee" };
+        public IReadOnlyList<NamedPlayer> Asking => Askers.Select(n => new NamedPlayer(n, n, "asks for their ship")).ToList();
+        public IReadOnlyList<string> Allow(string id) => Note($"allow {id}");
 
         private IReadOnlyList<string> Note(string what)
         {
@@ -76,6 +79,7 @@ public class CommandTests : IDisposable
     [InlineData("/ban big bobb 1d", "ban Big Bobby 1440")]
     [InlineData("/ban dee", "ban Dee ")]                // who has left
     [InlineData("/unban eve", "unban Eve")]
+    [InlineData("/allow d", "allow Dee")]
     public void ACommandDoesWhatItSays(string line, string done)
     {
         var game = new Game();
@@ -118,7 +122,7 @@ public class CommandTests : IDisposable
     {
         var host = new ChatCommands(new Game()).Run("/help");
         Assert.True(host.StayOpen);
-        Assert.Equal(new[] { "/kick NAME", "/ban NAME [TIME]", "/bans [PAGE]", "/unban NAME", "/help [COMMAND]" }, host.Lines.Select(l => l.Split(':')[0]));
+        Assert.Equal(new[] { "/kick NAME", "/ban NAME [TIME]", "/bans [PAGE]", "/unban NAME", "/allow NAME", "/help [COMMAND]" }, host.Lines.Select(l => l.Split(':')[0]));
         Assert.Contains("/ban Bob 2h", string.Concat(new ChatCommands(new Game()).Run("/help ban").Lines));
         Assert.Equal(new ChatCommands(new Game()).Run("/help ban").Lines, new ChatCommands(new Game()).Run("/help /BAN").Lines);
         Assert.StartsWith("/help [COMMAND]", Assert.Single(ChatCommands.Guest.Run("/help").Lines));
@@ -152,7 +156,7 @@ public class CommandTests : IDisposable
 
     [Theory]
     [InlineData("hello", "", "", null)]
-    [InlineData("/", "kick|ban|bans|unban|help", "", null)]
+    [InlineData("/", "kick|ban|bans|unban|allow|help", "", null)]
     [InlineData("/b", "ban|bans", "", null)]
     [InlineData("/ban", "ban|bans", " NAME [TIME]", null)]
     [InlineData("/x", "", "", 1)]
@@ -174,7 +178,7 @@ public class CommandTests : IDisposable
     [InlineData("/ban Ann soon", "", "", 9)]
     [InlineData("/ban Ann 2h x", "", "", 12)]
     [InlineData("/unban ", "Eve", "NAME", null)]
-    [InlineData("/help ", "kick|ban|bans|unban|help", "[COMMAND]", null)]
+    [InlineData("/help ", "kick|ban|bans|unban|allow|help", "[COMMAND]", null)]
     [InlineData("/help un", "unban", "", null)]
     [InlineData("/bans 2", "", "", null)]
     [InlineData("/bans two", "", "", 6)]
@@ -461,7 +465,7 @@ public class CommandTests : IDisposable
         Assert.False(host.World.Find("b")!.Present);
         // Nothing more is taken from that connection, a hello neither; the one closed, they may come back.
         Assert.False(host.GuestChat(2, "Hey"));
-        Assert.Null(host.Hello(2, Protocol.EncodeHandshake(new Protocol.Hello("b", "Bob", false))));
+        Assert.Null(host.Greeted(2, new Protocol.Hello("b", "Bob", false)));
         host.GuestLeft(2);
         Assert.Equal(JoinResult.Rejoined, Join(host, 3, "b", "Bob"));
         Assert.Equal(new[] { "Ann", "Bob" }, Names(host));
@@ -571,7 +575,7 @@ public class CommandTests : IDisposable
         host.TakePutOut();
         commands.Run("/ban Bob");
         Assert.Equal(2, Assert.Single(host.TakePutOut()).Peer);
-        Assert.Null(host.Hello(2, Protocol.EncodeHandshake(new Protocol.Hello("b", "Bob", false, host.Game))));
+        Assert.Null(host.Greeted(2, new Protocol.Hello("b", "Bob", false, host.Game)));
         host.GuestLeft(2);
         Assert.Equal(JoinResult.Banned, Join(host, 3, "b", "Bob"));
     }
@@ -630,7 +634,7 @@ public class CommandTests : IDisposable
             me.ShowChat(answer);
         Assert.Equal(new[] { PlayerSession.ChatAlone, "Chat: No one is banned." }, log);
         // A load in the session keeps the commands.
-        Assert.Equal(5, me.ForLoadedGame(1).Chat.Commands.Look("/").Choices.Count);
+        Assert.Equal(6, me.ForLoadedGame(1).Chat.Commands.Look("/").Choices.Count);
     }
 
     [ContentTheory]

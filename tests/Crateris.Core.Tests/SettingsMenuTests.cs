@@ -37,7 +37,7 @@ public class SettingsMenuTests
     public void TheEntriesShownAreUqmsButCyborgTheCursorOnSoundRoundBothWays()
     {
         Assert.Equal(new[] { SettingsItem.Sound, SettingsItem.Music, SettingsItem.ChangeCaptain, SettingsItem.ChangeShip, SettingsItem.Exit },
-            SettingsMenu.Shown);
+            new SettingsMenu().Shown);
         var menu = new SettingsMenu();
         Assert.Equal(SettingsItem.Sound, menu.Selected);   // SettingsMenu's SOUND_ON_SETTING
         Assert.False(menu.SaysEnterName);
@@ -67,6 +67,45 @@ public class SettingsMenuTests
     }
 
     [Fact]
+    public void AHostsHasHostingBeforeExit()
+    {
+        var menu = new SettingsMenu(hosting: true);
+        Assert.Equal(new[] { SettingsItem.Hosting, SettingsItem.Exit }, menu.Shown.TakeLast(2));
+        menu.Press(MenuKey.Up);
+        menu.Press(MenuKey.Up);
+        Assert.Equal(SettingsItem.Hosting, menu.Selected);
+        Assert.Equal(SettingsOutcome.Hosting, menu.Press(MenuKey.Select));
+    }
+
+    [Fact]
+    public void HostingOpensTheHostScreenOverTheSettingsWhichTakesTheKeysTillItsLeft()
+    {
+        var me = InSettings();
+        me.HostScreen = new HostScreen(7, null, Array.Empty<string>(), upnp: false, again: true);
+        me.PressMenu(MenuKey.Cancel);
+        me.PressMenu(MenuKey.Select);   // (the Settings again, a host's now)
+        me.PressMenu(MenuKey.Up);
+        me.PressMenu(MenuKey.Up);
+        Assert.Contains("Settings: Sound  Music  Change Captain  Change Ship  > Hosting <  Exit", me.StatusLines());
+        me.PressMenu(MenuKey.Select);
+        Assert.True(me.HostScreen.Up);
+        Assert.DoesNotContain(me.StatusLines(), l => l.StartsWith("Settings: "));
+        me.PressMenu(MenuKey.Up);
+        me.PressMenu(MenuKey.Select);
+        me.PressHosting(null, "correct horse");
+        me.PressHosting(TextKey.Select, null);
+        me.PressMenu(MenuKey.Down);
+        me.PressMenu(MenuKey.Select);
+        Assert.False(me.HostScreen.Up);
+        Assert.Equal((SettingsItem.Hosting, "correct horse"), (me.Settings!.Selected, me.HostScreen.Password));
+        // It goes with the menus under it, nothing taken; and into a loaded game's session.
+        me.PressMenu(MenuKey.Select);
+        var loaded = me.ForLoadedGame(1);
+        Assert.False(me.HostScreen.Up);
+        Assert.Same(me.HostScreen, loaded.HostScreen);
+    }
+
+    [Fact]
     public void SelectTurnsSoundAndMusicNamesTheCaptainOrTheShipExitAndCancelGoBack()
     {
         SettingsOutcome Chosen(SettingsItem item)
@@ -81,7 +120,7 @@ public class SettingsMenuTests
         Assert.Equal(SettingsOutcome.NameCaptain, Chosen(SettingsItem.ChangeCaptain));
         Assert.Equal(SettingsOutcome.NameShip, Chosen(SettingsItem.ChangeShip));
         Assert.Equal(SettingsOutcome.Closed, Chosen(SettingsItem.Exit));
-        foreach (var item in SettingsMenu.Shown)
+        foreach (var item in new SettingsMenu().Shown)
         {
             var menu = new SettingsMenu();
             while (menu.Selected != item)

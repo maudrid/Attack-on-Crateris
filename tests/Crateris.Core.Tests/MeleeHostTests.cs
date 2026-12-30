@@ -934,15 +934,15 @@ public sealed class MeleeHostTests
         m.Clock = () => now;
         m.Connected(5);
         // The host's own id: they're there already.
-        var welcome = m.Hello(5, Protocol.EncodeHandshake(new Protocol.Hello("the-host", "Guest", false)))!;
+        var welcome = m.Greeted(5, new Protocol.Hello("the-host", "Guest", false))!;
         Assert.Equal((JoinResult.AlreadyPresent, "That player is already connected.", GameMode.Melee), (welcome.Result, welcome.Message, welcome.Mode));
         Assert.Equal(Protocol.WelcomeAction.Leave, Protocol.OnWelcome(welcome, alreadyIn: false));
         Assert.False(m.InGame(5));
         Assert.Contains("Guest (the-host): refused (AlreadyPresent)", log);
         // Another version's is told of that, as a story game's host tells it; whatever its words, the client leaves.
-        var other = m.Hello(6, Protocol.EncodeHandshake(new Protocol.Hello("guest", "Guest", false), Protocol.Version + 1))!;
+        var other = m.Greeted(6, new Protocol.Hello("guest", "Guest", false), Protocol.Version + 1)!;
         Assert.Equal(Protocol.VersionMismatch(Protocol.Version, Protocol.Version + 1), other.Message);
-        Assert.Equal(Protocol.PlayerProblem("", "Guest"), m.Hello(6, Protocol.EncodeHandshake(new Protocol.Hello("", "Guest", false)))!.Message);
+        Assert.Equal(Protocol.PlayerProblem("", "Guest"), m.Greeted(6, new Protocol.Hello("", "Guest", false))!.Message);
         // Something that isn't a hello closes its connection, and so does silence.
         Assert.Null(m.Hello(7, new byte[] { 1, 2 }));
         Assert.Null(m.Hello(8, Protocol.EncodeHandshake(new { nothing = 1 })));
@@ -971,6 +971,32 @@ public sealed class MeleeHostTests
     [InlineData("left+jump:3")]
     [InlineData("none+left:3")]
     public void AScriptThatIsntOneIsRefused(string text) => Assert.Throws<ArgumentException>(() => MeleeScript.Parse(text));
+
+    [Fact]
+    public void NetOpensTheHostScreenAgainTheMeleeGoingOnUnderIt()
+    {
+        var m = Host(Sides(MeleeControl.Standard, MeleeControl.Human));
+        Run(m, 1);
+        Play(m, "down,down,down,down");
+        Assert.Equal(MeleeOption.Quit, m.Setup.Option);   // (none without a host screen)
+        m.HostScreen = new HostScreen(7, null, Array.Empty<string>(), upnp: false, door: m.Connections.Door, again: true);
+        Play(m, "up");
+        Assert.Equal(MeleeOption.Hosting, m.Setup.Option);
+        Play(m, "up");
+        Assert.Equal(MeleeOption.ControlsBottom, m.Setup.Option);
+        Play(m, "down,select,none");
+        Assert.True(m.HostScreen.Up);
+        Assert.False(m.Setup.Attract!());
+        m.PressHosting(TextKey.Up, null);
+        m.PressHosting(TextKey.Select, null);
+        m.PressHosting(TextKey.Select, "correct horse");
+        m.PressHosting(TextKey.Down, null);
+        Assert.Equal(HostPress.Leave, m.PressHosting(TextKey.Select, null));
+        Assert.Equal("correct horse", m.Connections.Door.Password?.Word);
+        Assert.Equal((MeleePhase.Setup, MeleeOption.Hosting, true), (m.Phase, m.Setup.Option, m.Setup.Attract()));
+        Play(m, "down");
+        Assert.Equal(MeleeOption.Quit, m.Setup.Option);
+    }
 
     [Fact]
     public void AScriptTapsAndHoldsKeys()

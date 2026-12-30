@@ -84,6 +84,7 @@ public partial class Main : Node2D
     private SisBoxesView _sisBoxesView = null!;   // the title, message and status boxes in flight (stage 6b item 6)
     private OscilloscopeView _scopeView = null!;   // the oscilloscope in the radar's box, in a talk (stage 6c item 8)
     private RadarView _radarView = null!;   // the radar in the status area, in hyperspace and QuasiSpace (stage 6b item 8)
+    private HostScreenView _hostScreenView = null!;   // the host screen opened again during a game (docs/plans/online-lobby.md)
     private GameMenuView _gameMenuView = null!;   // the game menu and "Really Quit?" (stage 6a item 3)
     private OrbitScreenText? _nameText;   // UQM's menus' words and fonts, the Settings' names measured in them (stage 6a item 8)
     private readonly SaveScreenKeys _nameKeys = new();   // the Settings' name's keyboard (stage 6a item 8)
@@ -353,6 +354,9 @@ public partial class Main : Node2D
         AddChild(menuLayer);
         _gameMenuView = new GameMenuView { Visible = false };
         menuLayer.AddChild(_gameMenuView);
+        _hostScreenView = new HostScreenView { Visible = false };
+        _hostScreenView.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+        menuLayer.AddChild(_hostScreenView);
         // The title and the main menu (stage 6a item 5): over the game's views and status lines, under the content
         // screens and the about screen (F1 opens it at the menu too), the credits (its idle credits) and the game's end.
         var mainMenuLayer = new CanvasLayer { Layer = 5 };
@@ -477,6 +481,7 @@ public partial class Main : Node2D
             _introView.UseContent(content, sheets);   // the intro too
             _saveView.UseContent(content, sheets);   // the save/load screen too (a testing run's saves)
             _menuView.UseContent(content, sheets);   // the title and the main menu (stage 6a item 5; drawing nothing headless)
+            _hostScreenView.Look = _menuView.HostLook;
             _names = Names.Load(content);
             _nameText = OrbitScreenText.Load(content);   // the Settings' names measured in UQM's fonts, headless too (stage 6a item 8)
             _mapMessageFits = StarMapText.MessageFits(UqmFont.Load(content, "font.tiny"));   // the map's search, headless too (6b item 7)
@@ -589,6 +594,7 @@ public partial class Main : Node2D
     {
         _menuGame = fromMenu;
         _playerId = _ownPlayerId;
+        _waitsSince = null;
         ++_gamesStarted;
         _player = new PlayerSession(_systems, _names, _playerId, _shapes.HyperFlagship.Count,
             _options.Script is { } script ? new InputScript(script.Steps) : null)
@@ -621,7 +627,7 @@ public partial class Main : Node2D
         }
         else if (_options.Join)
         {
-            _joinTarget = new JoinTarget(_options.Address, _options.JoinPort ?? HostPort, _name, _options.JoinCode);
+            _joinTarget = new JoinTarget(_options.Address, _options.JoinPort ?? HostPort, _name, _options.JoinCode, _options.Password);
             StartClient();
         }
         else
@@ -814,13 +820,7 @@ public partial class Main : Node2D
         var err = OpenServer(port, _host.World.Settings.MaxPlayers);
         // A game the main menu hosts shows the host screen first (stage 6a item 6): the port, the addresses to share and
         // what the router says, which it's given as it comes.
-        if (_menu is { Phase: MainMenuPhase.Host } menu)
-        {
-            menu.Hosting = new HostScreen(port, err != Error.Ok ? err.ToString() : null, IP.GetLocalAddresses(),
-                err == Error.Ok && UseUpnp, Lobby);
-            ++_hostScreens;
-            Log($"The host screen: {menu.Describe()}");
-        }
+        _player!.HostScreen = ShowHostScreen(_host, port, err);
         if (err == Error.Ok && UseUpnp)
             OpenPortWithUpnp(port);
         _player!.Observe(_host.World.Snapshot());
@@ -981,7 +981,7 @@ public partial class Main : Node2D
             if (generation != _upnpGeneration)
                 return;
         SetStatus($"Hosting on port {port}. {HostScreen.UpnpText(port, (UpnpState)state, external)}");
-        _menu?.Hosting?.UpnpAnswered((UpnpState)state, external);
+        _hostScreen?.UpnpAnswered((UpnpState)state, external);
         if ((UpnpState)state == UpnpState.Opened)
             _lobby?.RouterOpened(port, external);
     }
@@ -1105,8 +1105,8 @@ public partial class Main : Node2D
         if (hosted.Hello(peer, packet) is not { } welcome)
             return;
         SendWelcome(peer, welcome);
-        // A refused newcomer is let go; a player already on this connection stays.
-        if (!Protocol.Accepted(welcome.Result) && !hosted.InGame(peer))
+        // A refused newcomer is let go, but one who's to answer first; a player already on this connection stays.
+        if (welcome.Result != JoinResult.Prove && !Protocol.Accepted(welcome.Result) && !hosted.InGame(peer))
         {
             int game = _gameNumber;   // (not a peer of a later game's server: stage 6a item 5)
             GetTree().CreateTimer(0.5).Timeout += () =>
@@ -1315,13 +1315,15 @@ public partial class Main : Node2D
             _player?.ShowChat(message);
     }
 
+    /// <summary>Where the settings are, and what's kept beside them.</summary>
+    private string SettingsFolder => _options.SettingsPath is { } settings
+        ? Path.GetDirectoryName(Path.GetFullPath(settings)) ?? "/" : ProjectSettings.GlobalizePath("user://");
+
     /// <summary>What's hosted, a story game or a melee, told of the bans (beside the settings) and where its guests come from (docs/plans/online-lobby.md, "Kick and ban").</summary>
     private void WatchTheDoor(IHosted hosted)
     {
-        string folder = _options.SettingsPath is { } settings
-            ? Path.GetDirectoryName(Path.GetFullPath(settings)) ?? "/" : ProjectSettings.GlobalizePath("user://");
         var door = hosted.Connections;
-        door.Bans = new Bans(Path.Combine(folder, Bans.FileName));
+        door.Bans = new Bans(Path.Combine(SettingsFolder, Bans.FileName));
         if (door.Bans.Problem is { } problem)
         {
             GD.PushWarning(problem);
@@ -1469,16 +1471,18 @@ public partial class Main : Node2D
             return;
         }
         Multiplayer.MultiplayerPeer = peer;   // its signals connected once (ConnectNetworkSignals)
-        SetStatus($"Connecting to {target}...");
+        if (_waitsSince is null)
+            SetStatus($"Connecting to {target}...");   // (else what's waited for stays)
     }
 
     // The hello: a raw packet led by this client's version (protocol 47), saying whether this client plays the intro at
     // a first join (the endgame plan's item 9) and, rejoining after the host's load in the session, the load's number
     // (protocol 51, stage 6a item 4).
     private void SendHello(int game) =>
-        ((SceneMultiplayer)Multiplayer).SendBytes(
-            Protocol.EncodeHandshake(new Protocol.Hello(_playerId, _name, !_options.SkipIntro, game, _way?.Token ?? ""), _handshakeVersion),
-            1, MultiplayerPeer.TransferModeEnum.Reliable);
+        Send(_hello = new Protocol.Hello(_playerId, _name, !_options.SkipIntro, game, _way?.Token ?? "", KeyOf(_playerId).Public));
+
+    private void Send(Protocol.Hello hello) =>
+        ((SceneMultiplayer)Multiplayer).SendBytes(Protocol.EncodeHandshake(hello, _handshakeVersion), 1, MultiplayerPeer.TransferModeEnum.Reliable);
 
     /// <summary>
     /// The host has loaded a saved game in the session (stage 6a item 4,
@@ -1555,6 +1559,12 @@ public partial class Main : Node2D
         {
             case Protocol.WelcomeAction.Ignore:
                 Log($"Welcome again: {welcome.Message}");
+                return;
+            case Protocol.WelcomeAction.Prove:
+                AnswerHost(welcome.Ask!);
+                return;
+            case Protocol.WelcomeAction.Leave when Protocol.ToTryAgain(welcome.Result) || welcome.Result is JoinResult.NeedsPassword or JoinResult.WrongPassword:
+                NotIn(welcome.Result, welcome.Message);
                 return;
             case Protocol.WelcomeAction.Leave when welcome.Result is JoinResult.OtherGame or JoinResult.OtherVersion && TryNextWay(welcome):
                 return;
@@ -1672,6 +1682,7 @@ public partial class Main : Node2D
         _frames++;
         FollowLobby();
         FollowWay();
+        FollowJoin();
         if (_menu is not null)
             FollowMainMenu();   // the title, the main menu and its Load screen, the idle credits (stage 6a item 5)
         if (_melee is not null)
@@ -1785,6 +1796,8 @@ public partial class Main : Node2D
                         RpcId(peer, MethodName.ShowGift, gift.Encode());
                 }
                 PutOutGuests(_host);
+                foreach (string asked in _host.TakeAsked())
+                    _player.Chat.Tell(asked);   // (someone joining with another key than the ship's: /allow)
                 SendChats(_player.Chat);
                 var (ownReports, guestReports) = _host.TakeReports();
                 foreach (var report in ownReports)
@@ -2030,6 +2043,16 @@ public partial class Main : Node2D
                 if (chat.Entry is null)
                     TradeClosed();
             }
+            GetViewport().SetInputAsHandled();
+            return;
+        }
+        // The host screen, opened again during a game, takes every key too (a scripted story's are its script's).
+        if (e is InputEventKey { Pressed: true } hk && _menu is null && !_about.Visible && _hostScreen is { Up: true } && _player is not { Scripted: true })
+        {
+            if (_taken.Pass((long)hk.Keycode, hk.Echo))
+                HostScreenKey(hk);
+            if (_hostScreen is not { Up: true })
+                TradeClosed();   // (the keys held as it closes aren't the game's till they've come up)
             GetViewport().SetInputAsHandled();
             return;
         }
@@ -2551,6 +2574,7 @@ public partial class Main : Node2D
         }
         // The game menu (and the encounter's) in the status area, and "Really Quit?" in the middle of UQM's screen.
         _gameMenuView.Visible = !Headless && _gameMenuView.Show(player);
+        _hostScreenView.Show(Headless ? null : player.HostScreen);
     }
 
     // The keys held as the giving screen closes (the Esc that closed it, an arrow as a talk closed it) are taken

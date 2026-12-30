@@ -24,11 +24,13 @@ export interface Place {
 export type HostSays =
 	| { type: "host"; place: Place; code?: string; secret?: string }
 	| { type: "newcode" }
+	| { type: "ask"; token: string; number: string; salt: string; service: string }
 	| { type: "answer"; token: string; ok: boolean; reason?: string; until?: number };
 
 export type GuestSays =
 	| { type: "join"; code: string }
-	| { type: "player"; player: string }
+	| { type: "player"; player: string; key: string }
+	| { type: "proof"; proof: string }
 	| { type: "place"; place: Place };
 
 type Said = Record<string, unknown>;
@@ -44,6 +46,9 @@ function read(text: string | ArrayBuffer): Said | null {
 }
 
 const matches = (value: unknown, form: RegExp): value is string => typeof value === "string" && form.test(value);
+
+const TOKEN = /^[\w-]{22}$/;
+const HASH = /^[0-9a-f]{64}$/;
 
 /** Whether an address is of a home network, or this computer's own. */
 export function isNear(address: string): boolean {
@@ -91,9 +96,15 @@ export function fromHost(text: string | ArrayBuffer): HostSays | null {
 		}
 		case "newcode":
 			return { type: "newcode" };
+		case "ask": {
+			const { token, number, salt, service } = said;
+			return matches(token, TOKEN) && matches(number, /^[0-9a-f]{32}$/) && matches(salt, /^[0-9a-f]{32}$/) && matches(service, /^[!-~]{1,300}$/)
+				? { type: "ask", token, number, salt, service }
+				: null;
+		}
 		case "answer": {
 			const { token, ok, reason, until } = said;
-			if (!matches(token, /^[\w-]{22}$/) || typeof ok !== "boolean") return null;
+			if (!matches(token, TOKEN) || typeof ok !== "boolean") return null;
 			if (ok) return { type: "answer", token, ok };
 			if (!matches(reason, /^[a-z]{1,20}$/) || !(until === undefined || (Number.isSafeInteger(until) && (until as number) >= 0))) return null;
 			return { type: "answer", token, ok, reason, ...(until !== undefined && { until: until as number }) };
@@ -110,7 +121,9 @@ export function fromGuest(text: string | ArrayBuffer): GuestSays | null {
 		case "join":
 			return typeof said.code === "string" ? { type: "join", code: said.code } : null;
 		case "player":
-			return matches(said.player, /^[0-9a-f]{64}$/) ? { type: "player", player: said.player } : null;
+			return matches(said.player, HASH) && matches(said.key, HASH) ? { type: "player", player: said.player, key: said.key } : null;
+		case "proof":
+			return matches(said.proof, HASH) ? { type: "proof", proof: said.proof } : null;
 		case "place": {
 			const at = place(said.place);
 			return at && { type: "place", place: at };

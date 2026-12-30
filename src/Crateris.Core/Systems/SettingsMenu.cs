@@ -14,9 +14,10 @@ namespace Crateris.Core.Systems;
 
 /// <summary>
 /// The in-game Settings' entries, in UQM's order (PM_SOUND_ON's, without
-/// Cyborg: the port has no computer-flown flagship).
+/// Cyborg: the port has no computer-flown flagship), with the port's own
+/// Hosting, a host's, before Exit.
 /// </summary>
-public enum SettingsItem { Sound, Music, ChangeCaptain, ChangeShip, Exit }
+public enum SettingsItem { Sound, Music, ChangeCaptain, ChangeShip, Hosting, Exit }
 
 /// <summary>What a key did on the in-game Settings.</summary>
 public enum SettingsOutcome
@@ -35,26 +36,29 @@ public enum SettingsOutcome
     NameCaptain,
     /// <summary>Change Ship chosen: the flagship's name is typed (NameCaptainOrShip (FALSE)).</summary>
     NameShip,
+    /// <summary>Hosting chosen: the host screen opens again over the menu (docs/plans/online-lobby.md).</summary>
+    Hosting,
 }
 
 /// <summary>
 /// The in-game Settings (stage 6a item 8): UQM's <c>SettingsMenu</c> and
 /// <c>DoSettings</c> (gameopt.c) without their drawing, over the entries
-/// shown: Sound and Music (stage 6c item 9), Change Captain, Change Ship and
-/// Exit (no Cyborg). It opens on Sound; Up and Left one back, Down and Right
+/// shown: Sound and Music (stage 6c item 9), Change Captain, Change Ship, a
+/// host's Hosting and Exit (no Cyborg). It opens on Sound; Up and Left one back, Down and Right
 /// one on, round the entries shown (DoMenuChooser's NextMenuState and
 /// PreviousMenuState for PM_SOUND_ON); Cancel, or Select on Exit, goes back
 /// to the game menu; Select on Sound or Music turns it off or on, the cursor
 /// staying; on Change Captain or Change Ship it names it. Each player's own.
 /// </summary>
-public sealed class SettingsMenu
+/// <param name="hosting">Whether it has Hosting: the player hosts the game.</param>
+public sealed class SettingsMenu(bool hosting = false)
 {
     /// <summary>The entries shown, in order.</summary>
-    public static readonly IReadOnlyList<SettingsItem> Shown =
-        new[] { SettingsItem.Sound, SettingsItem.Music, SettingsItem.ChangeCaptain, SettingsItem.ChangeShip, SettingsItem.Exit };
+    public IReadOnlyList<SettingsItem> Shown { get; } =
+        Enum.GetValues<SettingsItem>().Where(i => hosting || i != SettingsItem.Hosting).ToArray();
 
     /// <summary>The entry lit (MenuState.CurState): the first shown as it opens.</summary>
-    public SettingsItem Selected { get; private set; } = Shown[0];
+    public SettingsItem Selected { get; private set; } = SettingsItem.Sound;
 
     /// <summary>
     /// Whether the status message is "Enter name" (FeedbackSetting's
@@ -78,6 +82,7 @@ public sealed class SettingsMenu
                     SettingsItem.Sound => SettingsOutcome.ToggleSound,
                     SettingsItem.Music => SettingsOutcome.ToggleMusic,
                     SettingsItem.ChangeCaptain => SettingsOutcome.NameCaptain,
+                    SettingsItem.Hosting => SettingsOutcome.Hosting,
                     _ => SettingsOutcome.NameShip,
                 };
             case MenuKey.Up:
@@ -92,7 +97,7 @@ public sealed class SettingsMenu
         return SettingsOutcome.None;   // PageUp and PageDown: DoMenuChooser has none
     }
 
-    private static int IndexOf(SettingsItem item)
+    private int IndexOf(SettingsItem item)
     {
         for (int i = 0; i < Shown.Count; ++i)
             if (Shown[i] == item)

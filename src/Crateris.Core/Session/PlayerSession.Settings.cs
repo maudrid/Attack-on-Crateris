@@ -17,8 +17,8 @@ namespace Crateris.Core.Session;
 
 /// <summary>
 /// The in-game Settings (stage 6a item 8), the local player's own: their
-/// sound and music on or off (stage 6c item 9), and renaming their captain
-/// and flagship.
+/// sound and music on or off (stage 6c item 9), renaming their captain
+/// and flagship, and a host's screen opened again.
 /// </summary>
 public sealed partial class PlayerSession
 {
@@ -83,9 +83,12 @@ public sealed partial class PlayerSession
             _ => null,
         };
 
+    /// <summary>The host screen of the game this player hosts, opened again by the Settings' Hosting and then taking the keys (<see cref="PressHosting"/>); none for a guest.</summary>
+    public HostScreen? HostScreen { get; set; }
+
     private void OpenSettings()
     {
-        Settings = new SettingsMenu();
+        Settings = new SettingsMenu(HostScreen is not null);
         SettingsMessage = "";
         Log("Settings");
     }
@@ -96,6 +99,16 @@ public sealed partial class PlayerSession
         Settings = null;
         NameEntry = null;
         SettingsMessage = "";
+        HostScreen?.Close();
+    }
+
+    /// <summary>A key (and the characters typed with it) for the host screen, while it's up over the Settings; left, they're back.</summary>
+    public HostPress PressHosting(TextKey? key, string? typed)
+    {
+        var did = HostScreen?.Press(key, typed, s => Sound(s)) ?? HostPress.None;
+        if (did == HostPress.Leave)
+            Log("The host screen left");
+        return did;
     }
 
     // A key for the Settings (DoSettings): a held Select's or Cancel's repeats do nothing (one press, one choice).
@@ -122,6 +135,10 @@ public sealed partial class PlayerSession
                 MusicOn = !MusicOn;
                 Heard.Switch(sound: false, MusicOn);
                 Log($"Settings: {SettingsFeedback}");
+                break;
+            case SettingsOutcome.Hosting:
+                HostScreen!.Reopen();
+                Log("The host screen opened again");
                 break;
             case SettingsOutcome.NameCaptain:
             case SettingsOutcome.NameShip:
@@ -184,19 +201,8 @@ public sealed partial class PlayerSession
     // A menu key for the name typed (a script's: the game gives the keyboard's through PressName).
     private void PressNameMenuKey(MenuKey key, bool repeat)
     {
-        if (repeat && key is MenuKey.Select or MenuKey.Cancel)
-            return;
-        PressName(key switch
-        {
-            MenuKey.Up => TextKey.Up,
-            MenuKey.Down => TextKey.Down,
-            MenuKey.Left => TextKey.Left,
-            MenuKey.Right => TextKey.Right,
-            MenuKey.PageUp => TextKey.PageUp,
-            MenuKey.PageDown => TextKey.PageDown,
-            MenuKey.Select => TextKey.Select,
-            _ => TextKey.Cancel,
-        }, null);
+        if (!(repeat && key is MenuKey.Select or MenuKey.Cancel))
+            PressName(MainMenu.TextKeyOf(key), null);
     }
 
     /// <summary>The Settings and the name typed, in words, for the status lines.</summary>
@@ -210,9 +216,11 @@ public sealed partial class PlayerSession
                 + Part(0, entry.Cursor) + "|" + Part(entry.Cursor, runes.Count);
             yield return NameEntryKeys;
         }
+        else if (HostScreen is { Up: true })
+            yield break;   // it says its own
         else if (Settings is { } menu)
         {
-            yield return "Settings: " + string.Join("  ", SettingsMenu.Shown.Select(i =>
+            yield return "Settings: " + string.Join("  ", menu.Shown.Select(i =>
                 i == menu.Selected ? $"> {SettingsLabel(i)} <" : SettingsLabel(i)));
             yield return "Arrows: choose; Enter: select; Esc: back";
         }
@@ -231,6 +239,7 @@ public sealed partial class PlayerSession
         SettingsItem.Music => "Music",
         SettingsItem.ChangeCaptain => "Change Captain",
         SettingsItem.ChangeShip => "Change Ship",
+        SettingsItem.Hosting => "Hosting",
         _ => "Exit",
     };
 }

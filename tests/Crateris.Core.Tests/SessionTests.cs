@@ -117,7 +117,7 @@ public class SessionTests
         host.Connected(5);   // silent (a client before protocol 47 says its hello as an RPC, which never arrives)
         host.Connected(6);   // joins
         host.Connected(7);   // sends junk
-        Assert.True(Protocol.Accepted(host.Hello(6, Protocol.EncodeHandshake(new Protocol.Hello("guest", "Guest", false)))!.Result));
+        Assert.True(Protocol.Accepted(host.Greeted(6, new Protocol.Hello("guest", "Guest", false))!.Result));
         Assert.Null(host.Hello(7, new byte[] { 1, 2 }));
         Assert.Equal(new long[] { 7 }, host.TakePeersToDrop());   // not a hello: at once
         Assert.Empty(host.TakePeersToDrop());   // each once
@@ -138,7 +138,7 @@ public class SessionTests
         Assert.True(host.InGame(6));
         // A guest watching the intro is in the game too; a malformed hello on a connection in the game closes nothing.
         host.Connected(8);
-        Assert.Equal(JoinResult.Intro, host.Hello(8, Protocol.EncodeHandshake(new Protocol.Hello("x", "X", true)))!.Result);
+        Assert.Equal(JoinResult.Intro, host.Greeted(8, new Protocol.Hello("x", "X", true))!.Result);
         Assert.Null(host.Hello(6, new byte[] { 1, 2 }));
         Wait(HostSession.HelloSeconds * 2);
         Assert.Empty(host.TakePeersToDrop());
@@ -158,23 +158,23 @@ public class SessionTests
         var host = NewHost();
         double now = 100;
         host.Clock = () => now;
-        byte[] hello = Protocol.EncodeHandshake(new Protocol.Hello("guest", "Guest", false));
+        var hello = new Protocol.Hello("guest", "Guest", false);
         host.Connected(5);
-        Assert.Equal(JoinResult.Joined, host.Hello(5, hello)!.Result);
+        Assert.Equal(JoinResult.Joined, host.Greeted(5, hello)!.Result);
         now += HostSession.SilentSeconds * 0.8;
         host.GuestInput(5, host.World.Frame + 1, (int)ShipInput.Thrust, host.World.Frame);
         // Live (input within SilentSeconds, though joined longer ago): another connection with its id is refused,
         // the first kept.
         now += HostSession.SilentSeconds - 0.1;
         host.Connected(6);
-        Assert.Equal(JoinResult.AlreadyPresent, host.Hello(6, hello)!.Result);
+        Assert.Equal(JoinResult.AlreadyPresent, host.Greeted(6, hello)!.Result);
         Assert.True(host.InGame(5));
         Assert.Empty(host.TakePeersToDrop());   // (6 is let go by the refusal's timer, as before)
         host.GuestLeft(6);
         // Silent: the new connection takes the player over, the old one let go and closed.
         now += 0.1;
         host.Connected(7);
-        Assert.Equal(JoinResult.Rejoined, host.Hello(7, hello)!.Result);
+        Assert.Equal(JoinResult.Rejoined, host.Greeted(7, hello)!.Result);
         Assert.True(host.InGame(7));
         Assert.False(host.InGame(5));
         Assert.Equal(new long[] { 5 }, host.TakePeersToDrop());
@@ -187,7 +187,7 @@ public class SessionTests
         // A connection silent DeadSeconds is let go on its own (its player leaves, as at a disconnect), without
         // waiting for a rejoin; one sending input stays.
         host.Connected(8);
-        Assert.Equal(JoinResult.Joined, host.Hello(8, Protocol.EncodeHandshake(new Protocol.Hello("other", "Other", false)))!.Result);
+        Assert.Equal(JoinResult.Joined, host.Greeted(8, new Protocol.Hello("other", "Other", false))!.Result);
         for (int i = 0; i < 10; ++i)
         {
             now += HostSession.DeadSeconds / 9;
@@ -236,10 +236,10 @@ public class SessionTests
         Assert.Null(host.Hello(8, bad));
         Assert.Equal(0, host.Guests);
         // This version's hello joins, its intro flag read (none here: the escort undocks).
-        var welcome = host.Hello(5, hello)!;
+        var welcome = host.Greeted(5, new Protocol.Hello("guest", "Guest", false))!;
         Assert.Equal((JoinResult.Joined, "guest"), (welcome.Result, welcome.PlayerId));
         Assert.True(host.InGame(5));
-        var intro = host.Hello(6, Protocol.EncodeHandshake(new Protocol.Hello("x", "X", true)))!;
+        var intro = host.Greeted(6, new Protocol.Hello("x", "X", true))!;
         Assert.Equal(JoinResult.Intro, intro.Result);
 
         // The welcome back: this version's read whole; another version's a refusal saying so, its body not read.
@@ -264,8 +264,8 @@ public class SessionTests
     {
         var host = HostSession.New(new GameSettings { MaxPlayers = 2 }, NewGameData.Load(DataDir, Systems.Map), "host", "Host", Systems,
             TestContent.Shapes);
-        Assert.Equal(JoinResult.Joined, host.Hello(5, Protocol.EncodeHandshake(new Protocol.Hello("guest", "Guest", false)))!.Result);
-        var refused = host.Hello(6, Protocol.EncodeHandshake(new Protocol.Hello("third", "Third", false)))!;
+        Assert.Equal(JoinResult.Joined, host.Greeted(5, new Protocol.Hello("guest", "Guest", false))!.Result);
+        var refused = host.Greeted(6, new Protocol.Hello("third", "Third", false))!;
         Assert.Equal((JoinResult.Full, "The game is full (2 players)."), (refused.Result, refused.Message));
         Assert.Equal("The game is full (4 players).", Protocol.Describe(JoinResult.Full));
         Assert.Equal("The game is full (1 player).", Protocol.Full(1));
@@ -292,14 +292,14 @@ public class SessionTests
         foreach (var (id, name) in new[] { ("", "Guest"), (new string('i', 65), "Guest"), ("guest", new string('n', 65)),
                      ("gu\nest", "Guest"), ("guest", "Gu\u0007est") })
         {
-            var welcome = host.Hello(++peer, Protocol.EncodeHandshake(new Protocol.Hello(id, name, false)))!;
+            var welcome = host.Greeted(++peer, new Protocol.Hello(id, name, false))!;
             Assert.Equal((JoinResult.Full, ""), (welcome.Result, welcome.PlayerId));
             Assert.Equal(Protocol.PlayerProblem(id, name), welcome.Message);
             Assert.False(host.InGame(peer));
         }
         Assert.Equal(0, host.Guests);
         string longest = new string('i', Protocol.MostIdChars);
-        var joined = host.Hello(++peer, Protocol.EncodeHandshake(new Protocol.Hello(longest, new string('n', Protocol.MostNameChars), false)))!;
+        var joined = host.Greeted(++peer, new Protocol.Hello(longest, new string('n', Protocol.MostNameChars), false))!;
         Assert.Equal((JoinResult.Joined, longest), (joined.Result, joined.PlayerId));
     }
 
@@ -310,7 +310,7 @@ public class SessionTests
     public void ASaveTheGameCantRunFromIsRefused()
     {
         var host = NewHost();
-        host.Hello(5, Protocol.EncodeHandshake(new Protocol.Hello("guest", "Guest", false)));
+        host.Greeted(5, new Protocol.Hello("guest", "Guest", false));
         string json = HostSave.ToJson(host.World);
         Assert.NotNull(HostSave.FromJson(json, Systems, TestContent.Shapes));
         void Refused(Action<System.Text.Json.Nodes.JsonNode> change, string why)
@@ -423,8 +423,8 @@ public class SessionTests
         var host = NewHost();
         var logs = new List<string>();
         host.Logged += logs.Add;
-        Assert.Equal(JoinResult.Joined, host.Hello(5, Protocol.EncodeHandshake(new Protocol.Hello("guest", "Guest", false)))!.Result);
-        Assert.Equal(JoinResult.Intro, host.Hello(6, Protocol.EncodeHandshake(new Protocol.Hello("x", "X", true)))!.Result);
+        Assert.Equal(JoinResult.Joined, host.Greeted(5, new Protocol.Hello("guest", "Guest", false))!.Result);
+        Assert.Equal(JoinResult.Intro, host.Greeted(6, new Protocol.Hello("x", "X", true))!.Result);
         foreach (var (peer, id) in new[] { (5L, "guest"), (6L, "x") })
         {
             var other = Protocol.EncodeHandshake(new Protocol.Hello("other", "Other", false), Protocol.Version + 1);
@@ -433,7 +433,7 @@ public class SessionTests
             Assert.DoesNotContain("Version mismatch", again.Message);
             Assert.Equal(Protocol.WelcomeAction.Ignore, Protocol.OnWelcome(again, alreadyIn: true));   // the guest stays (in, or watching its intro)
             // This version's second hello too, its body read for the log.
-            Assert.Equal(JoinResult.AlreadyPresent, host.Hello(peer, Protocol.EncodeHandshake(new Protocol.Hello("other", "Other", false)))!.Result);
+            Assert.Equal(JoinResult.AlreadyPresent, host.Greeted(peer, new Protocol.Hello("other", "Other", false))!.Result);
             Assert.True(host.InGame(peer));
         }
         Assert.Contains("Other (other): AlreadyPresent, peer 5 is already guest", logs);
@@ -444,9 +444,9 @@ public class SessionTests
         // mismatch; the client claiming one reads a welcome against it.
         var claiming = NewHost();
         claiming.Version = Protocol.Version + 1;
-        var refused = claiming.Hello(7, Protocol.EncodeHandshake(new Protocol.Hello("g", "G", false)))!;
+        var refused = claiming.Greeted(7, new Protocol.Hello("g", "G", false))!;
         Assert.Equal($"Version mismatch: host {Protocol.Version + 1}, you {Protocol.Version}.", refused.Message);
-        Assert.Equal(JoinResult.Joined, claiming.Hello(8, Protocol.EncodeHandshake(new Protocol.Hello("g", "G", false), Protocol.Version + 1))!.Result);
+        Assert.Equal(JoinResult.Joined, claiming.Greeted(8, new Protocol.Hello("g", "G", false), Protocol.Version + 1)!.Result);
         var read = Protocol.ReadWelcome(Protocol.EncodeHandshake(refused, Protocol.Version + 1), Protocol.Version + 1);
         Assert.Equal(refused, read);
         Assert.Equal($"Version mismatch: host {Protocol.Version}, you {Protocol.Version + 1}.",

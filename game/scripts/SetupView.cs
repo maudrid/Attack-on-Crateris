@@ -109,8 +109,8 @@ public partial class SetupView : PanelContainer
                 BbcodeEnabled = true,
                 FitContent = true,
                 ScrollActive = false,
-                AutowrapMode = TextServer.AutowrapMode.Off,
-                CustomMinimumSize = new Vector2(760, 0),
+                AutowrapMode = TextServer.AutowrapMode.WordSmart,   // (a long address and what's said of it take two lines)
+                CustomMinimumSize = new Vector2(840, 0),
                 MouseFilter = MouseFilterEnum.Ignore,
             };
             line.AddThemeFontSizeOverride("normal_font_size", 20);

@@ -11,13 +11,14 @@ import { env, exports } from "cloudflare:workers";
 import { afterEach, describe, expect, it } from "vitest";
 import { hash, LETTERS, newCode, readCode } from "../src/codes";
 import { Limit, seenAt, whose } from "../src/limits";
-import { ANSWER, CODE_KEPT, FIRST, type LobbyObject, MOST_CODES, MOST_OPEN, MOST_TOGETHER, MOST_WAITING, PLACE, SILENT, SWEEP } from "../src/lobby";
+import { ANSWER, CODE_KEPT, FIRST, type LobbyObject, MOST_CODES, MOST_OPEN, MOST_TOGETHER, MOST_WAITING, PLACE, PROOF, SILENT, SWEEP } from "../src/lobby";
 import { endpoint, fromGuest, fromHost, isNear, VERSION } from "../src/messages";
 
 type Said = Record<string, any>;
 
 const lobby = () => env.LOBBY.get(env.LOBBY.idFromName("lobby"));
 const PLAYER = "ab".repeat(32);
+const KEY = "cd".repeat(32);
 
 // Every player has an internet address of their own, so that no test meets another's limits.
 let last = 0;
@@ -87,8 +88,8 @@ async function knock(at: Game & { code: string }, from = address()): Promise<Gam
 	const game = await open("/join", from);
 	const { type, token } = await game.say({ type: "join", code: at.code }).told();
 	expect(type).toBe("token");
-	game.say({ type: "player", player: PLAYER });
-	expect(await at.told()).toEqual({ type: "knock", token, player: PLAYER, seen: from });
+	game.say({ type: "player", player: PLAYER, key: KEY });
+	expect(await at.told()).toEqual({ type: "knock", token, player: PLAYER, key: KEY, seen: from });
 	return Object.assign(game, { token: token as string });
 }
 
@@ -198,8 +199,8 @@ describe("a guest", () => {
 		const guest = await open("/join");
 		const { token } = await guest.say({ type: "join", code: ` ${at.code.slice(0, 3).toLowerCase()} ${at.code.slice(3)}` }).told();
 		await at.quiet(); // not asked before who it is is known
-		guest.say({ type: "player", player: PLAYER });
-		expect(await at.told()).toEqual({ type: "knock", token, player: PLAYER, seen: guest.from });
+		guest.say({ type: "player", player: PLAYER, key: KEY });
+		expect(await at.told()).toEqual({ type: "knock", token, player: PLAYER, key: KEY, seen: guest.from });
 		await guest.quiet();
 		at.say({ type: "answer", token, ok: true });
 		expect(await guest.told()).toEqual({ type: "welcome" });
@@ -275,6 +276,71 @@ describe("a guest", () => {
 	});
 });
 
+describe("a password", () => {
+	const ask = { type: "ask", number: "01".repeat(16), salt: "23".repeat(16), service: "http://192.168.1.5:8787" };
+	const proof = "ef".repeat(32);
+
+	it("is asked for and answered through the lobby, before anyone's told where the other is", async () => {
+		const at = await host();
+		const guest = await knock(at);
+		at.say({ ...ask, token: guest.token });
+		expect(await guest.told()).toEqual(ask);
+		expect(await guest.say({ type: "proof", proof }).quiet()).toBeUndefined();
+		expect(await at.told()).toEqual({ type: "proof", token: guest.token, proof });
+		at.say({ type: "answer", token: guest.token, ok: true });
+		expect(await guest.told()).toEqual({ type: "welcome" });
+	});
+
+	it("that's wrong ends the join", async () => {
+		const at = await host();
+		const guest = await knock(at);
+		at.say({ ...ask, token: guest.token });
+		await guest.told();
+		guest.say({ type: "proof", proof });
+		await at.told();
+		at.say({ type: "answer", token: guest.token, ok: false, reason: "wrongpassword" });
+		expect(await guest.told()).toEqual({ type: "refused", reason: "wrongpassword" });
+		expect(await guest.told()).toEqual({ type: "closed", code: 4000 });
+	});
+
+	it("isn't gone past: nothing but the answer is taken, and that in time", async () => {
+		const at = await host();
+		const [hasty, slow] = [await knock(at), await knock(at)];
+		for (const guest of [hasty, slow]) {
+			at.say({ ...ask, token: guest.token });
+			await guest.told();
+		}
+		at.say({ type: "answer", token: hasty.token, ok: true }); // (a yes to what wasn't answered is none)
+		await at.quiet();
+		expect(await hasty.say({ type: "place", place: place(hasty.from) }).told()).toEqual({ type: "refused", reason: "bad" });
+		await later(PROOF);
+		expect(await slow.told()).toEqual({ type: "refused", reason: "late" });
+	});
+
+	it("is asked for by the guest's own host alone", async () => {
+		const [at, other] = [await host(), await host()];
+		const guest = await knock(at);
+		await other.say({ ...ask, token: guest.token }).quiet();
+		await guest.quiet();
+	});
+
+	it("answered as the host's connection broke is said again to its next", async () => {
+		const at = await host();
+		const guest = await knock(at);
+		at.say({ ...ask, token: guest.token });
+		await guest.told();
+		guest.say({ type: "proof", proof });
+		await at.told();
+		const back = await host(address(), { code: at.code, secret: at.secret });
+		expect(await back.told()).toEqual({ type: "proof", token: guest.token, proof });
+		// Asked anew (the password changed meanwhile, say), it's answered anew.
+		back.say({ ...ask, token: guest.token, number: "45".repeat(16) });
+		expect(await guest.told()).toEqual({ ...ask, number: "45".repeat(16) });
+		await guest.say({ type: "proof", proof: PLAYER }).quiet();
+		expect(await back.told()).toEqual({ type: "proof", token: guest.token, proof: PLAYER });
+	});
+});
+
 describe("the lobby", () => {
 	it("remembers everyone through its sleep", async () => {
 		const at = await host();
@@ -307,7 +373,7 @@ describe("the lobby", () => {
 			["/host", "hello"],
 			["/host", { type: "newcode" }], // before it's hosting
 			["/host", { type: "host", place: { address: "nowhere" } }],
-			["/join", { type: "player", player: PLAYER }],
+			["/join", { type: "player", player: PLAYER, key: KEY }],
 			["/join", { type: "join", code: "K7M2QX", more: "x".repeat(3000) }],
 		] as const)
 			expect(await (await open(path)).say(said).told()).toEqual({ type: "refused", reason: "bad" });
@@ -469,7 +535,7 @@ describe("a host back on another connection", () => {
 		const old = await host();
 		const guest = await knock(old);
 		const back = await host(old.from, { code: old.code, secret: old.secret });
-		expect(await back.told()).toEqual({ type: "knock", token: guest.token, player: PLAYER, seen: guest.from });
+		expect(await back.told()).toEqual({ type: "knock", token: guest.token, player: PLAYER, key: KEY, seen: guest.from });
 		back.say({ type: "answer", token: guest.token, ok: true });
 		expect(await guest.told()).toEqual({ type: "welcome" });
 	});
@@ -527,7 +593,7 @@ describe("the parts", () => {
 			JSON.stringify({ type: "answer", token: "a".repeat(22), ok: false, reason: "banned", until: 1.5 }),
 		])
 			expect(fromHost(wrong)).toBeNull();
-		for (const wrong of ['{"type":"newcode"}', '{"type":"join"}', '{"type":"player","player":"me"}', '{"type":"place"}']) expect(fromGuest(wrong)).toBeNull();
+		for (const wrong of ['{"type":"newcode"}', '{"type":"join"}', '{"type":"player","player":"me"}', JSON.stringify({ type: "player", player: PLAYER }), '{"type":"proof","proof":"x"}', '{"type":"place"}']) expect(fromGuest(wrong)).toBeNull();
 		expect(fromGuest(new ArrayBuffer(4))).toBeNull();
 	});
 

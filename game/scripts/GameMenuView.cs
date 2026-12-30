@@ -52,7 +52,7 @@ public partial class GameMenuView : Control
     {
         _menu = Text is null || player.SaveScreenUp ? null
             : player.GameMenu is not { } menu ? player.EncounterMenu is { } met ? Text.EncounterMenu(met.Entries, met.Selected) : null
-            : player.Settings is { } settings ? Text.SettingsMenu(settings.Selected) : Text.GameMenu(menu.Selected);
+            : player.Settings is { } settings ? Text.SettingsMenu(settings) : Text.GameMenu(menu.Selected);
         _name = Text is not null && player.NameEntry is { } entry
             ? Text.NameEntry(player.NamingCaptain, entry.Text, entry.Cursor, entry.JoystickMode) : null;
         _quit = Text is not null && player.QuitBox is { } box ? Text.ConfirmQuit(box.Yes) : null;

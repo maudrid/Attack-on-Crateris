@@ -408,6 +408,23 @@ public sealed class MeleeSetupDrawingTests : IDisposable
         }
     }
 
+    [ContentFact]
+    public void AHostHasNetOverQuitLitWithTheCursor() => TestContent.With(p =>
+    {
+        var it = new Painted(p, null, new TeamFiles(_dir));
+        var net = it.Rect(MeleeSetupDrawing.MenuSheet, 37);
+        byte[] Net(byte[] screen) => Enumerable.Range(0, net.H).SelectMany(y => screen.Skip(((net.Y + y) * ScreenRaster.Width + net.X) * 4).Take(net.W * 4)).ToArray();
+        var guests = Net(it.Press(""));
+        it = new Painted(p, null, new TeamFiles(_dir));
+        it.View.Screen.Hosting = () => { };
+        var unlit = Net(it.Press(""));
+        Assert.NotEqual(guests, unlit);
+        var lit = Net(it.Press("Down", "Down", "Down", "Down"));
+        Assert.Equal(MeleeOption.Hosting, it.View.Screen.Option);
+        Assert.NotEqual(unlit, lit);
+        Assert.Equal(unlit, Net(it.Press("Down")));
+    });
+
     /// <summary>
     /// Whatever goes over the fleets leaves them as they were: the pick, Load's
     /// list, "Saving . . ." and a save problem's box, the grid's lit boxes;

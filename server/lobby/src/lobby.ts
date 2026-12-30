@@ -22,6 +22,7 @@ export const SILENT = 90 * SECOND;
 /** How long each next thing is waited for: a first message, the host's answer, the guest's place (which it asks a STUN server for). */
 export const FIRST = 10 * SECOND;
 export const ANSWER = 15 * SECOND;
+export const PROOF = 15 * SECOND; // (a slow computer's stretching of the password in it)
 export const PLACE = 30 * SECOND;
 /** How often the hosts are looked over for those that have gone without a word. */
 export const SWEEP = 10 * MINUTE;
@@ -40,10 +41,13 @@ type Guest = {
 	from: string;
 	/** When it's given up on. */
 	until: number;
-	step: "join" | "player" | "answer" | "place";
+	step: "join" | "player" | "answer" | "proof" | "place";
 	code?: string;
 	token?: string;
 	player?: string;
+	key?: string;
+	/** Their answer to the password the host's game asked for, till that has looked at it. */
+	proof?: string;
 };
 
 const open = (ws: WebSocket): boolean => ws.readyState === WebSocket.OPEN;
@@ -141,6 +145,7 @@ export class LobbyObject extends DurableObject<Env> {
 
 	async #host(ws: WebSocket, who: Host, said: HostSays): Promise<void> {
 		if (said.type === "answer") return this.#answered(who, said);
+		if (said.type === "ask") return this.#asked(who, said);
 		if ((said.type === "host") === (who.code !== undefined)) return this.#refuse(ws, "bad");
 		if (said.type === "host" && !this.#own(who.from, said.place)) return this.#refuse(ws, "elsewhere");
 		// (The code stays; no reason to put a game out of the lobby.)
@@ -182,15 +187,30 @@ export class LobbyObject extends DurableObject<Env> {
 		this.ctx.storage.sql.exec("INSERT OR REPLACE INTO codes (code, secret, until) VALUES (?, ?, NULL)", code, secret);
 		if (before && before !== ws) this.#close(before, 4001, "replaced");
 		this.#send(ws, { type: "hosting", code, secret: mine, seen: who.from });
-		// Those whose knock went to the connection it had before.
+		// Those whose knock, or their answer about the password, went to the connection it had before.
 		for (const guest of this.#waiting(code)) if (guest.step === "answer") this.#knock(ws, guest);
 		this.#wake();
 	}
 
-	#answered(who: Host, said: HostSays & { type: "answer" }): void {
-		const guest = this.#guests.get(said.token);
+	// One of a host's guests that waits for its answer, if they haven't gone meanwhile.
+	#theirs(who: Host, token: string): [WebSocket, Guest] | null {
+		const guest = this.#guests.get(token);
 		const them = guest && this.#who(guest);
-		if (!guest || them?.is !== "guest" || them.code !== who.code || them.step !== "answer") return; // (gone meanwhile)
+		return guest && them?.is === "guest" && them.code === who.code && them.step === "answer" ? [guest, them] : null;
+	}
+
+	// The game has a password: the guest's game answers the host's, or goes, to come again once its player has typed one.
+	#asked(who: Host, said: HostSays & { type: "ask" }): void {
+		const [guest, them] = this.#theirs(who, said.token) ?? [];
+		if (!guest || !them) return;
+		const { proof: _, ...rest } = them;
+		this.#step(guest, { ...rest, step: "proof" }, PROOF);
+		this.#send(guest, { type: "ask", number: said.number, salt: said.salt, service: said.service });
+	}
+
+	#answered(who: Host, said: HostSays & { type: "answer" }): void {
+		const [guest, them] = this.#theirs(who, said.token) ?? [];
+		if (!guest || !them) return;
 		if (!said.ok) return this.#refuse(guest, said.reason!, said.until);
 		this.#step(guest, { ...them, step: "place" }, PLACE);
 		this.#send(guest, { type: "welcome" });
@@ -214,9 +234,14 @@ export class LobbyObject extends DurableObject<Env> {
 		const host = this.#there(who.code!);
 		if (!host) return this.#refuse(ws, "gone");
 		if (said.type === "player") {
-			const knocking = { ...who, step: "answer", player: said.player } as const;
+			const knocking = { ...who, step: "answer", player: said.player, key: said.key } as const;
 			this.#step(ws, knocking, ANSWER);
 			return this.#knock(host, knocking);
+		}
+		if (said.type === "proof") {
+			const answering = { ...who, step: "answer", proof: said.proof } as const;
+			this.#step(ws, answering, ANSWER);
+			return this.#knock(host, answering);
 		}
 		if (!this.#own(who.from, said.place)) return this.#refuse(ws, "elsewhere");
 		// Each is told where the other is; behind one address (or with the lobby on their home network), at home too.
@@ -230,7 +255,8 @@ export class LobbyObject extends DurableObject<Env> {
 	}
 
 	#knock(host: WebSocket, guest: Guest): void {
-		this.#send(host, { type: "knock", token: guest.token, player: guest.player, seen: guest.from });
+		if (guest.proof !== undefined) this.#send(host, { type: "proof", token: guest.token, proof: guest.proof });
+		else this.#send(host, { type: "knock", token: guest.token, player: guest.player, key: guest.key, seen: guest.from });
 	}
 
 	// Whether a place is where its game is seen to be: no one may have others' games send to someone else's address.

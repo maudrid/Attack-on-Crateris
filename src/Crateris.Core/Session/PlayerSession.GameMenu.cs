@@ -129,6 +129,11 @@ public sealed partial class PlayerSession
             PressNameMenuKey(key, repeat);
             return;
         }
+        if (HostScreen is { Up: true })
+        {   // (a script's: the game gives the keyboard's to PressHosting itself)
+            PressHosting(MainMenu.TextKeyOf(key), null);
+            return;
+        }
         if (Settings is { } settings)
         {
             PressSettings(settings, key, repeat);

@@ -56,19 +56,21 @@ The rest is JSON on WebSockets, a message each. An address is IPv4, `203.0.113.9
 | --- | --- |
 | `{"type":"host","place":PLACE}`, with `"code"` and `"secret"` to take a code back | `{"type":"hosting","code","secret","seen"}`: its code (another, if the old one isn't kept any more), the secret that takes it back, and the address it's seen at |
 | `{"type":"newcode"}` | `hosting` again; the old code leads nowhere from then on. Or `{"type":"kept","code"}`: too many new ones were asked for within a minute (10 for an address), and it still has this one |
-| | `{"type":"knock","token","player","seen"}`: someone wants in, from the address `seen`; `player` is the SHA-256, in hex, of `TOKEN:ID`, the token and their player id, so that the host's game can make the same of each player it has banned |
+| | `{"type":"knock","token","player","key","seen"}`: someone wants in, from the address `seen`; `player` is the SHA-256, in hex, of `TOKEN:ID`, the token and their player id, and `key` the same of their public key, so that the host's game can make the same of each player it has banned |
+| `{"type":"ask","token","number","salt","service"}`, where the game has a password: a number (32 hex digits) to answer with it, what the password's stretched with, and this service's address as the host's game has it | `{"type":"proof","token","proof"}`: the guest's answer, 64 hex digits (`JoinProof.Password` in the game says of what) |
 | `{"type":"answer","token","ok":true}`, or `"ok":false` with `"reason"` (small letters) and perhaps `"until"` (Unix seconds) | |
 | | `{"type":"guest","token","place"}`: where a guest it said yes to will come from |
 | `ping`, as it stands, every 30 s | `pong` |
 
-A host not heard from for 90 s counts as gone. One that takes its code back on another connection is sent the `knock`s it hasn't answered again.
+A host not heard from for 90 s counts as gone. One that takes its code back on another connection is sent again the `knock`s and `proof`s it hasn't answered.
 
-**A guest, on `/join`,** each step within a time (10 s; the host's answer 15 s; its place 30 s):
+**A guest, on `/join`,** each step within a time (10 s; the host's answer 15 s; the password's 15 s; its place 30 s):
 
 | It says | It's told |
 | --- | --- |
 | `{"type":"join","code"}` | `{"type":"token","token"}`, good for this join |
-| `{"type":"player","player"}` | `{"type":"welcome"}`, once the host's game has said yes |
+| `{"type":"player","player","key"}` | `{"type":"welcome"}`, once the host's game has said yes; or `{"type":"ask","number","salt","service"}` where it has a password |
+| `{"type":"proof","proof"}`, or it goes, and comes again once its player has typed the password | `{"type":"welcome"}` |
 | `{"type":"place","place":PLACE}` | `{"type":"host","place"}`, and the connection is closed (1000) |
 
 `local` is passed on only between two the service sees at one address, or both on its own home network.

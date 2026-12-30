@@ -43,6 +43,15 @@ public sealed class LobbyException : Exception
     /// <summary>A refusal's own word.</summary>
     public string? Reason { get; }
 
+    /// <summary>The same as the host's game would say it, joined by address: a password it needs or that was wrong, or a game to be tried again in a while; null for any other trouble.</summary>
+    public World.JoinResult? Result => Reason switch
+    {
+        LobbyJoin.NeedsPassword => World.JoinResult.NeedsPassword,
+        LobbyRefusal.WrongPassword => World.JoinResult.WrongPassword,
+        LobbyRefusal.NotStarted => World.JoinResult.NotStarted,
+        _ => null,
+    };
+
     internal static LobbyException NoAnswer() => new(LobbyTrouble.NoAnswer, "The lobby service doesn't answer.");
 }
 

@@ -589,12 +589,12 @@ public class MenuSoundTests
         menu.Tell("Not saved.");
         Assert.Equal("-, -", Keys(ear, menu, MenuKey.Down, MenuKey.Select));
         Assert.Equal(MainMenuBox.None, menu.Box);
-        // New Game, Host: the fade and the host screen, silent.
+        // New Game, Host: the fade, and the host screen, the join screen's sounds.
         Assert.Equal("Move, Move, Success, Success", Keys(ear, menu, MenuKey.Up, MenuKey.Up, MenuKey.Select, MenuKey.Select));
         menu.Advance(MainMenu.FadeTicks);
         Assert.Equal(MainMenuPhase.Host, menu.Phase);
         menu.Hosting = new HostScreen(1, null, Array.Empty<string>(), false);
-        Assert.Equal("-, -", Keys(ear, menu, MenuKey.Down, MenuKey.Select));
+        Assert.Equal("Move, -, Success", Keys(ear, menu, MenuKey.Down, MenuKey.Cancel, MenuKey.Select));
         Assert.Equal(MainMenuPhase.Done, menu.Phase);
     }
 

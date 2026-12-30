@@ -342,7 +342,12 @@ public static class Protocol
     /// <see cref="Welcome.Until"/>); a chat line with no writer is the game's own.
     /// 67: a join by a lobby service's code (docs/plans/online-lobby.md): the
     /// hello carries its token (<see cref="Hello.Token"/>), refused where it
-    /// isn't one of the host's (<see cref="JoinResult.OtherGame"/>).
+    /// isn't one of the host's (<see cref="JoinResult.OtherGame"/>). And who's
+    /// joining is proved: a first hello is answered with what to say it again
+    /// with (<see cref="JoinResult.Prove"/>, <see cref="Welcome.Ask"/>), a
+    /// signature and the game's password (<see cref="Hello.Signature"/>,
+    /// <see cref="Hello.Password"/>); a guest not let in yet is told to try
+    /// again (<see cref="JoinResult.NotStarted"/>, <see cref="JoinResult.AsksHost"/>).
     /// </summary>
     public const int Version = 67;
     public const int DefaultPort = 24642;
@@ -421,9 +426,10 @@ public static class Protocol
     /// <paramref name="Mode"/>: what's played there, which the client's
     /// game is then too (stage 6d item 8). <paramref name="Until"/>: when a
     /// banned player's ban ends (Unix seconds; 0: not at all).
+    /// <paramref name="Ask"/>: with <see cref="JoinResult.Prove"/>, what the hello is to be said again with.
     /// </summary>
     public sealed record Welcome(JoinResult Result, string PlayerId, int InputDelayFrames, string Message, int Game = 0,
-        GameMode Mode = GameMode.Story, long Until = 0);
+        GameMode Mode = GameMode.Story, long Until = 0, JoinAsk? Ask = null);
 
     /// <summary>
     /// A client's hello: its stable player id, its name, and whether it plays
@@ -436,9 +442,13 @@ public static class Protocol
     /// hello, where the host doesn't read it. <paramref name="Token"/>: at a
     /// connection's first hello, the token a lobby service gave this join, by
     /// which the host knows whom it let in (<see cref="LobbyHost"/>); empty
-    /// for a join by address.
+    /// for a join by address. <paramref name="Key"/>: the player's public key
+    /// (<see cref="PlayerKey"/>). <paramref name="Signature"/> and
+    /// <paramref name="Password"/>: said again after <see cref="JoinResult.Prove"/>,
+    /// what proves who's joining and that they know the game's password
+    /// (<see cref="JoinProof"/>); empty before.
     /// </summary>
-    public sealed record Hello(string PlayerId, string Name, bool Intro, int Game = 0, string Token = "");
+    public sealed record Hello(string PlayerId, string Name, bool Intro, int Game = 0, string Token = "", string Key = "", string Signature = "", string Password = "");
 
     /// <summary>
     /// What a guest is told as the host loads a saved game in the session
@@ -514,7 +524,8 @@ public static class Protocol
             throw new InvalidDataException($"A bad welcome: {e.Message}", e);
         }
         // What the client acts on (audit finding F59): a known result, its id and message there, a delay not negative.
-        if (!Enum.IsDefined(welcome.Result) || !Enum.IsDefined(welcome.Mode) || welcome.PlayerId is null || welcome.Message is null || welcome.InputDelayFrames < 0)
+        if (!Enum.IsDefined(welcome.Result) || !Enum.IsDefined(welcome.Mode) || welcome.PlayerId is null || welcome.Message is null || welcome.InputDelayFrames < 0
+            || welcome.Result == JoinResult.Prove && welcome.Ask is not { Number: not null, Service: not null })
             throw new InvalidDataException("A bad welcome.");
         // A ban's end in this computer's own time, not the host's.
         return welcome.Result is JoinResult.Banned or JoinResult.AddressBanned
@@ -551,6 +562,12 @@ public static class Protocol
         JoinResult.Rejoined => "Welcome back. Your ship is where you left it.",
         JoinResult.AlreadyPresent => "That player is already connected.",
         JoinResult.OtherGame => "That isn't the game the code is for.",
+        JoinResult.NotProven => "The host's game couldn't make sure that it's you.",
+        JoinResult.NeedsPassword => "The game has a password.",
+        JoinResult.WrongPassword => "Wrong password.",
+        JoinResult.TooManyTries => "Too many wrong passwords. Try again in ten minutes.",
+        JoinResult.NotStarted => "Waiting for the host to start...",
+        JoinResult.AsksHost => "Waiting for the host to say it's you: they've been asked...",
         JoinResult.Full => Full(maxPlayers),
         JoinResult.GameOver => loss switch
         {
@@ -577,8 +594,11 @@ public static class Protocol
     /// <summary>A refused join closes the connection.</summary>
     public static bool Accepted(JoinResult result) => result is JoinResult.Joined or JoinResult.Rejoined or JoinResult.Intro;
 
+    /// <summary>Whether a join the host didn't let in is to be tried again in a while, its guest told what's waited for.</summary>
+    public static bool ToTryAgain(JoinResult result) => result is JoinResult.NotStarted or JoinResult.AsksHost;
+
     /// <summary>What a guest does with a welcome.</summary>
-    public enum WelcomeAction { Join, Leave, Ignore }
+    public enum WelcomeAction { Join, Leave, Ignore, Prove }
 
     /// <summary>
     /// What a guest does with a welcome: an accepted first welcome joins it,
@@ -586,9 +606,10 @@ public static class Protocol
     /// to a repeated hello) changes nothing, and the host keeps the player on
     /// the connection. While it watches the intro before its first join
     /// (<paramref name="watchingIntro"/>, the endgame plan's item 9), the
-    /// welcome its end brings joins it.
+    /// welcome its end brings joins it. One that asks for proof is answered with the hello said again.
     /// </summary>
     public static WelcomeAction OnWelcome(Welcome welcome, bool alreadyIn, bool watchingIntro = false) =>
         alreadyIn && !watchingIntro ? WelcomeAction.Ignore
+        : welcome.Result == JoinResult.Prove ? WelcomeAction.Prove
         : Accepted(welcome.Result) ? WelcomeAction.Join : WelcomeAction.Leave;
 }

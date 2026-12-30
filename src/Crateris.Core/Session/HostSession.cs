@@ -894,9 +894,9 @@ public sealed partial class HostSession : IHosted
             return _connections.RefuseVersion(peer, version, World.Settings.InputDelayFrames, Game);
         if (_connections.TryReadHello(packet) is not { PlayerId: not null, Name: not null } hello)
             return null;
-        if (_connections.RefuseToken(peer, hello.PlayerId, hello.Token, World.Settings.InputDelayFrames, Game) is { } elsewhere)
-            return elsewhere;
-        return Hello(peer, hello.PlayerId, hello.Name, version, hello.Intro);
+        // Who's there, and whether they may come in: asked for proof first, then the ship they'd have, which is its key's.
+        return _connections.Examine(peer, hello, again: _rejoining.ContainsKey(peer), World.Settings.InputDelayFrames, Game)
+            ?? RefuseShip(peer, hello.PlayerId, hello.Key) ?? Hello(peer, hello.PlayerId, hello.Name, version, hello.Intro);
     }
 
     /// <summary>
@@ -922,7 +922,7 @@ public sealed partial class HostSession : IHosted
             return refused;
         // A banned player, or one from a banned address: not one the host's load in the session has only told to say hello again.
         if (!InGame(peer) && version == Version
-            && _connections.RefuseBanned(peer, playerId, byAddress: !_rejoining.ContainsKey(peer), World.Settings.InputDelayFrames, Game) is { } banned)
+            && _connections.RefuseBanned(peer, playerId, _connections.KeyOf(peer), byAddress: !_rejoining.ContainsKey(peer), World.Settings.InputDelayFrames, Game) is { } banned)
             return banned;
         if (!InGame(peer) && version == Version && _connections.SilentPeerOf(playerId, peer) is { } dead)
         {
@@ -983,6 +983,8 @@ public sealed partial class HostSession : IHosted
         if (result == JoinResult.Joined && GuestsJoinBattle && World.LetIntoBattle(playerId))
             _toJoinBattle.Add(playerId);
         _connections.Admit(peer, playerId);
+        if (_connections.KeyOf(peer) is { } key && World.Find(playerId) is { } player)
+            player.Key = key;   // the ship's theirs from now on, whoever says they have their id
         _snapshots.Forget(peer);   // a new guest starts from a full snapshot
     }
 

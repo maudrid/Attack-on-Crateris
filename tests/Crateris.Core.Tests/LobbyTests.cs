@@ -201,9 +201,15 @@ public class LobbyTests : IDisposable
     // Polls till there's something to send but what keeps the router's opening.
     private static List<LobbyPacket> Punches(LobbyHost host) => host.Poll().Where(p => p.Bytes.Length == 1).ToList();
 
-    private void Knock(LobbyHost host, LobbyCaller line, string player, string seen = "203.0.113.77")
+    private static string KeyOf(string player) => Hellos.KeyOf(player).Public;
+
+    private void Knock(LobbyHost host, LobbyCaller line, string player, string seen = "203.0.113.77", string token = Token) =>
+        Say(host, line, new { type = "knock", token, player = LobbyKnock.Hash(token, player), key = LobbyKnock.Hash(token, KeyOf(player)), seen });
+
+    // The service says something, and the host's game answers it.
+    private void Say(LobbyHost host, LobbyCaller line, object said)
     {
-        line.Say(new { type = "knock", token = Token, player = LobbyKnock.Hash(Token, player), seen });
+        line.Say(said);
         JsonElement? answer = null;
         var hearing = Task.Run(() => answer = line.Hear());
         Until(() => { host.Poll(); return hearing.IsCompleted; }, "the knock is answered");
@@ -252,15 +258,16 @@ public class LobbyTests : IDisposable
         _now += LobbyHost.PunchSeconds + 0.01;
         Assert.Equal(2, Punches(host).Count);
 
-        Assert.False(host.Introduced(Token, "guest-2"));
-        Assert.False(host.Introduced("other", "guest-1"));
+        Assert.Null(host.Introduced(Token, "guest-2", KeyOf("guest-2")));
+        Assert.Null(host.Introduced(Token, "guest-1", KeyOf("guest-2")));
+        Assert.Null(host.Introduced("other", "guest-1", KeyOf("guest-1")));
         _now += 1;
         Assert.NotEmpty(Punches(host));
-        Assert.True(host.Introduced(Token, "guest-1"));
+        Assert.Null(host.Introduced(Token, "guest-1", KeyOf("guest-1"))!.Knows);
         _now += 1;
         Assert.Empty(Punches(host));   // there: no more
         _now += LobbyHost.TokenFor;
-        Assert.False(host.Introduced(Token, "guest-1"));
+        Assert.Null(host.Introduced(Token, "guest-1", KeyOf("guest-1")));
     }
 
     [Fact]
@@ -284,11 +291,75 @@ public class LobbyTests : IDisposable
             : k.Seen == "203.0.113.66" ? new LobbyRefusal(LobbyRefusal.AddressBanned) : null);
         Knock(host, line, "bad");
         Assert.Equal((false, "banned", 4_000_000_000), (Answer.GetProperty("ok").GetBoolean(), Answer.GetProperty("reason").GetString(), Answer.GetProperty("until").GetInt64()));
-        Assert.False(host.Introduced(Token, "bad"));
+        Assert.Null(host.Introduced(Token, "bad", KeyOf("bad")));
         Knock(host, line, "good", "203.0.113.66");
         Assert.Equal("addressbanned", Answer.GetProperty("reason").GetString());
         Assert.False(Answer.TryGetProperty("until", out _));
         Knock(host, line, "good");
+        Assert.True(Answer.GetProperty("ok").GetBoolean());
+    }
+
+    [Fact]
+    public void AGamesPasswordIsAskedForFirst()
+    {
+        var door = new HostDoor { Service = "lobby.example.org" };
+        door.Lock("correct horse");
+        var (host, line) = Hosting(h => h.Door = door);
+        string who = LobbyKnock.Hash(Token, "guest-1");
+        string Proof(string word) => JoinProof.Password(GamePassword.Stretch(word, Answer.GetProperty("salt").GetString()!),
+            Answer.GetProperty("number").GetString()!, Token, "lobby.example.org", who);
+
+        Knock(host, line, "guest-1");
+        Assert.Equal(("ask", Token, "lobby.example.org"), (Answer.GetProperty("type").GetString(), Answer.GetProperty("token").GetString(), Answer.GetProperty("service").GetString()));
+        string number = Answer.GetProperty("number").GetString()!;
+        Assert.Null(host.Introduced(Token, "guest-1", KeyOf("guest-1")));   // (not in yet)
+        Knock(host, line, "guest-1");   // again, as a new connection has it: the same question
+        Assert.Equal(number, Answer.GetProperty("number").GetString());
+        Say(host, line, new { type = "proof", token = Token, proof = Proof("wrong horse") });
+        Assert.Equal((false, "wrongpassword"), (Answer.GetProperty("ok").GetBoolean(), Answer.GetProperty("reason").GetString()));
+
+        Knock(host, line, "guest-1");
+        Assert.NotEqual(number, Answer.GetProperty("number").GetString());
+        Say(host, line, new { type = "proof", token = Token, proof = Proof("correct horse") });
+        Assert.True(Answer.GetProperty("ok").GetBoolean());
+        Assert.Same(door.Password, host.Introduced(Token, "guest-1", KeyOf("guest-1"))!.Knows);
+        // Changed while one's asked: the old one's answer is wrong.
+        Knock(host, line, "guest-1", token: Token[1..] + "z");
+        door.Lock("battery staple");
+        Say(host, line, new { type = "proof", token = Token[1..] + "z", proof = Proof("correct horse") });
+        Assert.False(Answer.GetProperty("ok").GetBoolean());
+    }
+
+    [Fact]
+    public void AYesThatWasLostIsSaidAgainAndNoOneTakesEveryPlace()
+    {
+        var (host, line) = Hosting();
+        Knock(host, line, "guest-1");
+        Knock(host, line, "guest-1");   // (the answer went with the connection before)
+        Assert.True(Answer.GetProperty("ok").GetBoolean());
+        string Other(int n) => Token[..^2] + n.ToString("00");
+        for (int i = 1; i < LobbyHost.MostTogether; ++i)
+        {
+            Knock(host, line, "guest-1", token: Other(i));
+            Assert.True(Answer.GetProperty("ok").GetBoolean());
+        }
+        Knock(host, line, "guest-1", token: Other(90));
+        Assert.Equal("busy", Answer.GetProperty("reason").GetString());
+        Knock(host, line, "guest-2", "203.0.113.78", Other(91));
+        Assert.True(Answer.GetProperty("ok").GetBoolean());   // (someone elsewhere)
+        // One who arrived takes no place, nor for long one who never says where they are.
+        Assert.NotNull(host.Introduced(Token, "guest-1", KeyOf("guest-1")));
+        Knock(host, line, "guest-1", token: Other(92));
+        Assert.True(Answer.GetProperty("ok").GetBoolean());
+        _now += LobbyHost.PlaceFor;
+        Knock(host, line, "guest-1", token: Other(93));
+        Assert.True(Answer.GetProperty("ok").GetBoolean());
+        // Nor those on their way in by a code that's changed.
+        for (int i = 1; i < LobbyHost.MostTogether; ++i)
+            Knock(host, line, "guest-1", token: Other(i));
+        Assert.True(host.NewCode());
+        Assert.Equal("newcode", line.Hear()!.Value.GetProperty("type").GetString());
+        Knock(host, line, "guest-1", token: Other(94));
         Assert.True(Answer.GetProperty("ok").GetBoolean());
     }
 
@@ -377,7 +448,7 @@ public class LobbyTests : IDisposable
         var place = new { address = "198.51.100.7:4000", local = Array.Empty<string>() };
         for (int i = 0; i < 100; i++)
         {
-            line.Say(new { type = "knock", token = $"t{i}", player = "p", seen = "198.51.100.7" });
+            line.Say(new { type = "knock", token = $"t{i}", player = "p", seen = $"198.51.100.{i / LobbyHost.MostTogether}" });
             line.Say(new { type = "guest", token = $"t{i}", place });
         }
         var answers = new List<bool>();
@@ -456,14 +527,17 @@ public class LobbyTests : IDisposable
     [Fact]
     public async Task AServiceIsTriedAsItsTypedInSetup()
     {
-        Assert.StartsWith("Works, but not for friends", await LobbyTry.Ask(_service.Address));   // (at 127.0.0.1)
+        Assert.Equal("Works, but only on this computer.", await LobbyTry.Ask(_service.Address));   // (at 127.0.0.1)
         _service.Greeting = """{"service":"crateris-lobby","version":2,"stun":"127.0.0.1:1"}""";
         Assert.Equal("That service is for another version of the game.", await LobbyTry.Ask(_service.Address));
         _service.Greeting = "<html>";
         Assert.Equal("That isn't a lobby service.", await LobbyTry.Ask(_service.Address));
         _service.GreetingStatus = 503;
         Assert.Equal("Nothing answers there.", await LobbyTry.Ask(_service.Address));
-        Assert.Contains("https", await LobbyTry.Ask(LobbyAddress.TryParse("http://203.0.113.9")!));
+        string https = await LobbyTry.Ask(LobbyAddress.TryParse("http://203.0.113.9")!);
+        Assert.Contains("https", https);
+        // Beside the line in Setup: each on one row, or two at most.
+        Assert.All(new[] { LobbyTry.Works, "Works, but only on this computer.", "That service is for another version of the game.", https }, said => Assert.InRange(said.Length, 1, 110));
     }
 
     [Fact]
@@ -508,8 +582,8 @@ public class LobbyTests : IDisposable
 
     // ------------------------------------------------------------ the guest
 
-    private Task<LobbyWay> Join(string code = "K7M2QX", CancellationToken cancel = default) =>
-        Task.Run(() => LobbyJoin.Ask(_service.Address, code, "guest-1", new[] { "192.168.1.30", "172.17.0.1" }, cancel), CancellationToken.None);
+    private Task<LobbyWay> Join(string code = "K7M2QX", CancellationToken cancel = default, string? password = null) =>
+        Task.Run(() => LobbyJoin.Ask(_service.Address, code, "guest-1", Hellos.KeyOf("guest-1"), password, new[] { "192.168.1.30", "172.17.0.1" }, cancel), CancellationToken.None);
 
     [Fact]
     public async Task AGuestFindsItsWayByACode()
@@ -518,7 +592,9 @@ public class LobbyTests : IDisposable
         var line = _service.Next();
         Assert.Equal(("/join", "K7M2QX"), (line.Path, line.Hear()!.Value.GetProperty("code").GetString()));
         line.Say(new { type = "token", token = Token });
-        Assert.Equal(LobbyKnock.Hash(Token, "guest-1"), line.Hear()!.Value.GetProperty("player").GetString());
+        var me = line.Hear()!.Value;
+        Assert.Equal(LobbyKnock.Hash(Token, "guest-1"), me.GetProperty("player").GetString());
+        Assert.Equal(LobbyKnock.Hash(Token, KeyOf("guest-1")), me.GetProperty("key").GetString());
         Assert.Equal(0, _service.StunAsked);   // (not before the host has said yes)
         line.Say(new { type = "welcome" });
         var place = line.Hear()!.Value.GetProperty("place");
@@ -533,7 +609,44 @@ public class LobbyTests : IDisposable
         Assert.Null(line.Hear());
     }
 
+    [Fact]
+    public async Task AGuestAnswersAPassword()
+    {
+        string number = JoinProof.Number(), salt = JoinProof.Number(), service = _service.Address.ToString();
+        async Task<(LobbyException? Why, JsonElement? Proof)> Try(string? password, object ask)
+        {
+            var joining = Join(password: password);
+            var line = _service.Next();
+            line.Hear();
+            line.Say(new { type = "token", token = Token });
+            line.Hear();
+            line.Say(ask);
+            var proof = line.Hear();
+            if (proof is not null)
+            {
+                line.Say(new { type = "refused", reason = "wrongpassword" });
+                line.Close(4000);
+            }
+            return (await Record.ExceptionAsync(() => joining) as LobbyException, proof);
+        }
+
+        var (why, said) = await Try("swordfish", new { type = "ask", number, salt, service });
+        Assert.Equal((JoinResult.WrongPassword, "Wrong password."), (why!.Result, why.Message));
+        Assert.Equal(JoinProof.Password(GamePassword.Stretch("swordfish", salt), number, Token, service, LobbyKnock.Hash(Token, "guest-1")),
+            said!.Value.GetProperty("proof").GetString());
+        (why, said) = await Try(null, new { type = "ask", number, salt, service });
+        Assert.Equal((JoinResult.NeedsPassword, null), (why!.Result, said));
+        // Nothing's answered for another service's address, nor to what isn't a number.
+        (why, said) = await Try("swordfish", new { type = "ask", number, salt, service = "lobby.example.org" });
+        Assert.Contains("lobby.example.org", why!.Message);
+        Assert.Null(said);
+        (why, said) = await Try("swordfish", new { type = "ask", number = "1", salt, service });
+        Assert.Equal((LobbyTrouble.NoAnswer, null), (why!.Trouble, said));
+    }
+
     [Theory]
+    [InlineData("wait", 0, "Waiting for the host to start...")]
+    [InlineData("tries", 0, "Too many wrong passwords. Try again in ten minutes.")]
     [InlineData("nocode", 0, "No game has that code.")]
     [InlineData("addressbanned", 0, "Your internet address is banned from this host's games.")]
     [InlineData("starting", 0, "The lobby service refused the join.")]
@@ -606,14 +719,14 @@ public class LobbyTests : IDisposable
     {
         var story = Story();
         var door = story.Connections;
-        door.Introduced = (token, id) => (token, id) == (Token, "guest-1");
-        byte[] Hello(string id, string token) => Protocol.EncodeHandshake(new Protocol.Hello(id, id, false, 0, token));
-        var refused = story.Hello(5, Hello("guest-1", "another"))!;
+        door.Introduced = (token, id, key) => (token, id, key) == (Token, "guest-1", Hellos.KeyOf("guest-1").Public) ? new LobbyIntroduction(null) : null;
+        static Protocol.Hello Hello(string id, string token) => new(id, id, false, 0, token);
+        var refused = story.Greeted(5, Hello("guest-1", "another"))!;
         Assert.Equal((JoinResult.OtherGame, false), (refused.Result, story.InGame(5)));
         Assert.Equal(refused, Protocol.ReadWelcome(Protocol.EncodeHandshake(refused)));
-        Assert.Equal(JoinResult.OtherGame, story.Hello(6, Hello("guest-2", Token))!.Result);
-        Assert.Equal(JoinResult.Joined, story.Hello(7, Hello("guest-1", Token))!.Result);
-        Assert.Equal(JoinResult.Joined, story.Hello(8, Hello("guest-3", ""))!.Result);   // by address
+        Assert.Equal(JoinResult.OtherGame, story.Greeted(6, Hello("guest-2", Token))!.Result);
+        Assert.Equal(JoinResult.Joined, story.Greeted(7, Hello("guest-1", Token))!.Result);
+        Assert.Equal(JoinResult.Joined, story.Greeted(8, Hello("guest-3", ""))!.Result);   // by address
     }
 
     [Fact]
@@ -626,5 +739,9 @@ public class LobbyTests : IDisposable
         Assert.Equal(LobbyRefusal.AddressBanned, door.Judge(From("good", "203.0.113.66"))?.Reason);
         Assert.NotNull(door.Judge(From("good", "203.0.113.66"))!.Until);
         Assert.Null(door.Judge(From("good", "203.0.113.9")));
+        door.Bans.Add("other", "Other", null, null, out _, key: KeyOf("bad"));
+        Assert.Equal(LobbyRefusal.Banned, door.Judge(From("new", "203.0.113.9") with { Key = LobbyKnock.Hash(Token, KeyOf("bad")) })?.Reason);
+        door.Door.Open = false;
+        Assert.Equal(LobbyRefusal.NotStarted, door.Judge(From("good", "203.0.113.9"))?.Reason);
     }
 }

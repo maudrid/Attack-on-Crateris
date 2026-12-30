@@ -103,8 +103,8 @@ try {
 	const guest = await open("/join");
 	guest.say({ type: "join", code: code.toLowerCase() });
 	const { token } = await guest.told();
-	guest.say({ type: "player", player: "ab".repeat(32) });
-	assert.deepEqual(await host.told(), { type: "knock", token, player: "ab".repeat(32), seen: "127.0.0.1" });
+	guest.say({ type: "player", player: "ab".repeat(32), key: "cd".repeat(32) });
+	assert.deepEqual(await host.told(), { type: "knock", token, player: "ab".repeat(32), key: "cd".repeat(32), seen: "127.0.0.1" });
 	host.say({ type: "answer", token, ok: true });
 	assert.deepEqual(await guest.told(), { type: "welcome" });
 	guest.say({ type: "place", place: { address: "203.0.113.9:50000" } });

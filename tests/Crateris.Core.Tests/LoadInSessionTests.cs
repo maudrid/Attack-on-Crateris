@@ -35,14 +35,14 @@ public class LoadInSessionTests
         HostSession.New(new GameSettings(), NewGameData.Load(DataDir, Systems.Map), id, "Host", Systems, TestContent.Shapes);
 
     // A guest's hello as it comes from the network, rejoining after load GAME (0: a connection's first hello).
-    private static byte[] HelloPacket(string id, string name, bool intro = false, int game = 0) =>
-        Protocol.EncodeHandshake(new Protocol.Hello(id, name, intro, game));
+    private static Protocol.Hello HelloOf(string id, string name, bool intro = false, int game = 0) => new(id, name, intro, game);
 
     /// <summary>A saved game (another game than the running one) holding guest "a", gone, waiting at 3000:3000.</summary>
     private static (string Json, GameWorld World) SaveWithGuestA()
     {
         var saved = NewHost();
         Assert.Equal(JoinResult.Joined, saved.Hello(1, "a", "A", Protocol.Version).Result);
+        saved.World.Find("a")!.Key = Hellos.KeyOf("a").Public;
         saved.World.UndockShown("a");
         saved.World.Find("a")!.Ship.Flight.PlaceAtUniverse(3000, 3000);
         saved.GuestLeft(1);
@@ -93,19 +93,19 @@ public class LoadInSessionTests
         Assert.Null(host.World.Find("c"));
 
         // A rejoins where the save has its ship.
-        var a = host.Hello(1, HelloPacket("a", "A", game: 1));
+        var a = host.Greeted(1, HelloOf("a", "A", game: 1));
         Assert.Equal(JoinResult.Rejoined, a!.Result);
         var savedA = savedWorld.Find("a")!.Ship.Flight;
         var aNow = host.World.Find("a")!.Ship.Flight;
         Assert.Equal((savedA.LogX, savedA.LogY), (aNow.LogX, aNow.LogY));
         Assert.Contains($"A (a): Rejoined, in the loaded game, Hyperspace, log {savedA.LogX}:{savedA.LogY}", log);
         // B, new to the save, its client playing the intro: a first join, the intro first, then its ship.
-        Assert.Equal(JoinResult.Intro, host.Hello(2, HelloPacket("b", "B", intro: true, game: 1))!.Result);
+        Assert.Equal(JoinResult.Intro, host.Greeted(2, HelloOf("b", "B", intro: true, game: 1))!.Result);
         Assert.Contains("B (b): Intro, in the loaded game", log);
         Assert.Equal(new[] { "b" }, host.World.WatchingIntro);
         Assert.Equal(JoinResult.Joined, host.GuestIntroShown(2)!.Result);
         // C, new to the save, its client playing no intro: a first join, undocking from the host.
-        Assert.Equal(JoinResult.Joined, host.Hello(3, HelloPacket("c", "C", game: 1))!.Result);
+        Assert.Equal(JoinResult.Joined, host.Greeted(3, HelloOf("c", "C", game: 1))!.Result);
         Assert.True(host.World.Find("c")!.UndockPending);
         Assert.Equal(3, host.Guests);
         Assert.All(told, p => Assert.True(host.InGame(p)));
@@ -131,14 +131,14 @@ public class LoadInSessionTests
         host.Hello(2, "d", "D", Protocol.Version);
         Assert.Equal(new long[] { 1, 2 }, host.LoadInSession(json, Systems, TestContent.Shapes).OrderBy(p => p));
         // A hello for no load (or an earlier one) from a connection told of load 1: dropped, the connection kept.
-        Assert.Null(host.Hello(1, HelloPacket("a", "A", game: 0)));
+        Assert.Null(host.Greeted(1, HelloOf("a", "A", game: 0)));
         Assert.False(host.InGame(1));
         Assert.Empty(host.TakePeersToDrop());
         // A second load before A answers: A is told again, and its answer to the first is dropped too.
         Assert.Equal(new long[] { 1, 2 }, host.LoadInSession(json, Systems, TestContent.Shapes).OrderBy(p => p));
         Assert.Equal(2, host.Game);
-        Assert.Null(host.Hello(1, HelloPacket("a", "A", game: 1)));
-        Assert.Equal(JoinResult.Rejoined, host.Hello(1, HelloPacket("a", "A", game: 2))!.Result);
+        Assert.Null(host.Greeted(1, HelloOf("a", "A", game: 1)));
+        Assert.Equal(JoinResult.Rejoined, host.Greeted(1, HelloOf("a", "A", game: 2))!.Result);
         // D never says hello again: its connection is closed after HelloSeconds, as a new connection's would be.
         var log = new List<string>();
         host.Logged += log.Add;
@@ -162,7 +162,7 @@ public class LoadInSessionTests
         // Before its hello: what the guest sent from the old game finds no player.
         Assert.Equal(TradeRefusal.NoOne, host.GuestGive(1, new Gift("a", "host", 1, new int[8], 0).Encode()));
         Assert.Equal(DeviceOutcome.NotNow, host.GuestUseDevice(1, 0));
-        host.Hello(1, HelloPacket("a", "A", game: 1));
+        host.Greeted(1, HelloOf("a", "A", game: 1));
         var ship = host.World.Find("a")!.Ship.Flight;
         var at = (ship.LogX, ship.LogY);
         // Its old game's input (load 0), come late, is dropped; the new game's (load 1) is taken.
@@ -193,7 +193,7 @@ public class LoadInSessionTests
         foreach (var (peer, id, result) in new[] { (2L, "d", JoinResult.Joined), (3L, "e", JoinResult.Joined), (4L, "a", JoinResult.Rejoined) })
         {
             // A first hello (game 0, as a new client's): the welcome names the loaded game.
-            var welcome = host.Hello(peer, HelloPacket(id, id.ToUpperInvariant()))!;
+            var welcome = host.Greeted(peer, HelloOf(id, id.ToUpperInvariant()))!;
             Assert.Equal((result, 1), (welcome.Result, welcome.Game));
             Assert.True(host.InGame(peer));
             var me = new PlayerSession(Systems, null, id, TestContent.Shapes.HyperFlagship.Count);
@@ -218,7 +218,7 @@ public class LoadInSessionTests
             Assert.Equal(1, me.Game);
         }
         // The host's refusals name the game too.
-        Assert.Equal(1, host.Hello(9, HelloPacket("", "Nobody"))!.Game);
+        Assert.Equal(1, host.Greeted(9, HelloOf("", "Nobody"))!.Game);
     }
 
     [ContentFact]
@@ -228,7 +228,7 @@ public class LoadInSessionTests
         var host = NewHost();
         host.Hello(1, "a", "A", Protocol.Version);
         host.LoadInSession(json, Systems, TestContent.Shapes);
-        host.Hello(1, HelloPacket("a", "A", game: 1));
+        host.Greeted(1, HelloOf("a", "A", game: 1));
         var log = new List<string>();
         host.Logged += log.Add;
         Assert.Equal(DeviceOutcome.NotNow, host.GuestUseDevice(1, 0, game: 0));

@@ -18,11 +18,12 @@ namespace Crateris.Core.Session;
 
 /// <summary>
 /// A player kept out of the games this computer hosts (docs/plans/online-lobby.md,
-/// "Kick and ban"): by their player id, for good or until
+/// "Kick and ban"): by their player id and the key they prove it with
+/// (<see cref="Net.PlayerKey"/>), for good or until
 /// <paramref name="Until"/>, and by the internet address they were last at
 /// (<see cref="BanAddress"/>), for a week at most, as addresses pass to other people.
 /// </summary>
-public sealed record Ban(string Id, string Name, DateTimeOffset? Until, string? Address = null, DateTimeOffset? AddressUntil = null);
+public sealed record Ban(string Id, string Name, DateTimeOffset? Until, string? Address = null, DateTimeOffset? AddressUntil = null, string? Key = null);
 
 /// <summary>An internet address as a ban holds it, whatever its port.</summary>
 public static class BanAddress
@@ -115,11 +116,12 @@ public sealed class Bans
 
     private bool Holds(DateTimeOffset? until) => until is not { } end || Clock() < end;
 
-    /// <summary>The ban that keeps this player out, by their id or else by the address they come from; null if none does.</summary>
+    /// <summary>The ban that keeps this player out, by their id or key, or else by the address they come from; null if none does.</summary>
     /// <param name="address">Where they come from, or null not to look at it.</param>
-    public (Ban Ban, bool ByAddress)? Of(string id, string? address)
+    /// <param name="key">Their public key, or null.</param>
+    public (Ban Ban, bool ByAddress)? Of(string id, string? address, string? key = null)
     {
-        if (All.FirstOrDefault(b => b.Id == id) is { } named)
+        if (All.FirstOrDefault(b => b.Id == id || key is { Length: > 0 } && b.Key == key) is { } named)
             return (named, false);
         return Holding(BanAddress.Of(address)) is { } there ? (there, true) : null;
     }
@@ -133,12 +135,13 @@ public sealed class Bans
     /// </summary>
     /// <param name="address">The address to keep out too (<see cref="BanAddress.Bannable"/>), or null.</param>
     /// <param name="error">Why it couldn't be written (it then holds for the run), or null.</param>
-    public Ban Add(string id, string name, TimeSpan? time, string? address, out string? error)
+    /// <param name="key">The public key they've proved to have, or null.</param>
+    public Ban Add(string id, string name, TimeSpan? time, string? address, out string? error, string? key = null)
     {
         Read();
         var now = Clock();
         DateTimeOffset? until = time is { } t ? now + t : null;
-        var ban = new Ban(id, name, until, address, address is null ? null : until is { } u && u < now + AddressTime ? u : now + AddressTime);
+        var ban = new Ban(id, name, until, address, address is null ? null : until is { } u && u < now + AddressTime ? u : now + AddressTime, key);
         _bans.RemoveAll(b => b.Id == id);
         _bans.Add(ban);
         Write(out error);

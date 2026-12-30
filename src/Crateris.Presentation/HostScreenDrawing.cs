@@ -15,10 +15,11 @@ namespace Crateris.Presentation;
 /// <summary>
 /// The host screen (<see cref="HostScreen"/>) in the look of the join screen
 /// (<see cref="JoinScreenDrawing"/>): the shadowed box in the screen's
-/// middle, as high as it needs; the title and Play in StarConFont, Play lit;
+/// middle, as high as it needs; the title and Play in StarConFont;
 /// the lines in PlayerFont, their labels at the left and what's said there
-/// beside them, on as many lines as it takes; under Play what's to be known
-/// besides.
+/// beside them, on as many lines as it takes, the password's last, typed in
+/// as the join screen's lines are; the one with the light in the highlight
+/// colour; under Play what's to be known besides.
 /// </summary>
 public sealed class HostScreenDrawing(UqmFont player, UqmFont starCon)
 {
@@ -38,10 +39,11 @@ public sealed class HostScreenDrawing(UqmFont player, UqmFont starCon)
     private DrawnMenu Dialog(HostScreen screen, IEnumerable<string> notes)
     {
         var texts = new List<(UqmFont Font, string Text, int X, int Y, TextAlign Align, Rgb Color)>();
+        int password = 0;
         int left = (UqmCanvas.ScreenWidth - Width) / 2 + Side, room = Width - 2 * Side, y = 0;   // (from the first baseline, the box being put round them after)
         void Middle(string text, Rgb color) => texts.Add((starCon, text, UqmCanvas.ScreenWidth / 2, y, TextAlign.Center, color));
         Middle(HostScreen.Title.ToUpperInvariant(), OrbitScreenText.ConfirmText);
-        y += LineHeight + 5;
+        y += LineHeight + 3;
         foreach (var (label, values) in screen.Rows())
         {
             texts.Add((player, label, left, y, TextAlign.Left, OrbitScreenText.ConfirmText));
@@ -52,8 +54,17 @@ public sealed class HostScreenDrawing(UqmFont player, UqmFont starCon)
             }
             y += 2;
         }
-        y += 4;
-        Middle(HostScreen.PlayLabel.ToUpperInvariant(), OrbitScreenText.ConfirmHighlight);
+        y += 2;
+        if (screen.ServerProblem is null)
+        {
+            var color = screen.Focus == HostWidget.Password ? OrbitScreenText.ConfirmHighlight : OrbitScreenText.ConfirmText;
+            texts.Add((player, HostScreen.PasswordLabel, left, y, TextAlign.Left, color));
+            if (screen.Entry is null)
+                texts.Add((player, JoinScreenDrawing.Fitting(player, screen.PasswordText, room - ValueX), left + ValueX, y, TextAlign.Left, color));
+            password = y;
+            y += LineHeight + 3;
+        }
+        Middle(screen.Button.ToUpperInvariant(), screen.Focus == HostWidget.Play ? OrbitScreenText.ConfirmHighlight : OrbitScreenText.ConfirmText);
         foreach (var note in notes)
         {
             y += 5;
@@ -61,9 +72,11 @@ public sealed class HostScreenDrawing(UqmFont player, UqmFont starCon)
                 texts.Add((player, line, left, y += LineHeight, TextAlign.Left, OrbitScreenText.ConfirmText));
         }
         int height = y + 16 + 10, top = (UqmCanvas.ScreenHeight - height) / 2;
-        return new DrawnMenu(
-            OrbitScreenText.ShadowedBox((UqmCanvas.ScreenWidth - Width) / 2, top, Width, height, OrbitScreenText.ShadowBoxBackground, OrbitScreenText.ShadowBoxDark, OrbitScreenText.ShadowBoxMedium),
-            texts.Select(t => new DrawnText(t.Font, t.Font.Layout(t.Text, t.X, top + 16 + t.Y, t.Align), t.Color)).ToList());
+        var rects = OrbitScreenText.ShadowedBox((UqmCanvas.ScreenWidth - Width) / 2, top, Width, height, OrbitScreenText.ShadowBoxBackground, OrbitScreenText.ShadowBoxDark, OrbitScreenText.ShadowBoxMedium);
+        var drawn = texts.Select(t => new DrawnText(t.Font, t.Font.Layout(t.Text, t.X, top + 16 + t.Y, t.Align), t.Color)).ToList();
+        if (screen.Entry is { } entry)
+            JoinScreenDrawing.Editing(player, entry, left + ValueX, top + 16 + password, room - ValueX, rects, drawn);
+        return new DrawnMenu(rects, drawn);
     }
 
     /// <summary>A text on lines of so many pixels, broken at its spaces, or within a word too long for one.</summary>

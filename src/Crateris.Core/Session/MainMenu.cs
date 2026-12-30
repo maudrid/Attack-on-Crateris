@@ -381,11 +381,12 @@ public sealed class MainMenu
         }
         if (Phase == MainMenuPhase.Host)
         {
-            // The host screen (a popup's keys): Select or Cancel closes it, and the game shows.
-            if (Hosting is null || key is not (MenuKey.Select or MenuKey.Cancel))
-                return MainMenuPress.None;
-            Enter(MainMenuPhase.Done);
-            return MainMenuPress.Closed;
+            return PressHost(key is { } h ? TextKeyOf(h) : null) switch
+            {
+                HostPress.Leave => MainMenuPress.Closed,
+                HostPress.Changed => MainMenuPress.Moved,
+                _ => MainMenuPress.None,
+            };
         }
         if (Phase != MainMenuPhase.Menu || key is not MenuKey k)
             return MainMenuPress.None;
@@ -500,7 +501,7 @@ public sealed class MainMenu
         _idle = 0;
     }
 
-    private static TextKey? TextKeyOf(MenuKey key) => key switch
+    internal static TextKey? TextKeyOf(MenuKey key) => key switch
     {
         MenuKey.Up => TextKey.Up,
         MenuKey.Down => TextKey.Down,
@@ -536,6 +537,17 @@ public sealed class MainMenu
         return did;
     }
 
+    /// <summary>A key (and the characters typed with it) to the host screen, once it's up: what it did. Its leaving is the menu's end, the game showing.</summary>
+    public HostPress PressHost(TextKey? key, string? typed = null)
+    {
+        if (Phase != MainMenuPhase.Host || Hosting is not { } host)
+            return HostPress.None;
+        var did = host.Press(key, typed, s => _sounds.Add(s));
+        if (did == HostPress.Leave)
+            Enter(MainMenuPhase.Done);
+        return did;
+    }
+
     /// <summary>
     /// A key (and the characters typed with it) to Setup, while it's up on
     /// the menu: what it did. Its leaving (Quit Setup) closes it, back on the
@@ -564,6 +576,12 @@ public sealed class MainMenu
 
     /// <summary>The join screen's game was refused, or failed to connect: the join screen says why (only while it's connecting).</summary>
     public bool JoinFailed(string why) => Box == MainMenuBox.Join && Join is { } join && join.Failed(why);
+
+    /// <summary>The join screen's game has a password, or the one tried was wrong: it's typed there (only while it's connecting).</summary>
+    public bool JoinNeedsPassword(string why) => Box == MainMenuBox.Join && Join is { } join && join.AskPassword(why);
+
+    /// <summary>The join screen's game is to be tried again in a while: the join screen says what's waited for (only while it's connecting).</summary>
+    public bool JoinWaits(string why) => Box == MainMenuBox.Join && Join is { } join && join.Waits(why);
 
     /// <summary>The join screen's game was welcomed by the host: the menu is done at once, the game showing (only while it's connecting).</summary>
     public bool JoinAccepted()

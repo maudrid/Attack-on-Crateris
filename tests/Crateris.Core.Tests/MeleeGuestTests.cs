@@ -69,7 +69,7 @@ public sealed partial class MeleeGuestTests
             new(setup, MeleeSetupScreenTests.Prebuilt, null, MeleeSetupScreenTests.Joystick, MeleeSetupScreenTests.Width, 0);
 
         public Protocol.Welcome Hello(long peer, string id, string name) =>
-            Host.Hello(peer, Protocol.EncodeHandshake(new Protocol.Hello(id, name, false)))!;
+            Host.Greeted(peer, new Protocol.Hello(id, name, false))!;
 
         public Friend Join(string name, MeleeSetup? own = null, string? second = null)
         {
