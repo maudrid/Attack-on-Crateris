@@ -12,7 +12,7 @@ Joining by address stays, and needs no service.
 
 ## The host's two choices
 
-Asked before a game is hosted: New Game's Host, a save picked on Load Game, and Super Melee (only the password there, until it has chat to kick and ban with: see "Kick and ban").
+Made on the host screen ("The screens"), which shows whenever a game is hosted from the main menu: New Game's Host, a save picked on Load Game, and Super Melee (only the password there, until it has chat to kick and ban with: see "Kick and ban").
 
 | | No password | Password |
 | --- | --- | --- |
@@ -20,11 +20,82 @@ Asked before a game is hosted: New Game's Host, a save picked on Load Game, and 
 | **Advertised** | Anyone gets in, without the host being asked | Anyone sees it, with a mark that it has a password; those who know it get in |
 
 - **The password is for every way in**: the list, the code and the address. It's asked for again at each join, but not when the host loads a save with players connected.
-- **The host can change both during a game**: in a story game from the game menu, in Super Melee, which has no such menu, from its setup screen. A new password holds for those who join from then on; it puts no one out.
+- **The host can change both during a game**: on the same screen, opened again. A new password holds for those who join from then on; it puts no one out.
 - **Neither is remembered**: each hosting starts not advertised and without a password, so no game is opened to strangers by an old choice.
 - **The password is checked by the host's game**, and is never sent, to the host or to the service. Each join starts with its token from the service; the host's game sends a random number, and the guest's answers with a slow hash (PBKDF2) of the password, that number and the token. From the list or by code this goes through the service before any address is given out. The host takes only tokens given out for its own game, so an answer drawn out by a lookalike game is no use at the real one; by address, where there's no token, a dishonest host could still pass one on live.
 - **A short password can be guessed** by whoever runs the service or a lookalike game a player answers: they have the number and the answer, and can try words at leisure. The slow hash makes that costly, not impossible, so the game asks for at least 8 characters and says not to use a password from elsewhere.
 - **Wrong tries:** the service limits them by the guest's address, the host's game by address for those who connect to it. Many wrong tries in all only slow the answers down, so a stranger can't lock friends out.
+
+## The screens
+
+All in the look of the join screen (UQM's grey dialog box and fonts), and worked with the keys as every menu here: Up and Down a line, Left and Right a choice, Enter, Esc. The pictures are sketches.
+
+### Hosting: the host screen
+
+It's today's host screen with lines to choose on, so hosting takes no more key presses than now: it opens with the light on Play.
+
+```
++----------------------------------------------+
+|              HOSTING YOUR GAME               |
+|                                              |
+|   Code              K7M 2QX                  |
+|   On your network   192.168.1.20:24642       |
+|   Router            port 24642 is open       |
+|                                              |
+|   Advertise         No  [Yes]                |
+|   Password          ********                 |
+|                                              |
+|                    PLAY                      |
+|                                              |
+|   Anyone can see your game. Only those who   |
+|   know the password can join.                |
++----------------------------------------------+
+```
+
+- **The last lines say what the two choices come to**, as they're changed: "Only friends with the code or your address can join."; "Anyone can see and join your game, and those who do can learn your internet address."; and so on for the four.
+- **Password:** Enter types in it, an empty one is none. It's shown in full while its line is lit, so the host can read it out, and as stars otherwise.
+- **Turning Advertise on for the first time** asks for the name others will see, if the player never chose one.
+- **No service** (offline, the allowance used up, or turned off in Setup): Code says why, and Advertise can't be turned on.
+- **During a story game** it opens from the game menu's Settings, as "Hosting" (a guest's Settings hasn't it), Play then saying "Back to the game". The world goes on under it but for a host who's alone, as under the game menu. **In Super Melee** a "Hosting" button on the setup screen, over Quit.
+
+### Joining: Join a game
+
+New Game, then Join, opens this first. It has both ways in: a code or address at the top, where the light starts, and the open games under it.
+
+```
++----------------------------------------------------+
+|                    JOIN A GAME                     |
+|                                                    |
+|   Enter a code or an address                       |
+|   Your name         Gus                            |
+|                                                    |
+|   OPEN GAMES                                       |
+|   Host          Game           Players             |
+|   Zelnick       Story, 2156     2 of 4   password  |
+|   Fwiffo        Super Melee     1 of 4             |
+|   Talana        Story, 2155     4 of 4   full      |
+|   Burton        Story, 2158     1 of 4   version   |
+|                                                    |
+|               REFRESH      CANCEL                  |
++----------------------------------------------------+
+```
+
+- **Enter a code or an address** opens today's join screen, its Host line called "Code or address"; Port is only for an address.
+- **The list** has eight games to a page, moving on with the light. Those that can be joined come first, by the host's name; full ones and those of another version come after, dimmed, and Enter on one says why it can't be joined. A story game shows its year in the game, so one can see how far it is.
+- **It's fetched as the screen opens and every 15 seconds while it's up**, or at once with Refresh; the light stays on its game.
+- **Empty:** "No open games right now." **Not reached:** "Couldn't get the list. A code or an address may still work."
+- **Enter on a game** joins it: the password's box if it has one, then "Joining Zelnick's game..." with Esc giving it up, then the game, as a join by address shows it.
+
+```
++--------------------------------------+
+|   Zelnick's game has a password.     |
+|   Password     swordfi|              |
+|          JOIN        CANCEL          |
++--------------------------------------+
+```
+
+- **What can go wrong** is said in a box, and then it's back to the list: "Wrong password." (back in its box, the text kept); "The game is full."; "You're banned from this host's games until 3 January, 18:00."; "Couldn't connect: your router or the host's won't allow it. Ask the host for another way (F1 has some)."; "The game has closed."
+- **The same boxes** serve a join by code or address.
 
 ## Kick and ban
 
@@ -63,7 +134,7 @@ Typed by the host in the chat line (T; `docs/plans/chat.md`):
 **Later commands (the owner, 2026-12-30): `/set SETTING VALUES`**, the host changing a setting of the game from the chat. Not part of item 0, but item 0 is built for it: each command is an entry in one table (its name, who may use it, what each of its words may be, what it does), and the completing, `/help`, the answers and the refusals work from that table, so a command added later has them all.
 
 - **Completing it:** `/set ` shows the settings, each with its value now and what it does (the password only as "set" or "none", there and in every list); after one, its values: `on` and `off`, or for a number the range it may have and the value it starts with. `/help set` lists them too.
-- **First settings that fit:** `advertise on` or `off`, `password WORD` or `none` (another way to what the host's choices screen does, from items 5 and 6; a password shows as it's typed), `players 3`, `day 60` (the seconds a game day takes). `/set` alone would list the settings with their values.
+- **First settings that fit:** `advertise on` or `off`, `password WORD` or `none` (another way to what the host screen does, from items 5 and 6; a password shows as it's typed), `players 3`, `day 60` (the seconds a game day takes). `/set` alone would list the settings with their values.
 - **What it needs:** the game's settings (`GameSettings`) are fixed today once a game starts, so each one offered has to be made safe to change while playing: the number of players sets how many connections ENet takes, and the input delay is agreed with each guest as they join. Those kept in the save stay changed.
 
 UQM has nothing like this, so nothing here is ported. The background is `docs/research-lobbies.md`.
@@ -113,11 +184,11 @@ Codes first (items 1 to 4), then the list (5 and 6), then `/set` and the documen
 2. **The service, codes only (M).** Codes, taking one back, changing one, a guest's hashed id and address to the host's game first and its yes or no, swapping addresses, limits, its version. Tests run on this computer without Cloudflare.
 3. **The game's side, without screens (M).** In `src/Crateris.Core/Net/`: a STUN client, a lobby client, the order addresses are tried in. Tests against a local stand-in.
 4. **Codes in the game (M).** The host screen shows the code, which a ban changes; the join screen's Host line takes a code or an address; Setup's Network page can turn it off, and so can `--no-lobby`. The host screen warns when the router's own address isn't a public one (the provider shares it, so a forwarded port won't work); today it says the port is open. The README gets the Tailscale way. **Then stop for the owner to try it with friends.**
-5. **The password, and who's who (M).** The host's choices screen with the password, opened again during a game (the game menu; Super Melee's setup screen); the service passing the password's number and answer on before addresses, and limiting wrong tries; the password typed on the join screen, for the code and the address; bans by key too, with a new password asked for; ids no longer enough to take someone's ship. The checks are the host's game's. It must also settle:
+5. **The password, and who's who (M).** The host screen with its lines and the password, opened again during a game (the game menu's Settings; Super Melee's setup screen); the service passing the password's number and answer on before addresses, and limiting wrong tries; the password's box for whoever joins by code or address; bans by key too, with a new password asked for; ids no longer enough to take someone's ship. The checks are the host's game's. It must also settle:
    - **Joining by address with a password.** A connection not in the game is closed after 10 seconds (`HostConnections`), so a guest told "password needed" leaves, types it and connects again; in Super Melee (`MeleeHost`) too.
    - **A ship with no key yet, or a new key** (an existing save; a player's new computer): the host is asked before the key is set or changed, so nobody claims a ship by its id alone. The guest is told, and tries again after the host's yes.
    - **Loading a save** makes every guest say hello again on the same connection: once let in, a player stays let in for the session, their token used or not.
-6. **Advertising and the list (M).** Advertise on the host's choices screen, for a Super Melee only once it has chat and its commands (`chat.md`'s item 3); the service's list; New Game's third choice, "Open games", with the list and refresh.
+6. **Advertising and the list (M).** The host screen's Advertise line, for a Super Melee only once it has chat and its commands (`chat.md`'s item 3); the service's list; the Join a game screen with the list, before today's join screen.
 7. **`/set` (S to M).** After item 6; which settings, the owner says then.
 8. **Documents (S).** `docs/how-to-try/online.md`, the design's network rows, the README, the release notes.
 
@@ -131,5 +202,6 @@ Answered (2026-12-30): the host chooses whether to advertise and whether to set 
 4. **Names strangers see.** Recommended: no filter or reporting to begin with, only cleaned as chat's are and kept short; whoever runs the service can hide an entry.
 5. **Going public.** `design.md`'s open items want the UQM community and a lawyer asked before a public release. Does advertising wait for them? Recommended: yes, but not codes between friends.
 6. **Chat in Super Melee** (`chat.md`'s item 3) brings the commands there. Needed only before a Super Melee can be advertised.
+7. **Where a game is hosted from.** The further away the host, the more a battle lags. The list could show the host's part of the world ("Europe"), which Cloudflare tells the service. Recommended: yes, the continent only.
 
 For item 4, not before: the owner signs in to Cloudflare on this computer and says yes to the deploy. The service's address is a free `workers.dev` one, which shows the account's subdomain to anyone who looks, unless a domain is wanted.
