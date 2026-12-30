@@ -50,6 +50,11 @@ Typed by the host in the chat line (T; `docs/plans/chat.md`):
 - **Chat opens for a host who's alone** too, for `/bans` and `/unban` (today it says no one else is there).
 - **Super Melee** has no chat yet (`chat.md`'s item 3, which waits for a yes); the commands come to it with that, and until then a Super Melee can't be advertised, as the host couldn't put a stranger out.
 
+**Later commands (the owner, 2026-12-30): `/set SETTING VALUES`**, the host changing a setting of the game from the chat. Not part of item 0, but item 0 is built for it: each command is an entry in one table (its name, who may use it, what each of its words may be, what it does), and Tab, the answers and the refusals work from that table, so a command added later has them all.
+
+- **First settings that fit:** `advertise on` or `off`, `password WORD` or `none` (another way to what the host's choices screen does, from items 5 and 6; a password shows as it's typed), `players 3`, `day 60` (the seconds a game day takes). `/set` alone would list the settings with their values.
+- **What it needs:** the game's settings (`GameSettings`) are fixed today once a game starts, so each one offered has to be made safe to change while playing: the number of players sets how many connections ENet takes, and the input delay is agreed with each guest as they join. Those kept in the save stay changed.
+
 UQM has nothing like this, so nothing here is ported. The background is `docs/research-lobbies.md`.
 
 ## How it works
@@ -91,7 +96,7 @@ So, with the password as the way to choose who gets in:
 
 Codes first (items 1 to 4), then the list (5 to 7). Item 0 needs none of the others and is of use as the game is now; it needs question 3 answered.
 
-0. **Kick and ban in the story game (M).** The commands, Tab completing them, their answers, the list of bans and its file, the refusal at the hello and what the player's told (a protocol change). By id and address; the key, the code and the password join them in items 4 and 5. Tests; a scenario in the network test.
+0. **Kick and ban in the story game (M).** The table of commands (made for `/set` to join later), the commands, Tab completing them, their answers, the list of bans and its file, the refusal at the hello and what the player's told (a protocol change). By id and address; the key, the code and the password join them in items 4 and 5. Tests; a scenario in the network test.
 
 1. **A trial between two real networks (S).** Hole punching with Godot's ENet, addresses swapped by hand, no service: does ENet take the port STUN used, does the opening stay alive for 10 minutes, does a guest get in with UPnP off? Needs a second connection, such as a phone's hotspot, and tells us whether the rest is worth building.
 2. **The service, codes only (M).** Codes, taking one back, changing one, a guest's id and address to the host's game first and its yes or no, swapping addresses, limits, its version. Tests run on this computer without Cloudflare.
@@ -102,7 +107,8 @@ Codes first (items 1 to 4), then the list (5 to 7). Item 0 needs none of the oth
    - **A ship with no key yet, or a new key** (an existing save; a player's new computer): the host is asked before the key is set or changed, so nobody claims a ship by its id alone. The guest is told, and tries again after the host's yes.
    - **Loading a save** makes every guest say hello again on the same connection: once let in, a player stays let in for the session, their token used or not.
 6. **Advertising and the list (M).** Advertise on the host's choices screen, for a Super Melee only once it has chat and its commands (`chat.md`'s item 3); the service's list; New Game's third choice, "Open games", with the list and refresh.
-7. **Documents (S).** `docs/how-to-try/online.md`, the design's network rows, the README, the release notes.
+7. **`/set` (S to M).** After item 6; which settings, the owner says then.
+8. **Documents (S).** `docs/how-to-try/online.md`, the design's network rows, the README, the release notes.
 
 ## Questions for the owner
 
