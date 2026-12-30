@@ -429,8 +429,11 @@ def main():
     if args.version and not re.fullmatch(r"[\w.+-]+", args.version):
         parser.error("--version is letters, digits, dots, pluses and dashes: it's part of the files' names")
 
-    if odd := re.search(r"""[%$@*?;,'"]""", args.out):   # the C# code is built in there, and MSBuild reads these its own way
+    # .NET builds in the output folder, and reads the repository's place in PathMap (a list of a=b).
+    if odd := re.search(r"""[%;,'"]""", args.out):
         parser.error(f"the builds can't be made in {args.out}: .NET can't build in a folder with {odd[0]} in its path (see --out)")
+    if odd := re.search(r"""[%;,="]""", ROOT):
+        parser.error(f"the game can't be built from {ROOT}: .NET can't with {odd[0]} in its path; move the repository")
 
     program = godot()
     templates_version = godot_version(program)
@@ -466,6 +469,8 @@ def main():
                 result = "not started (--wine does): try it on Windows"
             else:
                 result = check(path, name, scratch, content)
+            if STOPPED.is_set():
+                raise Failed(f"the {name} build was stopped")
             final = os.path.join(args.out, os.path.basename(path))   # only a build that passed
             shutil.move(path, final)
             print(f"{BUILDS[name]['preset']}: {final} ({os.path.getsize(final) / 1e6:.0f} MB): {result}", flush=True)
@@ -487,7 +492,8 @@ def main():
 
 if __name__ == "__main__":
     for ending in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
-        signal.signal(ending, stop)
+        if signal.getsignal(ending) != signal.SIG_IGN:   # nohup's: the build goes on without its terminal
+            signal.signal(ending, stop)
     try:
         main()
     except Failed as e:
