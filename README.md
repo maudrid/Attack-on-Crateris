@@ -6,6 +6,10 @@ Attack on Crateris is not The Ur-Quan Masters and is not made or endorsed by Toy
 
 **Status:** in development, not yet playtested. The whole story is built: up to 4 players fly hyperspace, star systems and QuasiSpace together, joining and leaving at will; they land on worlds to mine and catch creatures, play UQM's opening at Earth and the allied starbase, meet and talk to every race, fight UQM's battles together with every race's ship, live through UQM's calendar of events and devices, and reach the Sa-Matra, the last battle, the ending and the credits, all as UQM 0.8.0 does it unless co-op needs otherwise (`docs/differences.md`). On first start the game fetches UQM 0.8.0's official content once. Stage 6a brings UQM's menus: the title and main menu, hosting and joining from it, Setup, the game menu with 50 named save slots and their summaries, loading a game with friends connected, and renaming the captain and ship. Stage 6b brings UQM's star map, with each player's spheres of influence and the other players on it, the autopilot it sets, the title, message and status boxes, and the hyperspace radar. Stage 6c brings the music, the sound effects and the voices. Stage 6d brings Super Melee, UQM's ship-against-ship battles: against the computer, two players at one keyboard, or up to four with friends, who join it as they join a game. Still to come: a pass on the look. See `docs/how-to-try/` to try each stage and `docs/design.md` for the plan.
 
+## Download
+
+The [Releases page](https://github.com/maudrid/Sc2c/releases) has alpha versions for Windows and Linux: unpack the zip, start the game and click Download for the content.
+
 ## License
 
 The engine is free software under the GNU General Public License, version 2 or (at your option) any later version; see `COPYING`. Parts of it are ported from The Ur-Quan Masters source code (also GPL). Its MOD music player is ported from the libmikmod that UQM bundles (GNU LGPL, version 2 or later, used under the GPL as the LGPL allows). The Ur-Quan Masters content is licensed separately under CC BY-NC-SA 2.5 and is not included. The project is non-commercial.

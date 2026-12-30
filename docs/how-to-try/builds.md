@@ -12,7 +12,7 @@ python3 tools/build_release.py --get-templates
 
 This downloads 1.2 GB, checks it against Godot's published SHA-512, keeps only the four files the builds use (about 360 MB, in Godot's `export_templates` folder), and goes on to make the builds. If you have `Godot_v4.7.2-stable_mono_export_templates.tpz` already, name it after `--get-templates` (only its checksum is then fetched). The first build also downloads the .NET runtimes for Linux and Windows from NuGet.
 
-Both builds are made on Linux; the script isn't meant to run on Windows.
+Both builds are made on Linux; on Windows the script only checks one (`--check`, below).
 
 ## Make the builds
 
@@ -30,11 +30,24 @@ Each holds one folder, `Crateris`: the game (`Crateris.x86_64` or `Crateris.exe`
 
 Each zip is unpacked into a scratch folder and started there, with no window, no .NET or Godot on the path and a user folder of its own. It must find its data and say the content is missing; then, with `CRATERIS_CONTENT` set, it must host a game. A build that fails isn't put in `dist/`, nor is one that holds UQM's content or whose code names a folder of this computer. The Windows build is only started with `--wine`, which needs Wine and about 1.2 GB of disk while it runs. Wine isn't Windows, so try the zip on a Windows computer before giving it out.
 
+`python3 tools/build_release.py --check ZIP` checks a zip made earlier in the same way and builds nothing. It runs on Windows too (`python` there), for the Windows zip.
+
 What the script can't see is the window, the sound, the download on first start and joining over a network. Try those by hand:
 
 1. Unpack the zip somewhere outside the repository and start the game from the file manager.
 2. The title and main menu come up, or the content screen if this computer has no content yet. A build uses the same user folder as the game run from the repository, so your saves, settings and content are shared.
 3. New Game, Host; then join from another computer with the same version.
+
+## On GitHub, and a release
+
+`.github/workflows/builds.yml` does all this on GitHub: it makes both zips, starts the Linux one, then starts the Windows one on a Windows computer, without a window. It runs when a push to `main` changes the game or how it's built (or by hand, from the repository's Actions page: *Builds*, *Run workflow*). The zips are kept for two weeks with the run, for those logged in to GitHub.
+
+To release a version:
+
+1. Write its notes, `docs/releases/vVERSION.md` (such as `v0.1.0-alpha.1.md`), commit and push them.
+2. Tag that commit and push the tag: `git tag v0.1.0-alpha.1 && git push origin v0.1.0-alpha.1`.
+
+If both builds pass, the release appears with the zips and the notes on the repository's [Releases page](https://github.com/maudrid/Sc2c/releases). A version with a dash in it (`-alpha.1`) is marked as a pre-release. If something fails, nothing is released: fix it and release the next version.
 
 ## If it doesn't start
 

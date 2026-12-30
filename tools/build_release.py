@@ -15,8 +15,9 @@
     python3 tools/build_release.py --get-templates      first download Godot's export templates (1.2 GB, once)
     python3 tools/build_release.py --get-templates TPZ  or take them from a file you have (its checksum is still fetched)
     python3 tools/build_release.py --wine               also start the Windows build, under Wine
+    python3 tools/build_release.py --check ZIP          build nothing: check a zip made earlier (on Windows, its own)
 
-Runs on Linux and makes both. It needs the .NET 8 SDK, the Godot .NET build
+Runs on Linux and makes both; only --check runs on Windows too. It needs the .NET 8 SDK, the Godot .NET build
 (GODOT names it; godot-mono if unset, else godot) and that version's .NET
 export templates, of which --get-templates installs the four files used. The
 first build downloads the .NET runtimes for both systems from NuGet.
@@ -55,6 +56,8 @@ SOURCE = "https://github.com/maudrid/Sc2c"
 DOWNLOADS = "https://github.com/godotengine/godot-builds/releases/download"
 CONTENT = "uqm-0.8.0-content.uqm"
 MAPPED = "/crateris"   # what the assemblies call the repository's folder
+ON_WINDOWS = os.name == "nt"
+ENDINGS = [getattr(signal, name) for name in ("SIGINT", "SIGTERM", "SIGHUP") if hasattr(signal, name)]   # Windows has no SIGHUP
 STOPPED = threading.Event()   # the script was told to stop
 NO_CONTENT = 3   # the game's exit code without the content package (docs/how-to-try/content-stage.md)
 
@@ -138,7 +141,7 @@ func _init():
 
 def stop(*_):
     """Ctrl-C, a kill or a closed terminal: ends what the script started, then the script, its scratch folders removed."""
-    for ending in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+    for ending in ENDINGS:
         signal.signal(ending, signal.SIG_IGN)   # one is enough
     STOPPED.set()
     sys.exit("build_release: stopped")
@@ -359,8 +362,23 @@ def end_wine(prefix):
         time.sleep(0.1)
 
 
+def build_of(path):
+    """Which build a zip is, by its name, and whether this computer can start it."""
+    name = next((name for name in BUILDS if os.path.basename(path).endswith(f"-{name}-x86_64.zip")), None)
+    if not name:
+        raise Failed(f"--check: {path} isn't named as a build is (crateris-VERSION-linux-x86_64.zip or -windows-)")
+    if not os.path.isfile(path):
+        raise Failed(f"--check names {path}, which doesn't exist")
+    if ON_WINDOWS and name != "windows":
+        raise Failed(f"--check: the {name} build can't be started on Windows")
+    if name == "windows" and not ON_WINDOWS and not shutil.which("wine"):
+        raise Failed("--check: the Windows build needs Windows, or Wine, which isn't installed")
+    return name
+
+
 def check(path, name, scratch, content):
     """Starts a packed build in a folder of its own, as a player's computer would have it; what it could do."""
+    wine = name == "windows" and not ON_WINDOWS
     place = os.path.join(scratch, f"check-{name}")
     unpack(path, place)
     home = os.path.join(place, "home")
@@ -368,7 +386,11 @@ def check(path, name, scratch, content):
     command = [os.path.join(place, "Crateris", BUILDS[name]["executable"])]
     # Nothing of this computer's: no .NET or Godot on the path, none of the game's variables, no display.
     env = {"PATH": "/usr/bin:/bin", "HOME": home, "XDG_DATA_HOME": os.path.join(home, "data")}
-    if name == "windows":
+    if ON_WINDOWS:
+        system = os.environ["SystemRoot"]
+        env = {"SystemRoot": system, "PATH": os.path.join(system, "System32"), "USERPROFILE": home,
+               "APPDATA": home, "LOCALAPPDATA": home, "TEMP": home, "TMP": home}
+    if wine:
         command.insert(0, shutil.which("wine"))
         env |= {"WINEPREFIX": os.path.join(home, "wine"), "WINEDEBUG": "-all", "WINEDLLOVERRIDES": "mshtml="}   # no Gecko; .NET needs mscoree
 
@@ -378,7 +400,7 @@ def check(path, name, scratch, content):
 
     def at(file):
         """A file in the scratch folder as the game takes it: whole, as an exported game works in its own folder."""
-        return ("Z:" if name == "windows" else "") + os.path.join(place, file)
+        return ("Z:" if wine else "") + os.path.join(place, file)
 
     def play(*args):
         # Into a file: Wine's services would hold a pipe open after the game.
@@ -390,7 +412,7 @@ def check(path, name, scratch, content):
             while process.poll() is None and not late:
                 late = STOPPED.wait(0.1) or time.monotonic() > until
             if late:
-                os.killpg(process.pid, signal.SIGKILL)
+                process.kill() if ON_WINDOWS else os.killpg(process.pid, signal.SIGKILL)
                 process.wait()
             out.seek(0)
             said = out.read().decode(errors="replace")
@@ -414,7 +436,7 @@ def check(path, name, scratch, content):
             raise Failed(f"the {name} build started but hosted no game:\n{said[-3000:]}")
         return "starts and hosts a game"
     finally:
-        if name == "windows":
+        if wine:
             end_wine(env["WINEPREFIX"])
 
 
@@ -425,9 +447,20 @@ def main():
     parser.add_argument("--out", default=os.path.join(ROOT, "dist"), type=os.path.abspath)
     parser.add_argument("--get-templates", nargs="?", const="", metavar="TPZ")
     parser.add_argument("--wine", action="store_true")
+    parser.add_argument("--check", metavar="ZIP")
     args = parser.parse_args()
     if args.version and not re.fullmatch(r"[\w.+-]+", args.version):
         parser.error("--version is letters, digits, dots, pluses and dashes: it's part of the files' names")
+
+    if args.check:
+        name = build_of(args.check)
+        content = content_package()
+        os.makedirs(args.out, exist_ok=True)
+        with tempfile.TemporaryDirectory(prefix=".checking-", dir=args.out, ignore_cleanup_errors=True) as scratch:
+            print(f"{BUILDS[name]['preset']}: {args.check}: {check(args.check, name, scratch, content)}")
+        return
+    if ON_WINDOWS:
+        parser.error("the builds are made on Linux; on Windows this only checks one (--check ZIP)")
 
     # .NET builds in the output folder, and reads the repository's place in PathMap (a list of a=b).
     if odd := re.search(r"""[%;,'"]""", args.out):
@@ -491,7 +524,7 @@ def main():
 
 
 if __name__ == "__main__":
-    for ending in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+    for ending in ENDINGS:
         if signal.getsignal(ending) != signal.SIG_IGN:   # nohup's: the build goes on without its terminal
             signal.signal(ending, stop)
     try:
