@@ -393,7 +393,7 @@ def main():
     parser.add_argument("--only", help="the pictures whose names start with these, commas between them")
     parser.add_argument("--list", action="store_true", help="the pictures' names")
     parser.add_argument("--out", default=os.path.join(ROOT, "docs", "screenshots"), help="the folder they go to")
-    parser.add_argument("--jobs", type=int, default=2, help="pictures at a time (4)")
+    parser.add_argument("--jobs", type=int, default=2, help="pictures at a time (2)")
     args = parser.parse_args()
     names = list(SHOTS)
     if args.only is not None:
