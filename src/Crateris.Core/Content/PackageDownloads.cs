@@ -39,14 +39,15 @@ public sealed record DownloadResult(DownloadOutcome Outcome, IReadOnlyList<strin
 /// each optional add-on the player ticked. A required package that fails stops
 /// the run; an optional one that fails is noted and the next is tried, as
 /// the game doesn't need it. Cancelling stops the whole run. Each step's
-/// starting callback runs on the caller's synchronization context (the
-/// game's main thread), as the run's own code after each download does.
+/// callbacks, as it starts and once it's in place or has failed (with why),
+/// run on the caller's synchronization context (the game's main thread), as
+/// the run's own code after each download does.
 /// </summary>
 public static class PackageDownloads
 {
     public static async Task<DownloadResult> Run(HttpClient http, IReadOnlyList<DownloadStep> steps,
         Action<DownloadStep>? starting = null, IProgress<InstallProgress>? progress = null,
-        CancellationToken cancel = default, TimeSpan? stallTimeout = null)
+        CancellationToken cancel = default, TimeSpan? stallTimeout = null, Action<DownloadStep, string?>? ended = null)
     {
         var problems = new List<string>();
         var installed = new List<OfficialPackage>();
@@ -64,6 +65,7 @@ public static class PackageDownloads
                 else
                     await ContentInstaller.Download(http, step.Package, step.Destination, progress, cancel, stallTimeout);
                 installed.Add(step.Package);
+                ended?.Invoke(step, null);
             }
             catch (OperationCanceledException) when (cancel.IsCancellationRequested)
             {
@@ -72,6 +74,7 @@ public static class PackageDownloads
             catch (ContentPackageException e)
             {
                 problems.Add(e.Message);
+                ended?.Invoke(step, e.Message);
                 if (step.Required)
                     return new DownloadResult(DownloadOutcome.RequiredFailed, problems, installed);
             }

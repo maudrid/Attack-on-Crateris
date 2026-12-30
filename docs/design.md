@@ -142,26 +142,28 @@ Guests connect over the internet to the host's game. The host always plays too: 
 
 ## First-run content download
 
-The engine ships without UQM content. On first run the player sees one screen with the notice below and a **Download** button.
+The engine ships without UQM content. On first run the player sees one screen with the notice below, the files and a **Download** button.
 
-- **What is fetched:** the official UQM 0.8.0 packages from the UQM project's SourceForge downloads (`https://sourceforge.net/projects/sc2/files/UQM/0.8/`): `uqm-0.8.0-content.uqm` (required, 11.5 MB), and optionally `uqm-0.8.0-voice.uqm` (the 3DO voiceovers, 115 MB) and `uqm-0.8.0-3domusic.uqm` (3DO music, 19 MB) as tick boxes, unticked. Since 2026-11-06 (the owner's request, changing content stage decision 2) they can be downloaded now, on the first-run screen or later from the about screen, and are kept unchanged; stage 6c's sound plays them.
-- **Files the player already has:** "Use files I already have" takes a folder and copies from it the content and the ticked add-ons, unchanged, with the same check (content stage, decision 3; a folder rather than the content's file alone since 2026-12-30, the owner's design). It looks in the folder itself and in UQM's own folders for them inside it (`packages`, `addons`), so an installed UQM's `content` folder will do. Without the content there it says so and copies nothing; a ticked add-on that isn't there is offered as a download. The download stays the main path.
+- **The screen** (the owner's layout, 2026-12-30): the notice's first paragraph; a section with a row for each file (a tick box, needed or optional, its size, what it is, and "Not found locally", "Found locally", or how its download or copy goes) and under them **Download**, whose size counts the ticked files that weren't found, and **Use files I already have...**; then **Play**, which waits for the content and is what starts the game, and **Quit**; then the notice's other two paragraphs, smaller.
+
+- **What is fetched:** the official UQM 0.8.0 packages from the UQM project's SourceForge downloads (`https://sourceforge.net/projects/sc2/files/UQM/0.8/`): `uqm-0.8.0-content.uqm` (required, 11.5 MB), and optionally `uqm-0.8.0-voice.uqm` (the 3DO voiceovers, 115 MB) and `uqm-0.8.0-3domusic.uqm` (3DO music, 19 MB), with tick boxes, unticked; the content's is ticked and can't be changed. Since 2026-11-06 (the owner's request, changing content stage decision 2) they can be downloaded now, on the first-run screen or later from the about screen, and are kept unchanged; stage 6c's sound plays them.
+- **Files the player already has:** "Use files I already have" takes a folder and copies from it the content and the ticked add-ons, unchanged, with the same check (content stage, decision 3; a folder rather than the content's file alone since 2026-12-30, the owner's design). It looks in the folder itself and in UQM's own folders for them inside it (`packages`, `addons`), so an installed UQM's `content` folder will do. Each file's row says whether it was found; without the content there the screen says so too. What's ticked and found is copied at once, one found but not ticked is copied if it's ticked later, and Download is left with the ticked files that weren't found. The download stays the main path.
 - **Needed to play:** hosting or joining needs the content, since the host decides contact by the sprites' shapes (content stage, decision 4).
 - **Checks:** each file's SHA-256 is pinned in the engine; a file that doesn't match is deleted and the player is told. Files are stored unchanged, so their own copyright notices stay intact.
 - **No "I agree":** CC BY-NC-SA 2.5 needs no acceptance, and section 4a forbids adding terms that restrict it. The button says Download, not Accept.
 - **Where else the notice appears:** the about screen (F1), so it stays available after the first run. The README has its credits, copyright line and license link too.
 
-The notice, which the game shows word for word (a test compares them). A lawyer hasn't checked it yet (Open items). The buttons' titles and sizes come from the packages:
+The notice, which the game shows word for word (a test compares them). A lawyer hasn't checked it yet (Open items). The files' rows, between its first paragraph and the others on the first-run screen, get their sizes from the packages:
 
 > **Game content from The Ur-Quan Masters**
 >
-> To play, Attack on Crateris needs the content of The Ur-Quan Masters 0.8.0: graphics, sounds, music, dialogue and voiceovers. It will be downloaded from the official Ur-Quan Masters project.
+> To play, Attack on Crateris needs the game content of The Ur-Quan Masters 0.8.0. The voiceovers and music from the 3DO version are optional. All of it comes from the official Ur-Quan Masters project.
 >
 > The content is copyright © 1992, 1993, 2002 Toys for Bob, Inc. or its respective creators. The game was created by Paul Reiche III and Fred Ford. It is licensed under the Creative Commons Attribution-NonCommercial-ShareAlike 2.5 license (https://creativecommons.org/licenses/by-nc-sa/2.5/). You may not use it commercially.
 >
 > Attack on Crateris is a separate, free program under the GNU GPL (version 2 or later). It is not made or endorsed by Toys for Bob, Paul Reiche III, Fred Ford or The Ur-Quan Masters project.
 >
-> [ ] Voiceovers (115 MB)  [ ] 3DO music (19 MB)
+> [x] Game content (needed, 11.5 MB)  [ ] 3DO voiceovers (optional, 115.2 MB)  [ ] 3DO music (optional, 19.0 MB)
 >
 > **Download (11.5 MB)**
 

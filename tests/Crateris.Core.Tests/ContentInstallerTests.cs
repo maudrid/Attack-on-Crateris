@@ -626,7 +626,7 @@ public sealed class ContentInstallerTests : IDisposable
         int start = Array.FindIndex(lines, l => l == $"> **{ContentNotice.Title}**");
         Assert.True(start >= 0, "the design's notice title isn't the game's");
         var paragraphs = lines.Skip(start + 1)
-            .TakeWhile(l => l.StartsWith('>') && !l.StartsWith("> [ ]") && !l.StartsWith("> **Download"))
+            .TakeWhile(l => l.StartsWith('>') && !l.StartsWith("> [x]") && !l.StartsWith("> **Download"))
             .Select(l => l.TrimStart('>').Trim())
             .Where(l => l.Length > 0)
             .ToList();

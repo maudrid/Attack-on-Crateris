@@ -1,0 +1,303 @@
+// Attack on Crateris
+// Copyright (C) 2026 Attack on Crateris contributors.
+//
+// This program is free software; you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation; either version 2 of the License, or
+// (at your option) any later version.
+
+using System.Net;
+using System.Security.Cryptography;
+using Crateris.Core.Content;
+
+namespace Crateris.Core.Tests;
+
+/// <summary>
+/// The first-run screen's rules (<see cref="FirstRunFiles"/>): what's found,
+/// what Download would fetch, what's copied from the player's folder, and
+/// when the game can start. The packages are small stand-ins, downloaded
+/// from a handler that answers in place of the network.
+/// </summary>
+[Trait("Topic", "content")]
+public sealed class FirstRunFilesTests : IDisposable
+{
+    private readonly string _dir = Path.Combine(Path.GetTempPath(), $"crateris-first-run-{Guid.NewGuid():N}");
+    private readonly Dictionary<string, byte[]> _bytes = new();
+    private readonly HashSet<string> _broken = new();   // downloads that fail
+    private readonly List<string> _asked = new();       // the files asked of the network
+    private readonly OfficialPackage _content, _voice, _music;
+    private readonly FirstRunFiles _files;
+    private readonly HttpClient _http;
+    private Action<string>? _downloading;
+
+    public FirstRunFilesTests()
+    {
+        _content = Package("content", 1000);
+        _voice = Package("voice", 5000);
+        _music = Package("music", 300);
+        _files = New();
+        _http = new HttpClient(new Network(this));
+    }
+
+    private FirstRunFiles New() => new(User, OfficialPackages.StoredPath(User, _content), _content, new[] { _voice, _music });
+
+    private string User => Path.Combine(_dir, "user");
+
+    private OfficialPackage Package(string name, int size)
+    {
+        byte[] bytes = _bytes[name + ".uqm"] = RandomNumberGenerator.GetBytes(size);
+        return new OfficialPackage(name, name + ".uqm", size, Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant(), $"http://test/{name}.uqm");
+    }
+
+    private sealed class Network : HttpMessageHandler
+    {
+        private readonly FirstRunFilesTests _test;
+        public Network(FirstRunFilesTests test) => _test = test;
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancel)
+        {
+            string name = request.RequestUri!.AbsolutePath.TrimStart('/');
+            _test._asked.Add(name);
+            _test._downloading?.Invoke(name);
+            cancel.ThrowIfCancellationRequested();
+            return Task.FromResult(_test._broken.Contains(name) ? new HttpResponseMessage(HttpStatusCode.NotFound)
+                : new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(_test._bytes[name]) });
+        }
+    }
+
+    // A folder of the player's with these files; one named with a ! is a wrong file.
+    private string Folder(params string[] names)
+    {
+        string folder = Path.Combine(_dir, "own" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        foreach (string name in names)
+            File.WriteAllBytes(Path.Combine(folder, name.TrimStart('!') + ".uqm"), name[0] == '!' ? new byte[] { 1 } : _bytes[name + ".uqm"]);
+        return folder;
+    }
+
+    private void PutInPlace(OfficialPackage package)
+    {
+        string at = OfficialPackages.StoredPath(User, package);
+        Directory.CreateDirectory(Path.GetDirectoryName(at)!);
+        File.WriteAllBytes(at, _bytes[package.FileName]);
+    }
+
+    private Task<string?> Get(bool download, CancellationToken cancel = default) => _files.Get(_http, download, () => { }, cancel);
+
+    private (PackageState Content, PackageState Voice, PackageState Music) States =>
+        (_files.StateOf(_content), _files.StateOf(_voice), _files.StateOf(_music));
+
+    [Fact]
+    public async Task TheDownloadIsWhatsTickedAndTheGameWaitsForTheContent()
+    {
+        Assert.Equal((PackageState.NotFound, PackageState.NotFound, PackageState.NotFound), States);
+        Assert.Equal(1000, _files.DownloadSize);
+        Assert.True(_files.IsTicked(_content) && !_files.CanTick(_content));   // needed: always ticked
+        _files.Tick(_voice, true);
+        Assert.Equal(6000, _files.DownloadSize);
+        _files.Tick(_music, true);
+        Assert.Equal(6300, _files.DownloadSize);
+        _files.Tick(_voice, false);
+        Assert.Equal(1300, _files.DownloadSize);
+        Assert.False(_files.CanPlay);
+
+        Assert.Null(await Get(download: true));
+        Assert.Equal(new[] { "content.uqm", "music.uqm" }, _asked);
+        Assert.Equal((PackageState.Downloaded, PackageState.NotFound, PackageState.Downloaded), States);
+        Assert.True(_files.CanPlay);
+        Assert.Equal(0, _files.DownloadSize);
+        Assert.False(_files.CanTick(_music));   // it's here
+        _files.Tick(_voice, true);              // one more, after
+        Assert.Equal(5000, _files.DownloadSize);
+        Assert.True(_files.CanPlay);
+    }
+
+    [Fact]
+    public async Task AFoldersFilesAreFoundAndCopiedAndTheDownloadIsTheRest()
+    {
+        _files.Tick(_voice, true);
+        _files.Tick(_music, true);
+        Assert.True(_files.LookIn(Folder("content", "music")));
+        Assert.Equal((PackageState.Found, PackageState.NotFound, PackageState.Found), States);
+        Assert.Equal(5000, _files.DownloadSize);   // the voice alone
+        Assert.True(_files.HasCopies);
+
+        Assert.Null(await Get(download: false));
+        Assert.Empty(_asked);   // nothing from the network
+        Assert.Equal((PackageState.Found, PackageState.NotFound, PackageState.Found), States);
+        Assert.True(_files.CanPlay);
+        Assert.False(_files.HasCopies);
+        Assert.Equal(_bytes["music.uqm"], File.ReadAllBytes(OfficialPackages.StoredPath(User, _music)));
+
+        Assert.Null(await Get(download: true));
+        Assert.Equal(new[] { "voice.uqm" }, _asked);
+        Assert.Equal(PackageState.Downloaded, _files.StateOf(_voice));
+    }
+
+    [Fact]
+    public async Task AFolderWithoutTheContentGivesWhatItHas()
+    {
+        _files.Tick(_music, true);
+        Assert.False(_files.LookIn(Folder("music")));
+        Assert.Equal((PackageState.NotFound, PackageState.NotFound, PackageState.Found), States);
+        Assert.Equal(1000, _files.DownloadSize);
+        Assert.Null(await Get(download: false));
+        Assert.False(_files.CanPlay);
+        Assert.Null(await Get(download: true));
+        Assert.Equal(new[] { "content.uqm" }, _asked);
+        Assert.True(_files.CanPlay);
+        Assert.True(_files.LookIn(Folder()));   // the content is here already: none is missed
+    }
+
+    [Fact]
+    public async Task OneTickedAfterTheFolderIsCopiedNotDownloaded()
+    {
+        _files.LookIn(Folder("content", "voice"));
+        Assert.Equal(PackageState.Found, _files.StateOf(_voice));   // found, if not wanted yet
+        await Get(download: false);
+        Assert.False(_files.IsHere(_voice));   // one not ticked is left where it is
+        Assert.False(_files.HasCopies);
+        _files.Tick(_voice, true);
+        Assert.Equal(0, _files.DownloadSize);
+        Assert.True(_files.HasCopies);
+        Assert.Null(await Get(download: false));
+        Assert.True(_files.IsHere(_voice));
+        Assert.Empty(_asked);
+    }
+
+    [Fact]
+    public async Task AnotherFolderIsLookedInAfresh()
+    {
+        _files.LookIn(Folder("voice"));
+        Assert.Equal(PackageState.Found, _files.StateOf(_voice));
+        _files.LookIn(Folder("content"));
+        Assert.Equal((PackageState.Found, PackageState.NotFound, PackageState.NotFound), States);
+        await Get(download: false);
+        Assert.True(_files.CanPlay);
+    }
+
+    [Fact]
+    public async Task AWrongFileIsToBeDownloadedInstead()
+    {
+        _files.Tick(_voice, true);
+        _files.Tick(_music, true);
+        _files.LookIn(Folder("content", "!voice", "music"));
+        string? problem = await Get(download: false);
+        Assert.Contains("isn't the official UQM 0.8.0 voice", problem);
+        Assert.Equal((PackageState.Found, PackageState.Unusable, PackageState.Found), States);
+        Assert.Equal(5000, _files.DownloadSize);
+        Assert.False(_files.HasCopies);   // not tried again
+        Assert.True(_files.CanPlay);      // it isn't needed
+        Assert.Null(await Get(download: true));
+        Assert.Equal(PackageState.Downloaded, _files.StateOf(_voice));
+    }
+
+    [Fact]
+    public async Task AWrongContentIsDownloadedAndTheRestStillCopied()
+    {
+        _files.Tick(_music, true);
+        _files.LookIn(Folder("!content", "music"));
+        Assert.NotNull(await Get(download: false));
+        Assert.Equal((PackageState.Unusable, PackageState.NotFound, PackageState.Found), States);
+        Assert.False(_files.CanPlay);
+        Assert.Equal(1000, _files.DownloadSize);
+        Assert.Null(await Get(download: true));
+        Assert.Equal(new[] { "content.uqm" }, _asked);   // the music copied in the same run
+        Assert.True(_files.IsHere(_music) && _files.CanPlay);
+    }
+
+    [Fact]
+    public async Task AFailedDownloadIsSaidAndCanBeTriedAgain()
+    {
+        _files.Tick(_music, true);
+        _broken.Add("music.uqm");
+        Assert.Contains("404", await Get(download: true));
+        Assert.Equal((PackageState.Downloaded, PackageState.NotFound, PackageState.DownloadFailed), States);
+        Assert.True(_files.CanPlay);
+        Assert.Equal(300, _files.DownloadSize);
+        _broken.Clear();
+        Assert.Null(await Get(download: true));
+        Assert.Equal(PackageState.Downloaded, _files.StateOf(_music));
+        Assert.Equal(new[] { "content.uqm", "music.uqm", "music.uqm" }, _asked);   // the content once
+    }
+
+    [Fact]
+    public async Task ACancelledRunKeepsWhatCameAndLocksNothing()
+    {
+        using var cancel = new CancellationTokenSource();
+        _files.Tick(_voice, true);
+        _downloading = name =>
+        {
+            Assert.True(_files.Busy);
+            Assert.False(_files.CanPlay || _files.CanTick(_voice));
+            if (name != "voice.uqm")
+                return;
+            Assert.Equal((PackageState.Downloaded, PackageState.Downloading, PackageState.NotFound), States);   // each said as it comes
+            cancel.Cancel();
+        };
+        Assert.Equal("Cancelled.", await Get(download: true, cancel.Token));
+        Assert.False(_files.Busy);
+        Assert.Equal((PackageState.Downloaded, PackageState.NotFound), (_files.StateOf(_content), _files.StateOf(_voice)));
+        Assert.True(_files.CanPlay && _files.CanTick(_voice));
+        Assert.Equal(5000, _files.DownloadSize);
+    }
+
+    [Fact]
+    public async Task ACancelledCopyIsLeftToBeDownloadedOrChosenAgain()
+    {
+        using var cancel = new CancellationTokenSource();
+        cancel.Cancel();
+        string folder = Folder("content");
+        _files.LookIn(folder);
+        Assert.Equal(0, _files.DownloadSize);
+        Assert.Equal("Cancelled.", await Get(download: false, cancel.Token));
+        Assert.Equal(PackageState.NotFound, _files.StateOf(_content));
+        Assert.Equal(1000, _files.DownloadSize);   // a way on: Download, or the folder again
+        _files.LookIn(folder);
+        Assert.Null(await Get(download: false));
+        Assert.True(_files.CanPlay);
+    }
+
+    [Fact]
+    public async Task AnAddonTheAboutScreenGotIsHere()
+    {
+        _files.Tick(_music, true);
+        PutInPlace(_music);
+        Assert.Equal((PackageState.Found, 1000L), (_files.StateOf(_music), _files.DownloadSize));
+        PutInPlace(_voice);   // one not ticked: it'll be used all the same, so it shows ticked
+        Assert.True(_files.IsTicked(_voice) && !_files.CanTick(_voice));
+
+        // Both screens fetching one at once: refused here, there meanwhile: not a problem.
+        File.Delete(OfficialPackages.StoredPath(User, _music));
+        _broken.Add("music.uqm");
+        _downloading = name =>
+        {
+            if (name == "music.uqm")
+                PutInPlace(_music);
+        };
+        Assert.Null(await Get(download: true));
+        Assert.Equal(PackageState.Found, _files.StateOf(_music));
+    }
+
+    [Fact]
+    public async Task ContentThatCantBeOpenedIsGotAgain()
+    {
+        PutInPlace(_content);
+        Assert.False(New().CanPlay);   // the screen is up because the one that's there couldn't be used
+        _files.LookIn(Folder("content"));
+        await Get(download: false);
+        Assert.True(_files.CanPlay);
+        _files.ContentRefused();
+        Assert.False(_files.CanPlay || _files.HasCopies);
+        Assert.Equal((PackageState.NotFound, 1000L), (_files.StateOf(_content), _files.DownloadSize));
+        Assert.Null(await Get(download: true));
+        Assert.True(_files.CanPlay);
+    }
+
+    public void Dispose()
+    {
+        _http.Dispose();
+        if (Directory.Exists(_dir))
+            Directory.Delete(_dir, true);
+    }
+}
