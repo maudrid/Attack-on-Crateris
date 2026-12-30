@@ -604,7 +604,7 @@ public partial class AddonRow : VBoxContainer
     {
     }
 
-    private bool _done;   // the status says the add-on was got
+    private bool _saysPlay;   // the status says the add-on is used once Play is chosen
 
     public OfficialPackage Package => _package;
 
@@ -616,15 +616,15 @@ public partial class AddonRow : VBoxContainer
 
     /// <summary>
     /// Shows whether the add-on is here now (the first-run screen may have
-    /// fetched it since); what was said as one was got ("used once you
-    /// choose Play") goes, as Play may have been chosen since.
+    /// fetched it since); "used once you choose Play" goes once Play has
+    /// been chosen.
     /// </summary>
     public void Refresh()
     {
         if (_cancelButton.Visible)
             return;   // a download or copy is under way
-        if (_done)
-            _status.Visible = _done = false;
+        if (_saysPlay && BeforePlay?.Invoke() != true)
+            _status.Visible = _saysPlay = false;
         bool have = _userFolder != "" && OfficialPackages.IsInstalled(_userFolder, _package);
         _title.Text = have ? $"{_package.Title}: here" : $"{_package.Title}: not here";
         _download.Visible = _useFile.Visible = !have;
@@ -688,13 +688,13 @@ public partial class AddonRow : VBoxContainer
     {
         _download.Disabled = _useFile.Disabled = false;
         _cancelButton.Visible = _bar.Visible = false;
-        _status.Text = problem ?? (BeforePlay?.Invoke() == true ? "Done: used once you choose Play."
+        _saysPlay = problem == null && BeforePlay?.Invoke() == true;
+        _status.Text = problem ?? (_saysPlay ? "Done: used once you choose Play, if it's still ticked."
             : "Done: used from the game's next start (the add-ons are loaded as it starts), if Setup's Sound page has it on.");
         if (problem != null)
             GD.PrintErr(problem);
         Refresh();
-        _done = problem == null;
-        if (_done)
+        if (problem == null)
             Fetched?.Invoke();
     }
 }
