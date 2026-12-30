@@ -223,7 +223,7 @@ Codes first (items 1 to 4), then the list (5 and 6), then `/set` and the documen
    - **Joining by address with a password.** A connection not in the game is closed after 10 seconds (`HostConnections`), so a guest told "password needed" leaves, types it and connects again; in Super Melee (`MeleeHost`) too.
    - **A ship with no key yet, or a new key** (an existing save; a player's new computer): the host is asked before the key is set or changed, so nobody claims a ship by its id alone. The guest is told, and tries again after the host's yes.
    - **Loading a save** makes every guest say hello again on the same connection: once let in, a player stays let in for the session, their token used or not.
-6. **Advertising and the list (M).** The host screen's Advertise line, for a Super Melee only once it has chat and its commands (`chat.md`'s item 3); the service's list, with the ping estimated; the Join a game screen with the list, before today's join screen; the real ping logged beside the estimate.
+6. **Advertising and the list (M).** The host screen's Advertise line, for a Super Melee only once its chat has the commands (question 6); the service's list, with the ping estimated; the Join a game screen with the list, before today's join screen; the real ping logged beside the estimate.
 7. **`/set` (S to M).** After item 6; which settings, the owner says then.
 8. **Documents (S).** `docs/how-to-try/online.md`, the design's network rows, the README, the release notes.
 
@@ -241,8 +241,8 @@ Between the owner's desktop behind their home router and a laptop on a phone's h
 - **ENet takes the port STUN used**, once the STUN socket is closed, as host (`CreateServer`) and as guest (`localPort`).
 - **The traffic** (200 bytes 24 times a second each way, 15 or 20 s a run): 1 of 2,418 packets lost; the round trip 48 to 49 ms in the middle, 95% under 76 to 90 ms but for one run's 214.
 - **Both networks were of the easy kind:** each kept the game's port number, and gave two STUN servers the same address. So it says nothing of networks that give each destination another port, where the plan has the join fail and say so.
-- **The keepalive wasn't shown to be needed here:** the punching packets alone got the guest in after 10 minutes, as these networks give the same port again. It stays in the plan for routers that wouldn't.
-- **Not tried:** two home routers (item 4's stop, with friends, does that), IPv6, a host's router restarting.
+- **The keepalive wasn't shown to be needed here:** the guest got in after 10 minutes without it. Either the opening lasted, or the punching packets made it again on the same port; the trial can't tell which. It stays in the plan for routers that wouldn't.
+- **Not tried:** whether an opening itself stays alive for 10 minutes (above), two home routers (item 4's stop, with friends, does that), IPv6, a host's router restarting.
 
 ## Questions for the owner
 
