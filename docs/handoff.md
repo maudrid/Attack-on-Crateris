@@ -93,6 +93,6 @@ Smaller items left for later stages are notes under the items that own them in t
   - tests: `python3 tools/run_tests.py` (`--changed` while working; `--map` to remake `tests/topic-map.json`)
   - build: `dotnet build game/Crateris.Game.csproj`
   - data checks: `UQM_SC2=$(realpath ../uqm-0.8.0/sc2) python3 tools/extract/test_data.py`
-  - the documents' pictures: `python3 tools/screenshots.py` (all retaken on 2026-12-29; `--jobs 2` on the owner's laptop, as a picture with a guest is two games: see *Memory*; `docs/screenshots/README.md`). Retake them when the game's look changes.
+  - the documents' pictures: `python3 tools/screenshots.py` (all retaken on 2026-12-29; two at a time, as a picture with a guest is two games: see *Memory*; `docs/screenshots/README.md`). Retake them when the game's look changes.
   - the builds players download: `python3 tools/build_release.py --wine` (`docs/how-to-try/builds.md`; `--get-templates` once on a new computer, 1.2 GB; about a minute)
   - network: `python3 tools/test_network.py` (about a minute and a half, its scenarios side by side; `--list` names them, `--only NAME[,NAME]` runs some alone, `--jobs N` sets how many Godot processes run at once)

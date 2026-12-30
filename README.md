@@ -65,7 +65,7 @@ Windows may say it protected your PC, as the game isn't signed: choose *More inf
 | Arrows | Turn and thrust; move in menus |
 | Enter | Select |
 | Space, Shift | Fire, special weapon |
-| Esc | Open the menu, or go back. **In a battle: retreat** |
+| Esc | Open the menu, or go back. **In a battle: retreat**, where that's allowed |
 | F1, F11, F10 | All the keys, fullscreen, quit |
 
 ## Play with friends

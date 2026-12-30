@@ -13,7 +13,7 @@
     python3 tools/screenshots.py --only stage4b     those whose names start so (commas between several)
     python3 tools/screenshots.py --list             their names
     python3 tools/screenshots.py --out DIR          into DIR, not docs/screenshots
-    python3 tools/screenshots.py --jobs N           N pictures at a time (4)
+    python3 tools/screenshots.py --jobs N           N pictures at a time (2; one with a guest is two games, about 1 GB)
 
 Build the game first (dotnet build game/Crateris.Game.csproj). GODOT names
 the Godot .NET build (godot-mono if unset). CRATERIS_CONTENT is the UQM
@@ -393,7 +393,7 @@ def main():
     parser.add_argument("--only", help="the pictures whose names start with these, commas between them")
     parser.add_argument("--list", action="store_true", help="the pictures' names")
     parser.add_argument("--out", default=os.path.join(ROOT, "docs", "screenshots"), help="the folder they go to")
-    parser.add_argument("--jobs", type=int, default=4, help="pictures at a time (4)")
+    parser.add_argument("--jobs", type=int, default=2, help="pictures at a time (4)")
     args = parser.parse_args()
     names = list(SHOTS)
     if args.only is not None:
