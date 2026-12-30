@@ -1438,6 +1438,57 @@ public sealed class HostSession : IHosted
         return done;
     }
 
+    /// <summary>
+    /// How many messages the host takes from a guest at once, and how many a
+    /// second after that: twice what the guest's own game lets go
+    /// (<see cref="PlayerChat.Burst"/>), as the network can bunch them.
+    /// </summary>
+    public const int ChatBurst = 2 * PlayerChat.Burst;
+    public const double ChatPerSecond = 2 * PlayerChat.PerSecond;
+
+    // The chat (docs/plans/chat.md): the messages to send on, and how fast each guest's connection sends them, with
+    // whether it's over that (said in the log once each time).
+    private readonly List<ChatMessage> _chat = new();
+    private readonly Dictionary<long, (ChatRate Rate, bool Over)> _chatRates = new();
+
+    /// <summary>
+    /// A guest wrote something to everyone: false, dropped, from a peer not
+    /// in the game, with nothing in it, or too soon after its others.
+    /// </summary>
+    public bool GuestChat(long peer, string text)
+    {
+        if (!_peers.TryGetValue(peer, out var id))
+            return false;
+        var (rate, over) = _chatRates.TryGetValue(peer, out var known) ? known : (new ChatRate(ChatBurst, ChatPerSecond), false);
+        bool goes = rate.Take(_connections.Clock());
+        _chatRates[peer] = (rate, !goes);
+        if (!goes && !over)
+            Logged?.Invoke($"{id} writes too fast: messages dropped");
+        return goes && Chat(id, text);
+    }
+
+    /// <summary>
+    /// A player wrote something to everyone (the host's own through here
+    /// too): it goes to all in the game under the name the host has for them,
+    /// cleaned (<see cref="ChatMessage.Clean"/>), whatever the world is doing, a pause or
+    /// a talk too. False if there's nothing in it, or no such player is in the game.
+    /// </summary>
+    public bool Chat(string id, string text)
+    {
+        if (World.Find(id) is not { Present: true } player || ChatMessage.Clean(text) is not { } clean)
+            return false;
+        _chat.Add(new ChatMessage(id, player.Name, clean));
+        return true;
+    }
+
+    /// <summary>The messages written since the last call, in order, each for every player in the game (<see cref="GuestPeers"/> and the host's own), its writer too.</summary>
+    public IReadOnlyList<ChatMessage> TakeChat()
+    {
+        var all = _chat.ToList();
+        _chat.Clear();
+        return all;
+    }
+
     /// <summary>What a docked player's starbase screen is now: null if not docked.</summary>
     public Starbase.StarbaseView? StarbaseFor(string id) => World.StarbaseFor(id);
 
@@ -1558,6 +1609,7 @@ public sealed class HostSession : IHosted
     public void GuestLeft(long peer)
     {
         _rejoining.Remove(peer);
+        _chatRates.Remove(peer);
         _snapshots.Forget(peer);
         _connections.Forget(peer);
         if (_watching.Remove(peer, out var watcher))

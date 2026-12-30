@@ -1283,6 +1283,13 @@ public partial class Main : Node2D
     [Rpc(MultiplayerApi.RpcMode.AnyPeer, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
     private void StarMap(int game, byte[] message) => _host?.GuestStarMap(Multiplayer.GetRemoteSenderId(), message, game);
 
+    // The chat (docs/plans/chat.md, protocol 64): what a guest writes, and what anyone wrote, sent to all in the game.
+    [Rpc(MultiplayerApi.RpcMode.AnyPeer, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    private void SendChat(string text) => _host?.GuestChat(Multiplayer.GetRemoteSenderId(), text);
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    private void ShowChat(string fromId, string from, string text) => _player?.ShowChat(new ChatMessage(fromId, from, text));
+
     [Rpc(MultiplayerApi.RpcMode.AnyPeer, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
     private void StarbaseRedraw() => _host?.GuestStarbaseRedraw(Multiplayer.GetRemoteSenderId());
 
@@ -1679,6 +1686,15 @@ public partial class Main : Node2D
                     foreach (var (peer, gift) in guestGifts)
                         RpcId(peer, MethodName.ShowGift, gift.Encode());
                 }
+                foreach (var text in _player.Chat.TakeSent())
+                    _host.Chat(_host.HostId, text);
+                foreach (var message in _host.TakeChat())
+                {
+                    _player.ShowChat(message);
+                    if (Multiplayer.MultiplayerPeer is ENetMultiplayerPeer)
+                        foreach (long peer in _host.GuestPeers)
+                            RpcId(peer, MethodName.ShowChat, message.FromId, message.From, message.Text);
+                }
                 var (ownReports, guestReports) = _host.TakeReports();
                 foreach (var report in ownReports)
                     _player.ShowReport(report);
@@ -1714,6 +1730,8 @@ public partial class Main : Node2D
                     RpcId(1, MethodName.RenameShip, _player.Game, captain, name);
                 foreach (var message in _player.TakeStarMapMessages())
                     RpcId(1, MethodName.StarMap, _player.Game, message.Encode());
+                foreach (var text in _player.Chat.TakeSent())
+                    RpcId(1, MethodName.SendChat, text);
                 if (_player.TakeRevive() is var (wreck, crew))
                     RpcId(1, MethodName.Revive, wreck, crew);
                 foreach (var thing in _player.TakePlaceChoices())

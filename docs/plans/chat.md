@@ -33,6 +33,6 @@ Mine, each the simplest that fits "in every activity"; the owner may change any.
 
 | Item | State | Where |
 | --- | --- | --- |
-| 1. The core and the network | Not started | |
+| 1. The core and the network | Built | `src/Crateris.Core/Session/ChatMessage.cs` (`ChatMessage.Clean`, `ChatRate`), `PlayerChat.cs`, `PlayerSession.Chat.cs` (kept by `ForLoadedGame`), `HostSession.cs` (`GuestChat`, `Chat`, `TakeChat`), `InputScript.cs` (`chat:TEXT`), `Net/Protocol.cs` (64), `game/scripts/Main.cs` (`SendChat`, `ShowChat`). Tests: `ChatTests`; the network test's `chat` |
 | 2. Typing and reading in the story game | Not started | |
 | 3. Super Melee | Waits for the owner's yes | |

@@ -863,6 +863,35 @@ def scenario_pause(t):
           "the host's ship stayed where it stopped, for P as for the host")
 
 
+@scenario("chat", procs=3, seconds=14)
+def scenario_chat(t):
+    out, PORT, RELAY_PORT, check = t.out, t.port, t.relay_port, t.check
+    # The chat (docs/plans/chat.md): once guests A and B are in, the host
+    # writes, then pauses the game, and each guest writes under the pause,
+    # A through a relay that loses a fifth of the packets. Everyone reads
+    # every message, each once, in the host's order, under its writer's name.
+    relay = LossyRelay(RELAY_PORT, PORT, 0.2)
+    host = start(out, "chat-host", "--host", "--no-upnp", "--port", PORT, "--name", "Host", "--id", "host",
+                 "--save", os.path.join(out, "chat.json"), "--start-at", "1752:1450",
+                 "--script", "guests:2,none:24,chat:Hello from the host,none:12,pause:1,none:500", "--quit-after", "320")
+    time.sleep(1)
+    b = start(out, "chat-b", "--join", f"127.0.0.1:{PORT}", "--name", "Bob", "--id", "guest-b",
+              "--script", "none:120,chat:Bob here,none:500", "--quit-after", "240")
+    a = start(out, "chat-a", "--join", f"127.0.0.1:{RELAY_PORT}", "--name", "Ann", "--id", "guest-a",
+              "--script", "none:90,chat:  Ann   here ,chat:and again,none:500", "--quit-after", "220")
+    for p in (a, b, host):
+        p.wait(timeout=90)
+    relay.close()
+    lines = {name: lines_of(report(out, f"chat-{name}")) for name in ("host", "a", "b")}
+    read = {name: [l for l in of if l.startswith("Chat: ")] for name, of in lines.items()}
+    check(read["host"][:1] == ["Chat: Host: Hello from the host"]
+          and sorted(read["host"][1:]) == ["Chat: Ann: Ann here", "Chat: Ann: and again", "Chat: Bob: Bob here"]
+          and in_order(read["host"], "Chat: Ann: Ann here", "Chat: Ann: and again"),
+          f"the host read what each player wrote, once, under their own names ({read['host']})")
+    check(read["a"] == read["host"] and read["b"] == read["host"], f"both guests read the same in the same order ({read})")
+    check(in_order(lines["host"], "The host paused the game", "Chat: Ann: Ann here"), "the guests' messages went under the host's pause")
+
+
 @scenario("battle", procs=2, seconds=23)
 def scenario_battle(t):
     out, PORT, RELAY_PORT, check, say = t.out, t.port, t.relay_port, t.check, t.say

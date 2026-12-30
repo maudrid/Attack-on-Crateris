@@ -38,14 +38,15 @@ namespace Crateris.Core.Session;
 /// player's star map for N frames (stage 6b item 7: pressed as the step
 /// starts, let go as the next starts, so mapkey:NAME:1 is a tap), and
 /// maptype:TEXT types TEXT on it (the search's text: no commas or colons);
-/// with the map closed they do nothing.
+/// with the map closed they do nothing. chat:TEXT writes TEXT to everyone
+/// in the game as its frame starts (docs/plans/chat.md: no commas or colons).
 /// </summary>
 public sealed class InputScript
 {
     /// <summary>One step: input held for some frames; a menu key is pressed once as the step starts.</summary>
     public sealed record Step(int Frames, ShipInput Input, MenuKey? Key = null, bool Give = false, bool Pause = false, bool Quit = false,
         int? WaitGuests = null, bool WaitIntro = false, string? Typed = null, World.StarMapMessage? Map = null,
-        MenuKeys MapKey = MenuKeys.None, string? MapTyped = null);
+        MenuKeys MapKey = MenuKeys.None, string? MapTyped = null, string? Chat = null);
 
     /// <summary>How many guests the game has, for guests:N steps (the host's game sets it); none if not set, so they wait for ever.</summary>
     public Func<int>? Guests { get; set; }
@@ -130,6 +131,13 @@ public sealed class InputScript
                 if (kv[1].Length == 0)
                     throw new ArgumentException($"A maptype step is maptype:TEXT, with some text, not '{part}'");
                 steps.Add(new Step(1, ShipInput.None, MapTyped: kv[1]));
+                continue;
+            }
+            if (kv[0].Trim() == "chat")
+            {
+                if (kv.Length != 2 || kv[1].Trim().Length == 0)
+                    throw new ArgumentException($"A chat step is chat:TEXT, with some text and no colon in it, not '{part}'");
+                steps.Add(new Step(1, ShipInput.None, Chat: kv[1]));
                 continue;
             }
             if (kv.Length == 2 && kv[0].Trim() == "type")
@@ -228,6 +236,7 @@ public sealed class InputScript
         typed = null;
         map = null;
         MapKeys = default;
+        Chat = null;
         Skip();
         if (_heldMapKey != MenuKeys.None && _heldMapStep != _step)
         {
@@ -243,6 +252,7 @@ public sealed class InputScript
             if (step.MapKey != MenuKeys.None)
                 (_heldMapKey, _heldMapStep) = (step.MapKey, _step);
             MapKeys = (step.MapKey, MapKeys.Up, step.MapTyped);
+            Chat = step.Chat;
         }
         return step.Input;
     }
@@ -257,6 +267,9 @@ public sealed class InputScript
     /// maptype step typed.
     /// </summary>
     public (MenuKeys Down, MenuKeys Up, string? Typed) MapKeys { get; private set; }
+
+    /// <summary>What the frame <see cref="Next(out MenuKey?)"/> last gave writes to everyone (a chat step's, as it starts); null for nothing.</summary>
+    public string? Chat { get; private set; }
 
     private void Skip()
     {

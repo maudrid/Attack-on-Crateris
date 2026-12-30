@@ -143,7 +143,7 @@ public sealed partial class PlayerSession
     /// kept. What belongs to the player and the program stays: the player's
     /// id, the script (where it has got to), the sounds heard and waiting
     /// (<see cref="Heard"/>, the old game's battle ended in them), the string tables, the costs'
-    /// scale, the landing site's start, the status line, the guests' count
+    /// scale, the landing site's start, the status line, the chat, the guests' count
     /// and those listening to the log, the giving screen's close and the
     /// rescue screen's opening. The host's game sets the roster and pick
     /// screen of the new world. The new session says the host loaded a game
@@ -164,6 +164,7 @@ public sealed partial class PlayerSession
             MusicOn = MusicOn,
             StarMapMessageFits = StarMapMessageFits,
             BattleRaceName = BattleRaceName,
+            Chat = Chat,
         };
         fresh._guestCount = _guestCount;
         fresh.Logged = Logged;
@@ -837,6 +838,8 @@ public sealed partial class PlayerSession
                 SendStarMap(map);   // the star map's messages (stage 6b item 2), until the map (items 3 and 7)
             if (typed is not null)
                 PressName(null, typed);   // into the Settings' name (stage 6a item 8)
+            if (_script.Chat is { } said)
+                Chat.Say(said);
             if (give)
                 ToggleTrade();
             if (quit)
@@ -2290,7 +2293,10 @@ public sealed partial class PlayerSession
     {
         _time += seconds;
         if (!MessagesHidden && Screen != PlayerScreen.Intro)
+        {
             _messageTime += seconds;
+            Chat.Advance(seconds);
+        }
         StepStarMap(seconds);   // the star map's frames (stage 6b item 7)
         if (Trade is not null)
             held = HeldKeys.None;   // the arrows are the giving screen's then, not the landing site's
