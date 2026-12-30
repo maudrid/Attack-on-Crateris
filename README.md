@@ -11,8 +11,12 @@
 
 <p align="center">
   <b>Explore the galaxy of The Ur-Quan Masters with your friends.</b><br>
-  One of you flies the flagship, the others captain escorts of their own. Join and leave whenever you like: the story goes on.<br>
-  A free engine, compatible with The Ur-Quan Masters 0.8.0 content.
+  One of you flies the flagship, the others captain escorts of their own. Join and leave whenever you like: the story goes on.
+</p>
+
+<p align="center">
+  A fan-made port of <a href="https://sc2.sourceforge.net/">The Ur-Quan Masters</a> from its C source code to <b>C#</b> and the <b>Godot</b> engine, with co-op added.<br>
+  Free and open source, and compatible with The Ur-Quan Masters 0.8.0 content.
 </p>
 
 <p align="center">
@@ -37,7 +41,7 @@
 - **Go your own way.** Mine a moon while a friend talks to aliens three stars away, or fly into their battle and help.
 - **A ship of your own.** Every escort lands, mines, trades, fights and upgrades. If yours is wrecked, a friend can fly over and revive you.
 - **Super Melee.** Ship against ship: against the computer, two at one keyboard, or up to four online.
-- **True to the original.** The rules are ported from The Ur-Quan Masters' own source code, and [every difference is written down](docs/differences.md).
+- **True to the original.** The rules are ported from The Ur-Quan Masters' own C source code (version 0.8.0), and [every difference is written down](docs/differences.md).
 
 <table>
   <tr>
