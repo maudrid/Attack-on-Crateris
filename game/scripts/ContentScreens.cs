@@ -94,9 +94,9 @@ public abstract partial class NoticeScreen : PanelContainer
         {
             if (_covered == value)
                 return;
+            if (value)
+                _focus = Focused;
             _covered = value;
-            if (value && GetViewport().GuiGetFocusOwner() is { } owner && IsAncestorOf(owner))
-                _focus = owner;
             FocusBehaviorRecursive = value ? FocusBehaviorRecursiveEnum.Disabled : FocusBehaviorRecursiveEnum.Inherited;
             if (!value && _focus is not null)
                 Focus(_focus);
@@ -104,7 +104,8 @@ public abstract partial class NoticeScreen : PanelContainer
     }
 
     /// <summary>What has the keyboard's focus, or gets it back once the screen is uncovered.</summary>
-    protected Control? Focused => _focus;
+    protected Control? Focused =>
+        !_covered && IsInsideTree() && GetViewport().GuiGetFocusOwner() is { } owner && IsAncestorOf(owner) ? owner : _focus;
 
     /// <summary>Gives a button the keyboard's focus; before the screen is up, or covered, it's kept for later.</summary>
     protected void Focus(Control button)
@@ -143,7 +144,7 @@ public partial class FirstRunScreen : NoticeScreen
     private readonly List<(OfficialPackage Package, CheckBox Box)> _addons = new();
     private readonly Button _continue = new() { Text = "Continue", Visible = false };
     private bool _contentDone;   // the content is in place: a try again fetches only the add-ons
-    private (List<OfficialPackage> Missing, string Folder)? _asked;   // what the status asks to download (AskFor)
+    private (IReadOnlyList<OfficialPackage> Missing, string Folder)? _asked;   // what the status asks to download (AskFor)
     private readonly Label _status = new() { AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(640, 0) };
     private readonly ProgressBar _bar = new() { CustomMinimumSize = new Vector2(640, 20), Visible = false };
     private readonly Button _download = new();   // its size: what it would fetch (Offer)
@@ -184,7 +185,11 @@ public partial class FirstRunScreen : NoticeScreen
         {
             var tick = new CheckBox();
             NoticeLabels.LightBoxes(tick);
-            tick.Toggled += _ => Offer(false);
+            tick.Toggled += _ =>
+            {
+                Offer(false);
+                AskAgain();
+            };
             _addons.Add((package, tick));
             addons.AddChild(tick);
         }
@@ -263,15 +268,12 @@ public partial class FirstRunScreen : NoticeScreen
     {
         if (_cancelButton.Visible)
             return;   // a download or copy is under way: what's here is looked at as it ends
-        if (_asked is var (missing, folder))
-        {
-            AskFor(missing, folder);
-            return;
-        }
+        var focused = Focused;   // before its box can't be chosen any more, which drops the focus
         Offer(true);
+        AskAgain();
         if (_download.Disabled)
             _status.Text = "";   // it said what went wrong with one that's here now
-        if (Focused?.FocusMode == FocusModeEnum.None)
+        if (focused?.FocusMode == FocusModeEnum.None)
             Focus(_continue.Visible ? _continue : _download.Disabled ? _quit : _download);
     }
 
@@ -338,19 +340,27 @@ public partial class FirstRunScreen : NoticeScreen
         }
     }
 
-    // Those the about screen hasn't got meanwhile.
+    // Those still ticked that the about screen hasn't got meanwhile.
     private List<OfficialPackage> StillMissing(IReadOnlyList<OfficialPackage> packages) =>
-        packages.Where(p => !OfficialPackages.IsInstalled(_userFolder, p)).ToList();
+        packages.Intersect(TickedAddons().Select(s => s.Package)).ToList();
 
     // The content is in place, and ticked add-ons weren't in the player's folder: download them, or go on without?
-    private void AskFor(IReadOnlyList<OfficialPackage> packages, string folder)
+    private void AskFor(IReadOnlyList<OfficialPackage> missing, string folder)
     {
-        var missing = StillMissing(packages);
-        Ask(missing.Count > 0 ? NotThere(missing, folder) + " Download to get what's missing, or Continue without." : "");
-        OfferContinue(true);
-        if (missing.Count > 0)
-            Focus(_download);   // they were asked for
+        Ask("");
         _asked = (missing, folder);
+        AskAgain();
+        OfferContinue(true);
+        Focus(_download);   // they were ticked
+    }
+
+    // That question, if it's up, for what's still wanted of it: none once nothing is.
+    private void AskAgain()
+    {
+        if (_asked is not var (packages, folder))
+            return;
+        var missing = StillMissing(packages);
+        _status.Text = missing.Count > 0 ? NotThere(missing, folder) + " Download to get what's missing, or Continue without." : "";
     }
 
     // "The 3DO voiceovers and the 3DO music aren't in FOLDER."
@@ -436,6 +446,7 @@ public partial class FirstRunScreen : NoticeScreen
     public void Refused(string message)
     {
         _contentDone = false;
+        _asked = null;
         OfferContinue(false);
         ShowFailure(message);
     }
