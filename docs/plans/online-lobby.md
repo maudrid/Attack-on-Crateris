@@ -40,6 +40,7 @@ Typed by the host in the chat line (T; `docs/plans/chat.md`):
 
 - **Only the host's work.** A line that starts with `/` is never sent as a message, so a mistyped command isn't read by all; the answer ("No player called...", "Banned until...") shows to whoever typed it alone. A guest is told the commands are the host's.
 - **NAME** is the player's name in any case, or as much of its start as only one player has. With two of the same name the game answers with a number for each to use instead.
+- **Tab completes** a line that starts with `/` (the owner): the command first (`/k` to `/kick `), then the name, for `/kick` and `/ban` of the players in the game, for `/unban` of those banned. With several that fit, each further Tab goes to the next and Shift+Tab back, and the choices show above the line meanwhile; any other key keeps the one shown. `/` alone and Tab goes through the commands, so none need be remembered. After `/ban NAME ` it goes through 30m, 2h, 1d and 7d. In any other line Tab does nothing, as now.
 - **What the player sees:** back at the main menu, that the host removed them, or banned them and until when. The others are told "NAME was removed by the host."
 - **Their ship** goes as at a disconnect: out of a battle as a retreat, any talk's replies passed on, and it waits in the save. It's there again if they're let back in.
 - **A ban holds in every game this host hosts**, not only the one it was made in. It's kept in a file beside the settings.
@@ -90,7 +91,7 @@ So, with the password as the way to choose who gets in:
 
 Codes first (items 1 to 4), then the list (5 to 7). Item 0 needs none of the others and is of use as the game is now.
 
-0. **Kick and ban in the story game (M).** The commands, their answers, the list of bans and its file, the refusal at the hello and what the player's told (a protocol change). By id and address; the key, the code and the password join them in items 4 and 5. Tests; a scenario in the network test.
+0. **Kick and ban in the story game (M).** The commands, Tab completing them, their answers, the list of bans and its file, the refusal at the hello and what the player's told (a protocol change). By id and address; the key, the code and the password join them in items 4 and 5. Tests; a scenario in the network test.
 
 1. **A trial between two real networks (S).** Hole punching with Godot's ENet, addresses swapped by hand, no service: does ENet take the port STUN used, does the opening stay alive for 10 minutes, does a guest get in with UPnP off? Needs a second connection, such as a phone's hotspot, and tells us whether the rest is worth building.
 2. **The service, codes only (M).** Codes, taking one back, swapping addresses, limits, its version. Tests run on this computer without Cloudflare.
