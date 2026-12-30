@@ -214,6 +214,36 @@ public sealed partial class MeleeGuestTests
     }
 
     [Fact]
+    public void APauseRightAfterF10LeavesTheChatItsKey()
+    {
+        var (t, _) = InBattle();
+        t.Host.AskQuit();
+        Assert.False(t.Host.ChatHasKey);
+        Assert.True(t.Host.TogglePause());   // the box not up yet: it waits for the pause's end
+        t.Run(24);
+        Assert.Null(t.Host.Quit);
+        Assert.True(t.Host.ChatHasKey);
+        t.Host.OpenChat();
+        t.Host.TogglePause();
+        t.Until(() => t.Host.Quit is not null, 48);
+        t.Host.PressChat(TextKey.Cancel, null);   // the line, over the box, has the keys first
+        Assert.NotNull(t.Host.Quit);
+        Assert.False(t.Host.ChatHasKey);
+    }
+
+    [Fact]
+    public void AScriptWaitsForThePause()
+    {
+        var (t, ann) = InBattle();
+        ann.Script = MeleeScript.Parse("until:paused,chat:paused?");
+        t.Run(20);
+        Assert.Equal(0, Relay(t));
+        t.Host.TogglePause();
+        t.Run(5);
+        Assert.Equal(1, Relay(t));
+    }
+
+    [Fact]
     public void TheHostTakesNothingFromStrangersNorTooMuchFromAGuest()
     {
         var t = new Table();
