@@ -40,10 +40,11 @@ public static class LobbyJoin
     /// <param name="key">The player's key.</param>
     /// <param name="password">The game's password as the player typed it, or null for none.</param>
     /// <param name="own">This computer's addresses.</param>
-    public static async Task<LobbyWay> Ask(LobbyAddress service, string code, string playerId, PlayerKey key, string? password, IReadOnlyList<string> own, CancellationToken cancel, bool listed = false)
+    /// <param name="from">The one everything goes out from, or null for any (<see cref="NetworkUse.From"/>).</param>
+    public static async Task<LobbyWay> Ask(LobbyAddress service, string code, string playerId, PlayerKey key, string? password, IReadOnlyList<string> own, CancellationToken cancel, bool listed = false, IPAddress? from = null)
     {
-        var greeting = await LobbyLine.Greet(service, cancel).ConfigureAwait(false);
-        using var line = await LobbyLine.Open(service, "join", cancel).ConfigureAwait(false);
+        var greeting = await LobbyLine.Greet(service, cancel, from).ConfigureAwait(false);
+        using var line = await LobbyLine.Open(service, "join", cancel, from).ConfigureAwait(false);
         try
         {
             string token = LobbySaid.Text(await Step(line, listed ? new { type = "join", game = code } : new { type = "join", code }, "token", cancel).ConfigureAwait(false), "token") ?? throw LobbyException.NoAnswer();
@@ -63,14 +64,14 @@ public static class LobbyJoin
             // The address only now, so the router's opening is fresh.
             LobbyPlace place;
             int port;
-            using (var socket = Stun.Open(0))
+            using (var socket = Stun.Open(0, from))
             {
                 var server = await Stun.Find(greeting.Stun, cancel).ConfigureAwait(false);
                 var mine = server is null ? null : await Stun.Ask(socket, server, cancel).ConfigureAwait(false);
                 if (mine is null || !NetPlaces.IsPublic(mine.Address))
                     throw new LobbyException(LobbyTrouble.NoAddress, "This computer's internet address couldn't be found.");
                 port = ((IPEndPoint)socket.LocalEndPoint!).Port;
-                place = LobbyPlace.Of(mine, port, own, main: Stun.From(server!));
+                place = LobbyPlace.Of(mine, port, own, main: from ?? Stun.From(server!));
             }
             var said = await Step(line, new { type = "place", place = place.Said() }, "host", cancel).ConfigureAwait(false);
             if (!said.TryGetProperty("place", out var at) || LobbyPlace.Read(at) is not { } host)
@@ -150,11 +151,11 @@ public static class LobbyTry
     public const string Works = "Works.";
 
     /// <summary>Asks a service what it is, and says so in the player's words.</summary>
-    public static async Task<string> Ask(LobbyAddress service)
+    public static async Task<string> Ask(LobbyAddress service, IPAddress? from = null)
     {
         try
         {
-            await LobbyLine.Greet(service, CancellationToken.None).ConfigureAwait(false);
+            await LobbyLine.Greet(service, CancellationToken.None, from).ConfigureAwait(false);
             return service.IsThisComputer ? "Works, but only on this computer." : Works;
         }
         catch (LobbyException e)

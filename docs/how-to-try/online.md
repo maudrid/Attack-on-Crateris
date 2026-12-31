@@ -21,6 +21,15 @@ The game uses the project's own, `crateris-lobby.maudrid.workers.dev`, and there
 - From the command line: `--lobby ADDRESS`, or `--no-lobby` for none.
 - Whoever runs a service sees its players' internet addresses, so use one run by someone you trust.
 
+## Choosing the network
+
+A computer can be on several networks at once: a cable and Wi-Fi, a VPN, those that Docker and virtual machines make. The game tells friends the address your computer goes out with first, which is right for most. If friends can't reach you, choose one in *Setup*, *Network*, **Network to use**, or for one run with `--network NAME` (`Wi-Fi`, `eth0`).
+
+- **A game you host** is then on that network alone: the host screen, the code and the router's port are its address's. A second copy on your own computer joins by that address too, not by `127.0.0.1`.
+- **Joining by a code or from the list** goes over it as well. Joining by an address doesn't need it: the address says which network it's on.
+- **If it isn't there** when you host or join (Wi-Fi off, say), any is used, and the host screen says so.
+- **It doesn't change your computer's routes.** On Linux, with a VPN that everything goes through, choosing the cable gives no code, as the packets still go to the VPN: the host screen says that only that network is used. Turn the VPN off, or leave it at Automatic.
+
 ## Hosting
 
 *New Game*, *Host* (or a save, or *Super Melee*). The host screen shows the code and the addresses, and has two choices:
@@ -49,6 +58,7 @@ In the chat (**T**) the host has `/kick NAME`, `/ban NAME`, `/ban NAME 2h`, `/ba
 | "Couldn't connect: your router or the host's won't allow it." | Some routers, mostly on mobile networks and at work, can't be got through. Let another of you host, or use Tailscale or ZeroTier |
 | No game has that code | The code changes with each hosting, and with a ban: ask for the one on the host's screen now |
 | No code on the host screen | The *Code* line says so if codes are turned off; else the lines under *Play* say why. Joining by address still works |
+| "Only the network ... is used" | *Setup*, *Network* has one chosen that may not lead to the internet: try Automatic |
 | "Couldn't get the list." | The service can't be reached, or its free allowance for the day is used up |
 | "Someone plays another version" or a dimmed game | Everyone needs the same version of the game |
 | A friend is refused over and over with the right password | 10 wrong tries from one internet address shut it out for 10 minutes |

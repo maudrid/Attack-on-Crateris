@@ -1,6 +1,6 @@
 # Online lobby: join codes, then a list of open games
 
-**Status:** built (items 0 to 8, 2026-12-31), and the service is on the owner's Cloudflare account since that day, at `crateris-lobby.maudrid.workers.dev`, the game's default. What's left is the owner trying it with friends. The trial (item 1) is done and works. The owner chose on 2026-12-30: codes through a Cloudflare Durable Object, the game staying on ENet; and asked for a list of open games from the same service, with two choices for the host: advertise the game or not, protect it with a password or not; and for the host to kick or ban a player, with `/kick` and `/ban` in the chat, a ban for good or for a time. They have a Cloudflare account for it. The same day they added: the service's address can be set by the player, the list shows a ping, and advertising doesn't wait for the UQM community or a lawyer.
+**Status:** built (items 0 to 9, 2026-12-31), and the service is on the owner's Cloudflare account since that day, at `crateris-lobby.maudrid.workers.dev`, the game's default. What's left is the owner trying it with friends. The trial (item 1) is done and works. The owner chose on 2026-12-30: codes through a Cloudflare Durable Object, the game staying on ENet; and asked for a list of open games from the same service, with two choices for the host: advertise the game or not, protect it with a password or not; and for the host to kick or ban a player, with `/kick` and `/ban` in the chat, a ban for good or for a time. They have a Cloudflare account for it. The same day they added: the service's address can be set by the player, the list shows a ping, and advertising doesn't wait for the UQM community or a lawyer.
 
 ## Goal
 
@@ -253,6 +253,11 @@ Codes first (items 1 to 4), then the list (5 and 6), then `/set` and the documen
    - Read so: `players` goes from 1 to the 4 a game is made for, and fewer than there are puts no one out; `day` from 5 to 3600 whole seconds. Both are kept in the save, the other two aren't, as on the host screen. A player who never chose a name turns advertising on from the host screen, which asks for one. The input delay isn't offered: it's agreed with each guest as they join.
    - Tests: `CommandTests`, `DoorTests`, `MeleeGuestTests`; `tools/test_codes.py`'s `set`.
 8. **Documents (S).** Built (2026-12-31): `docs/how-to-try/online.md`, the design's network rows, the README. Once the project's service was up (the same day) the README, `online.md`, `menus.md` and the zips' `README.txt` said that codes just work. Left: the next release's notes (a release needs them, and is the owner's to call).
+9. **Choosing the network (S).** Built (2026-12-31; the owner's, after the fault with Docker's networks in item 4): Setup's Network page has "Network to use", Automatic or one of the computer's networks with an IPv4 address, by its name (addresses change); `--network NAME` for one run.
+   - Hosting binds everything to its address: ENet's port, the STUN question, the connection to the service (which has to see the same address), the router's port (UPnP), and it's the only one friends are told. A join by a code or from the list does the same; one by an address is left to the system, which finds the way by it.
+   - One that isn't there as a game is hosted or joined: any is used, and it's said. A failure it may be behind says that only that one is used.
+   - Not done: sending past the system's routes (on Linux it needs a socket option ENet doesn't give). Bound to the cable with a VPN that takes everything, there's no code, and why is said.
+   - `NetworkUse` and `NetworkCard` (which is used), `SetupLine.Card`, `Main.Network`; `test_codes.py`'s `network-chosen`.
 
 ## The trial's results (item 1, 2026-12-30)
 

@@ -39,8 +39,8 @@ public enum SetupLine
     SecondName,
     // Player: text entries.
     Name, PlayerId,
-    // Network: a text entry, two choices and another text entry.
-    Port, Upnp, Online, Lobby,
+    // Network: a text entry, two choices, another text entry and a choice of this computer's networks.
+    Port, Upnp, Online, Lobby, Card,
     // Every page but the first: back to it.
     Done,
 }
@@ -103,7 +103,8 @@ public enum SetupPress { None, Changed, Leave }
 /// UQM's "Edit Controls", its control sets): the name and the keys of a
 /// second player at this keyboard, in Super Melee; its Done is back on Controls.
 /// A choice (fullscreen, the window's scale, FPS shown, UPnP, online codes and games): Left and
-/// Right move its highlight, wrapping, and Select chooses it; the highlight
+/// Right move its highlight, wrapping, and Select chooses it (the network to
+/// use too, of <see cref="Networks"/>); the highlight
 /// starts on the choice each time the focus comes to it
 /// (Widget_HandleEventChoice, Widget_ReceiveFocusChoice). A volume
 /// (stage 6c item 9): Left and Right turn it down and up by 5, to 0 and to
@@ -143,7 +144,7 @@ public sealed class SetupScreen
 
     /// <param name="settings">The settings as Setup opens (the client's, with the window as it is).</param>
     /// <param name="systemName">The system's user name, which an empty name stands for.</param>
-    /// <param name="overrides">The command line's options that hold for this run over a setting, by line (--name, --id, --port, --no-upnp, --lobby, --no-lobby).</param>
+    /// <param name="overrides">The command line's options that hold for this run over a setting, by line (--name, --id, --port, --no-upnp, --lobby, --no-lobby, --network).</param>
     /// <param name="problem">Why the settings file wasn't taken, if it wasn't.</param>
     /// <param name="addons">Where the 3DO music's add-on (<see cref="SetupLine.Music3do"/>) and the voices' (<see cref="SetupLine.Speech"/>) stand in this run, for their lines' notes (none: no notes).</param>
     /// <param name="joystick">The joystick alphabet for the text entries (text.joyalpha; none: Up and Down do nothing in them).</param>
@@ -227,7 +228,7 @@ public sealed class SetupScreen
             SetupLine.Escape, SetupLine.DefaultKeys, SetupLine.Done,
         },
         SetupPage.Player => new[] { SetupLine.Name, SetupLine.PlayerId, SetupLine.Done },
-        _ => new[] { SetupLine.Port, SetupLine.Upnp, SetupLine.Online, SetupLine.Lobby, SetupLine.Done },
+        _ => new[] { SetupLine.Port, SetupLine.Upnp, SetupLine.Online, SetupLine.Lobby, SetupLine.Card, SetupLine.Done },
     };
 
     /// <summary>The page a page's Done goes back to.</summary>
@@ -296,11 +297,12 @@ public sealed class SetupScreen
         SetupLine.Upnp => "UPnP",
         SetupLine.Online => "Online codes and games",
         SetupLine.Lobby => "Lobby service",
+        SetupLine.Card => "Network to use",
         _ => DoneLabel,
     };
 
     /// <summary>What a line is.</summary>
-    public static bool IsChoice(SetupLine line) => line is SetupLine.Fullscreen or SetupLine.WindowScale or SetupLine.ShowFps or SetupLine.Upnp or SetupLine.Online
+    public static bool IsChoice(SetupLine line) => line is SetupLine.Fullscreen or SetupLine.WindowScale or SetupLine.ShowFps or SetupLine.Upnp or SetupLine.Online or SetupLine.Card
         or SetupLine.PositionalSound or SetupLine.Music3do or SetupLine.Speech;
 
     /// <summary>Whether a line is a volume, a slider from 0 to <see cref="ClientSettings.MostVolume"/>.</summary>
@@ -383,9 +385,26 @@ public sealed class SetupScreen
         _ => null,
     };
 
-    /// <summary>A choice's options' words, in order (none for a line that isn't one).</summary>
-    public static IReadOnlyList<string> Options(SetupLine line) => line switch
+    /// <summary>What stands for no network chosen: any is used, as the system sees fit.</summary>
+    public const string AnyNetwork = "Automatic";
+
+    /// <summary>
+    /// This computer's networks as Setup opened (<see cref="NetworkUse.Usable"/>),
+    /// for the choice of one; the one the settings have is a choice too if it isn't there.
+    /// </summary>
+    public IReadOnlyList<NetworkCard> Networks
     {
+        get => _networks;
+        init => _networks = Settings.Network is { } name && new NetworkUse(name, value).Missing
+            ? NetworkUse.Usable(value).Append(new NetworkCard(name, Array.Empty<string>())).ToList() : NetworkUse.Usable(value);
+    }
+
+    private readonly IReadOnlyList<NetworkCard> _networks = Array.Empty<NetworkCard>();
+
+    /// <summary>A choice's options' words, in order (none for a line that isn't one).</summary>
+    public IReadOnlyList<string> Options(SetupLine line) => line switch
+    {
+        SetupLine.Card => Networks.Select(n => n.Address is null ? $"{n.Name} (not there now)" : n.ToString()).Prepend(AnyNetwork).ToArray(),
         SetupLine.Fullscreen => new[] { "Windowed", "Fullscreen" },
         SetupLine.WindowScale => ClientSettings.Scales.Select(s => $"{s}%").ToArray(),
         SetupLine.ShowFps or SetupLine.Upnp or SetupLine.Online => new[] { "No", "Yes" },
@@ -401,6 +420,7 @@ public sealed class SetupScreen
         SetupLine.ShowFps => Settings.ShowFps ? 1 : 0,
         SetupLine.Upnp => Settings.Upnp ? 1 : 0,
         SetupLine.Online => Settings.Online ? 1 : 0,
+        SetupLine.Card => Settings.Network is not { } name ? 0 : 1 + Networks.ToList().FindIndex(n => n.Name.Equals(name, StringComparison.OrdinalIgnoreCase)),
         SetupLine.PositionalSound => Settings.PositionalSound ? 1 : 0,
         SetupLine.Music3do => Settings.Music3do ? 1 : 0,
         SetupLine.Speech => Settings.Speech ? 1 : 0,
@@ -414,6 +434,7 @@ public sealed class SetupScreen
         SetupLine.ShowFps => Settings with { ShowFps = option == 1 },
         SetupLine.Upnp => Settings with { Upnp = option == 1 },
         SetupLine.Online => Settings with { Online = option == 1 },
+        SetupLine.Card => Settings with { Network = option == 0 ? null : Networks[option - 1].Name },
         SetupLine.PositionalSound => Settings with { PositionalSound = option == 1 },
         SetupLine.Music3do => Settings with { Music3do = option == 1 },
         SetupLine.Speech => Settings with { Speech = option == 1 },
@@ -538,8 +559,8 @@ public sealed class SetupScreen
         if (IsChoice(Focus))
         {
             Settings = WithChoice(Focus, Highlight);
-            if (Focus == SetupLine.Online)
-                TryLobby();
+            if (Focus is SetupLine.Online or SetupLine.Card)
+                TryLobby();   // (over the network chosen)
             if (Focus == SetupLine.Fullscreen)
                 _displayChosen = Settings.Fullscreen != Opened.Fullscreen;   // the last choice's (review round 5: one choosing the opening's is none)
             return SetupPress.Changed;
@@ -666,9 +687,9 @@ public sealed class SetupScreen
 
     /// <summary>
     /// Tries the lobby service typed (<see cref="LobbyTry"/>): the client's, and
-    /// called with the address; none without one, or with --no-lobby.
+    /// called with the address and the network chosen; none without one, or with --no-lobby.
     /// </summary>
-    public Func<LobbyAddress, Task<string>>? AskLobby { get; set; }
+    public Func<LobbyAddress, string?, Task<string>>? AskLobby { get; set; }
 
     private Task<string>? _lobbyAsked;
     private string? _lobbySaid;   // what came of it, or that it's being tried
@@ -678,7 +699,7 @@ public sealed class SetupScreen
     {
         (_lobbyAsked, _lobbySaid) = (null, null);
         if (Settings is { Online: true, Lobby: { } lobby } && AskLobby is { } ask)
-            (_lobbyAsked, _lobbySaid) = (ask(lobby), "trying it...");
+            (_lobbyAsked, _lobbySaid) = (ask(lobby, Settings.Network), "trying it...");
     }
 
     /// <summary>Each frame: what came of trying the lobby service, for its line's note. Whether that's new.</summary>

@@ -43,6 +43,28 @@ public class LobbyTests : IDisposable
     // ------------------------------------------------------------ addresses and codes
 
     [Fact]
+    public void TheNetworkChosenIsUsedIfItsThere()
+    {
+        var all = new[]
+        {
+            new NetworkCard("lo", new[] { "127.0.0.1", "::1" }), new NetworkCard("eth0", new[] { "fe80::1", "192.168.1.20", "192.168.1.21" }),
+            new NetworkCard("wlan0", new[] { "169.254.3.4" }), new NetworkCard("docker0", new[] { "172.17.0.1" }),
+        };
+        Assert.Equal(new[] { "eth0", "docker0" }, NetworkUse.Usable(all).Select(c => c.Name));
+        var one = new NetworkUse("ETH0", all);
+        Assert.Equal((IPAddress.Parse("192.168.1.20"), false, null), (one.From, one.Missing, one.MissingText));
+        Assert.Equal(new[] { "192.168.1.20" }, one.Addresses);
+        foreach (string? none in new[] { null, "eth9", "wlan0" })   // (none chosen, not there, there without an address)
+        {
+            var any = new NetworkUse(none, all);
+            Assert.Equal((null, none is not null, 7), (any.From, any.Missing, any.Addresses.Count));
+            Assert.Null(any.OnlyText);
+        }
+        using var socket = Stun.Open(0, IPAddress.Loopback);
+        Assert.Equal(IPAddress.Loopback, ((IPEndPoint)socket.LocalEndPoint!).Address);
+    }
+
+    [Fact]
     public void TheAddressAComputerGoesOutWithIsTheFirstOfItsPlace()
     {
         // (A computer with many networks of its own: containers' and virtual machines'.)

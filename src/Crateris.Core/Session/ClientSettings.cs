@@ -333,6 +333,9 @@ public sealed record ClientSettings
     /// <summary>The player's own lobby service, or null for the game's.</summary>
     public LobbyAddress? Lobby { get; init; }
 
+    /// <summary>The one of this computer's networks games are hosted on, and joined over by a code or from the list, by its name; null for any (<see cref="NetworkUse"/>).</summary>
+    public string? Network { get; init; }
+
     /// <summary>The join screen's Code or address line as the last join left it.</summary>
     public string JoinAddress { get; init; } = "";
 
@@ -392,6 +395,7 @@ public sealed record ClientSettings
             ["upnp"] = Upnp,
             ["online"] = Online,
             ["lobby"] = Lobby?.ToString(),
+            ["network"] = Network,
             ["join_address"] = JoinAddress,
             ["join_port"] = JoinPort,
             ["music_volume"] = MusicVolume,
@@ -476,6 +480,8 @@ public sealed record ClientSettings
             string v = Text(lobby, "lobby");
             s = s with { Lobby = LobbyAddress.TryParse(v) ?? throw new ArgumentException($"lobby is a lobby service's address, not \"{v}\"") };
         }
+        if (o.TryGetPropertyValue("network", out var network) && network is not null)
+            s = s with { Network = Text(network, "network") is { Length: > 0 } v ? v : null };
         if (o.TryGetPropertyValue("join_address", out var address) && address is not null)
             s = s with { JoinAddress = Text(address, "join_address") };
         if (o.TryGetPropertyValue("join_port", out var joinPort) && joinPort is not null)

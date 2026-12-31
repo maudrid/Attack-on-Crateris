@@ -28,7 +28,7 @@ namespace Crateris.Game;
 /// not the game's own downloaded copy.
 /// --advertise puts what --host or --melee hosts in the lobby service's list.
 /// --password WORD is the password of what --host or --melee hosts, or what --join answers one with.
-/// --name, --id, --port, --no-upnp, --lobby ADDRESS and --no-lobby hold for the run over the player's settings (stage 6a item 7: the name, the id,
+/// --name, --id, --port, --no-upnp, --lobby ADDRESS, --no-lobby and --network NAME hold for the run over the player's settings (stage 6a item 7: the name, the id,
 /// the port, UPnP and the lobby service Setup keeps in user://settings.json), which they don't change; --settings FILE (testing) reads and
 /// writes the settings in FILE instead (one that isn't there gives the defaults), so a testing run leaves the player's own alone.
 /// Testing options: --id ID (player id instead of the saved one),
@@ -237,6 +237,9 @@ public sealed class Options
     /// <summary>--no-lobby: online codes and games off for this run.</summary>
     public bool NoLobby { get; private set; }
 
+    /// <summary>--network NAME: the one of this computer's networks this run uses, over the settings'.</summary>
+    public string? Network { get; private set; }
+
     /// <summary>--settings FILE: the settings file instead of user://settings.json (testing; stage 6a item 7).</summary>
     public string? SettingsPath { get; private set; }
     public string? Name { get; private set; }
@@ -408,7 +411,7 @@ public sealed class Options
     /// --guests-in-orbit, --guests-in-battle, --quit-after-join,
     /// --bad-save-new-game) or --hello-version, all of which start the game
     /// at once as before. The run's own options (--content, --name, --id,
-    /// --port, --saves, --settings, --no-upnp, --lobby, --no-lobby, --password, --advertise, --skip-intro, --seconds-per-day, --script,
+    /// --port, --saves, --settings, --no-upnp, --lobby, --no-lobby, --network, --password, --advertise, --skip-intro, --seconds-per-day, --script,
     /// --save-screen-keys, --report, --quit-after, --screenshot, --debug-text, --show-about,
     /// --first-run-tick, --first-run-use, --credits-speed, --menu-script,
     /// --melee-setup, --melee-script, --melee-script2)
@@ -479,6 +482,7 @@ public sealed class Options
                     break;
                 case "--advertise": o.Advertise = true; break;
                 case "--no-lobby": (o.NoLobby, o.Lobby) = (true, null); break;
+                case "--network": o.Network = Next(); break;
                 case "--debug-text": o.DebugText = true; break;
                 case "--skip-intro": o.SkipIntro = true; break;
                 case "--positional-sound": o.PositionalSound = true; break;

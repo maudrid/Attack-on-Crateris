@@ -843,6 +843,8 @@ public partial class Main : Node2D
     private Error Listen(int port, int connections)
     {
         var peer = new ENetMultiplayerPeer();
+        if (_hostNetwork?.From is { } from)
+            peer.SetBindIP(from.ToString());
         var err = peer.CreateServer(port, connections);
         if (err != Error.Ok)
             SetStatus($"Could not open port {port} ({err}). Playing solo.");
@@ -942,12 +944,15 @@ public partial class Main : Node2D
     // a game that crashes leaves it, as a router's own setting would be.
     private void OpenPortWithUpnp(int port)
     {
+        string? from = _hostNetwork?.From?.ToString();
         int generation;
         lock (_upnpLock)
             generation = _upnpGeneration;
         Task.Run(() =>
         {
             var upnp = new Upnp();
+            if (from is not null)
+                upnp.DiscoverMulticastIf = from;   // (the router of the network chosen)
             int result = upnp.Discover(2000, 2, "");
             if (result != (int)Upnp.UpnpResult.Success || upnp.GetGateway() is not { } gw || !gw.IsValidGateway())
                 return (UpnpState.NoRouter, "");

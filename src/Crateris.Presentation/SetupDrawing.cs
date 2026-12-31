@@ -87,6 +87,7 @@ public static class SetupDrawing
         SetupLine.SecondName => "What friends in the same melee see the second player as.",
         SetupLine.Online => "A game you host gets a code its host screen shows, and friends join with it.\nIts lobby service sees your internet address. With No, none is ever contacted.",
         SetupLine.Lobby => "Where the codes come from: empty for the game's own, or another's address.\nUse one run by someone you trust: it brings players together, and sees their addresses.\nOne on this computer: with its address on your network, as friends can't reach localhost.",
+        SetupLine.Card => "Which of this computer's networks games you host are on, and joins by a code or from the list go over.\nAutomatic is right for most: choose one if friends can't reach you, as with a VPN or several networks.\nFriends then join at its address alone. If it isn't there, any is used.",
         SetupLine.Down => "Moves down as you pick a ship in Super Melee, where Thrust moves up.\nA ship in flight has no use for it.",
         _ => null,
     };
@@ -104,9 +105,18 @@ public static class SetupDrawing
         var pieces = new List<SetupPiece>();
         bool button = s.ValueText(line) is null && !SetupScreen.IsChoice(line);
         pieces.Add(new SetupPiece(button ? SetupScreen.Label(line) : $"{SetupScreen.Label(line)}: ", focused ? SetupInk.Lit : SetupInk.Label));
-        if (SetupScreen.IsChoice(line))
+        if (line == SetupLine.Card)
+        {   // (one at a time: a computer may have many, with long names)
+            var options = s.Options(line);
+            bool marked = focused && s.State == SetupState.Lines;
+            string shown = Short(options[marked ? s.Highlight : s.Chosen(line)]);
+            pieces.Add(new SetupPiece(marked ? $"{HighlightOpen}{shown}{HighlightClose}" : shown, marked ? SetupInk.Highlight : SetupInk.Value));
+            if (marked)
+                pieces.Add(new SetupPiece($"  {s.Highlight + 1} of {options.Count}{(s.Highlight == s.Chosen(line) ? "" : $", now {Short(options[s.Chosen(line)])}")}", SetupInk.Option));
+        }
+        else if (SetupScreen.IsChoice(line))
         {
-            var options = SetupScreen.Options(line);
+            var options = s.Options(line);
             for (int i = 0; i < options.Count; ++i)
             {
                 if (i > 0)
@@ -158,6 +168,8 @@ public static class SetupDrawing
             pieces.Add(new SetupPiece($"   ({note})", SetupInk.Note));
         return new SetupRow(pieces, focused);
     }
+
+    private static string Short(string text) => text.Length > MostShown ? text[..MostShown] + "..." : text;
 
     /// <summary>The keys' help for what has the focus.</summary>
     public static string Help(SetupScreen s) => s.State switch

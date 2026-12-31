@@ -63,6 +63,16 @@ public partial class Main
         : _options.Lobby is { } given ? new LobbyUse(given)
         : new LobbyUse(_settings.Lobby, _settings.Online ? null : LobbyUse.OffInSetup);
 
+    /// <summary>This computer's networks now.</summary>
+    private static IReadOnlyList<NetworkCard> Cards() => IP.GetLocalInterfaces().Select(i =>
+        new NetworkCard(i["friendly"].AsString() is { Length: > 0 } name ? name : i["name"].AsString(), i["addresses"].AsStringArray())).ToList();
+
+    /// <summary>Which of them this run uses: the command line's, else the settings'.</summary>
+    private NetworkUse Network => new(_options.Network ?? _settings.Network, Cards());
+
+    // The one the game is hosted on, and the one a way to a host was asked over, as they were then.
+    private NetworkUse? _hostNetwork, _wayNetwork;
+
     /// <summary>
     /// The port taken for the guests of what's hosted: with a lobby service,
     /// ENet's only once the game's public address is known (moments later:
@@ -70,11 +80,16 @@ public partial class Main
     /// </summary>
     private Error OpenServer(int port, int connections)
     {
+        _hostNetwork = Network;
+        if (_hostNetwork.Card is { } card)
+            Log($"Hosting on the network {card} alone");
+        else if (_hostNetwork.MissingText is { } missing)
+            Log(missing);
         if (Lobby.Service is not { } service)
             return Listen(port, connections);
         try
         {
-            _lobby = new LobbyHost(service, port, IP.GetLocalAddresses());
+            _lobby = new LobbyHost(service, port, _hostNetwork.Addresses, _hostNetwork.From);
         }
         catch (SocketException)
         {
@@ -146,8 +161,8 @@ public partial class Main
             if (_options.Advertise && Nameless)
                 Log("--advertise: not without a name others may see (--name NAME, or Setup's)");
         }
-        _hostScreen = new HostScreen(port, err != Error.Ok ? err.ToString() : null, IP.GetLocalAddresses(), err == Error.Ok && UseUpnp, Lobby,
-            door, again: menu is null, _saveView.Joystick, Nameless);
+        _hostScreen = new HostScreen(port, err != Error.Ok ? err.ToString() : null, _hostNetwork!.Addresses, err == Error.Ok && UseUpnp, Lobby,
+            door, again: menu is null, _saveView.Joystick, Nameless) { Network = _hostNetwork };
         if (menu is not null)
         {
             menu.Hosting = _hostScreen;
@@ -203,11 +218,19 @@ public partial class Main
         var (which, listed) = known is not null ? (known.Code, false) : (target.Listed!.Id, true);
         _wayService = service.ToString();
         _askingStop = new CancellationTokenSource();
-        var (id, key, password, own, stop) = (_playerId, KeyOf(_playerId), _joinTarget!.Password, IP.GetLocalAddresses(), _askingStop.Token);
-        _asking = Task.Run(() => LobbyJoin.Ask(service, which, id, key, password, own, stop, listed));
+        var network = _wayNetwork = Network;
+        if (network.Card is { } card)
+            Log($"Joining over the network {card}");
+        else if (network.MissingText is { } missing)
+            Log(missing);
+        var (id, key, password, own, stop, from) = (_playerId, KeyOf(_playerId), _joinTarget!.Password, network.Addresses, _askingStop.Token, network.From);
+        _asking = Task.Run(() => LobbyJoin.Ask(service, which, id, key, password, own, stop, listed, from));
         if (_waitsSince is null)
             SetStatus(listed ? $"Joining {target}..." : $"Looking for the game with the code {target.Code}...");
     }
+
+    // A join that failed in a way the network chosen in Setup may be behind.
+    private string WithNetwork(string why) => _wayNetwork?.OnlyText is { } only ? $"{why} {only}" : why;
 
     // The join by code, each frame: the ways tried in turn, each its time, from the port the host's router was opened for.
     private void FollowWay()
@@ -223,7 +246,7 @@ public partial class Main
                     NotIn(result, why.Message);
                     return;
                 }
-                Fail(why is LobbyException ? why.Message : $"The lobby service can't be used ({why?.Message}).");
+                Fail(why is LobbyException { Trouble: LobbyTrouble.NoAnswer or LobbyTrouble.NoAddress } ? WithNetwork(why.Message) : why is LobbyException ? why.Message : $"The lobby service can't be used ({why?.Message}).");
                 return;
             }
             (_way, _wayOver) = (asked.Result, true);
@@ -234,11 +257,13 @@ public partial class Main
         if (_waysTried == way.Routes.Count)
         {
             _way = null;
-            Fail(_wayRefusal ?? LobbyJoin.NoWay);
+            Fail(_wayRefusal ?? WithNetwork(LobbyJoin.NoWay));
             return;
         }
         var (to, seconds) = way.Routes[_waysTried++];
         var peer = new ENetMultiplayerPeer();
+        if (_wayNetwork?.From is { } from)
+            peer.SetBindIP(from.ToString());
         var err = peer.CreateClient(to.Address.ToString(), to.Port, localPort: way.LocalPort);
         Log($"The way to the host, try {_waysTried} of {way.Routes.Count}{(NetPlaces.IsNear(to.Address) ? ", on the home network" : "")}{(err != Error.Ok ? $": {err}" : "")}");
         (_wayOver, _wayUntil) = (err != Error.Ok, Time.GetTicksMsec() + (ulong)(seconds * 1000));

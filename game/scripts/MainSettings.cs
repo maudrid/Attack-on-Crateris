@@ -233,6 +233,8 @@ public partial class Main
             overrides[SetupLine.Online] = overrides[SetupLine.Lobby] = "--no-lobby";
         if (_options.Lobby is { } lobby)
             overrides[SetupLine.Online] = overrides[SetupLine.Lobby] = $"--lobby {lobby}";
+        if (_options.Network is { } network)
+            overrides[SetupLine.Card] = $"--network {network}";
         if (_options.PositionalSound)
             overrides[SetupLine.PositionalSound] = "--positional-sound";
         // What's wrong with the file, until Setup has written it (review rounds 1 and 2: the keys left out are said
@@ -241,7 +243,11 @@ public partial class Main
             : _settingsFile.Problem ?? (_settingsFile.Warnings.Count > 0
                 ? $"The settings in {_settingsFile.Path}: {string.Join("; ", _settingsFile.Warnings)} (the settings saved leave them out)." : null);
         return new SetupScreen(Headless ? _settings : _settings with { Fullscreen = fullscreen }, SystemName(), overrides,
-            note, _saveView.Joystick, KnownKey, AddonStateOf) { AskLobby = _options.NoLobby ? null : LobbyTry.Ask };
+            note, _saveView.Joystick, KnownKey, AddonStateOf) 
+        {
+            Networks = Cards(),
+            AskLobby = _options.NoLobby ? null : (service, chosen) => LobbyTry.Ask(service, new NetworkUse(_options.Network ?? chosen, Cards()).From),
+        };
     }
 
     /// <summary>
@@ -313,7 +319,7 @@ public partial class Main
     private static string SettingsWords(ClientSettings s) =>
         $"{(s.Fullscreen ? "fullscreen" : "windowed")} {s.WindowScale}%, FPS {(s.ShowFps ? "shown" : "hidden")}, "
         + $"name {(s.Name is { } n ? $"\"{n}\"" : "(the system's)")}, id {s.PlayerId ?? "(none)"}, port {s.Port}, "
-        + $"UPnP {(s.Upnp ? "on" : "off")}, online codes and games {(s.Online ? "on" : "off")}, lobby service {s.Lobby?.ToString() ?? $"({SetupScreen.NoLobby})"}, {SoundWords(s)}, positional sound {(s.PositionalSound ? "on" : "off")}, keys {s.Keys}; "
+        + $"UPnP {(s.Upnp ? "on" : "off")}, online codes and games {(s.Online ? "on" : "off")}, lobby service {s.Lobby?.ToString() ?? $"({SetupScreen.NoLobby})"}, network {s.Network ?? "(any)"}, {SoundWords(s)}, positional sound {(s.PositionalSound ? "on" : "off")}, keys {s.Keys}; "
         + $"second player {(s.SecondName is { } second ? $"\"{second}\"" : "(no name)")}, keys {s.SecondKeys}";
 
     /// <summary>
@@ -386,6 +392,7 @@ public partial class Main
         id = _settings.PlayerId,
         port = _settings.Port,
         upnp = _settings.Upnp,
+        network = _settings.Network,
         join_address = _settings.JoinAddress,
         join_port = _settings.JoinPort,
         music_volume = _settings.MusicVolume,

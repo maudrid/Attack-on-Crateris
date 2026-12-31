@@ -91,7 +91,11 @@ public partial class Main
         menu.JoinLines = _joinLines ?? (_settings.JoinAddress, JoinLinePort, _name);
         menu.Joystick = _saveView.Joystick;
         menu.Lobby = () => Lobby;
-        menu.AskList = service => Task.Run(() => LobbyList.Ask(service, CancellationToken.None));
+        menu.AskList = service =>
+        {
+            var from = Network.From;
+            return Task.Run(() => LobbyList.Ask(service, CancellationToken.None, from));
+        };
         menu.NewSetup = NewSetupScreen;   // Setup (stage 6a item 7)
         _menu = menu;
         ++_menuVisits;

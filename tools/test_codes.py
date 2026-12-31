@@ -202,6 +202,27 @@ def case_one_home(lab):
 
 
 @case()
+def case_network_chosen(lab):
+    # One of the computer's networks chosen, at both ends: the game is there alone, and is joined from home and from outside.
+    for computer in ("h1", "h2"):
+        containers(computer)
+    _, code = lab.host(900, "--network", "eth")
+    lab.check(lab.said("host", r"Hosting on the network eth \(192\.168\.1\.20\) alone") is not None, "the host uses the network chosen")
+    ports = subprocess.run(["ip", "netns", "exec", "h1", "ss", "-uln"], capture_output=True, text=True).stdout
+    lab.check("192.168.1.20]:24642" in ports and "*:24642" not in ports, "and listens there alone")
+    lab.joined(lab.guest(code, 60, "--network", "eth"))
+    lab.check(lab.said("guest", r"Joining over the network eth \(192\.168\.1\.30\)") is not None, "over the network chosen")
+    lab.joined(lab.guest(code, computer="h3", name="near", player="guest-2"), what="one at home is in the game")
+    # One that isn't there: any is used, and it's said. One that leads nowhere: no code, and why is said.
+    subprocess.run("ip -n h4 link add spare type dummy && ip -n h4 addr add 10.5.5.5/24 dev spare && ip -n h4 link set spare up", shell=True, check=True)
+    for name, network, wanted in (("gone", "wlan9", r"The network chosen in Setup, wlan9, isn't there now: any is used\.[\s\S]*this game's code is"),
+                                  ("nowhere", "spare", r"The lobby: no code for this game")):
+        p = lab.game(name, "h4", "--host", "--save", lab.path(name + "-save.json"), "--start-at", "1752:1450", "--lobby", LOBBY, "--network", network, "--id", name, "--quit-after", "1500")
+        lab.check(lab.said(name, wanted) is not None, f"{name}: {wanted}")
+        lab.stop(p)
+
+
+@case()
 def case_other_game_first(lab):
     # The host names an address of its own (a container's network, say) that's another computer's at the guest's home, one with
     # another game, of another version even: the guest goes on to the next way. (It's the first tried, as it's likest the guest's own.)

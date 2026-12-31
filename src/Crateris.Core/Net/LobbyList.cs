@@ -8,6 +8,7 @@
 
 using System.Globalization;
 using System.Text;
+using System.Net;
 using System.Text.Json;
 using Crateris.Core.Session;
 
@@ -71,8 +72,8 @@ public static class LobbyList
     public const int MostGames = 100;
 
     /// <summary>The games listed now, in the service's order: the nearest first. Throws <see cref="LobbyException"/> if they can't be had.</summary>
-    public static async Task<IReadOnlyList<OpenGame>> Ask(LobbyAddress service, CancellationToken cancel) =>
-        Read(await LobbyLine.List(service, cancel).ConfigureAwait(false)) ?? throw LobbyException.NoAnswer();
+    public static async Task<IReadOnlyList<OpenGame>> Ask(LobbyAddress service, CancellationToken cancel, IPAddress? from = null) =>
+        Read(await LobbyLine.List(service, cancel, from).ConfigureAwait(false)) ?? throw LobbyException.NoAnswer();
 
     /// <summary>The list as the service says it, what isn't a game in it left out; null for what isn't a list.</summary>
     internal static IReadOnlyList<OpenGame>? Read(JsonElement said)

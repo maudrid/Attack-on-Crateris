@@ -89,7 +89,7 @@ internal sealed class LobbyLine : IDisposable
     /// <summary>The code the service closed it with (4000: refused, 4001: taken over by another connection), once it has.</summary>
     public int? Closed => (int?)_socket.CloseStatus;
 
-    private static SocketsHttpHandler Handler(LobbyAddress service) => new()
+    private static SocketsHttpHandler Handler(LobbyAddress service, IPAddress? from) => new()
     {
         UseProxy = false,
         UseCookies = false,
@@ -102,6 +102,8 @@ internal sealed class LobbyLine : IDisposable
             var socket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
             try
             {
+                if (from is not null && !found.All(IPAddress.IsLoopback))   // (the network chosen in Setup)
+                    socket.Bind(new IPEndPoint(from, 0));
                 await socket.ConnectAsync(found, context.DnsEndPoint.Port, cancel).ConfigureAwait(false);
                 return new NetworkStream(socket, ownsSocket: true);
             }
@@ -123,9 +125,9 @@ internal sealed class LobbyLine : IDisposable
     }
 
     /// <summary>Asks a service what it is; throws <see cref="LobbyException"/> if it isn't one this game can use.</summary>
-    public static async Task<LobbyGreeting> Greet(LobbyAddress service, CancellationToken cancel)
+    public static async Task<LobbyGreeting> Greet(LobbyAddress service, CancellationToken cancel, IPAddress? from = null)
     {
-        var said = Known(await Get(service, service.Greeting, MostBytes, GreetTime, cancel).ConfigureAwait(false));
+        var said = Known(await Get(service, service.Greeting, MostBytes, GreetTime, cancel, from).ConfigureAwait(false));
         return LobbySaid.Text(said, "stun") is { Length: > 0 } stun ? new LobbyGreeting(stun) : throw OtherVersion();
     }
 
@@ -140,17 +142,17 @@ internal sealed class LobbyLine : IDisposable
     private static LobbyException OtherVersion() => new(LobbyTrouble.OtherVersion, "That lobby service is for another version of the game.");
 
     /// <summary>The service's list, as it says it; throws <see cref="LobbyException"/> if it can't be had, the service being one for another version among it.</summary>
-    public static async Task<JsonElement> List(LobbyAddress service, CancellationToken cancel) =>
-        Known(await Get(service, service.List, MostListBytes, ListTime, cancel).ConfigureAwait(false));   // (one request: a service has so many a day)
+    public static async Task<JsonElement> List(LobbyAddress service, CancellationToken cancel, IPAddress? from = null) =>
+        Known(await Get(service, service.List, MostListBytes, ListTime, cancel, from).ConfigureAwait(false));   // (one request: a service has so many a day)
 
     // A page of the service's: its text, or empty for one that's no answer of a lobby's (too long, or not there).
-    private static async Task<string> Get(LobbyAddress service, Uri page, int most, TimeSpan within, CancellationToken cancel)
+    private static async Task<string> Get(LobbyAddress service, Uri page, int most, TimeSpan within, CancellationToken cancel, IPAddress? from)
     {
         using var time = CancellationTokenSource.CreateLinkedTokenSource(cancel);
         time.CancelAfter(within);
         try
         {
-            using var http = new HttpClient(Handler(service)) { MaxResponseContentBufferSize = most };
+            using var http = new HttpClient(Handler(service, from)) { MaxResponseContentBufferSize = most };
             using var answer = await http.GetAsync(page, HttpCompletionOption.ResponseHeadersRead, time.Token).ConfigureAwait(false);
             if (answer.StatusCode == HttpStatusCode.TooManyRequests)
                 throw TooMany();
@@ -177,14 +179,14 @@ internal sealed class LobbyLine : IDisposable
     private static LobbyException TooMany() => new(LobbyTrouble.TooMany, "The lobby service is busy. Try again in a minute.");
 
     /// <summary>Opens one of a service's WebSockets; throws <see cref="LobbyException"/> if it can't.</summary>
-    public static async Task<LobbyLine> Open(LobbyAddress service, string which, CancellationToken cancel)
+    public static async Task<LobbyLine> Open(LobbyAddress service, string which, CancellationToken cancel, IPAddress? from = null)
     {
         using var time = CancellationTokenSource.CreateLinkedTokenSource(cancel);
         time.CancelAfter(OpenTime);
         var socket = new ClientWebSocket();
         socket.Options.KeepAliveInterval = TimeSpan.Zero;   // (a host says "ping" itself, which the service answers without waking)
         socket.Options.CollectHttpResponseDetails = true;
-        var http = new HttpMessageInvoker(Handler(service));
+        var http = new HttpMessageInvoker(Handler(service, from));
         try
         {
             await socket.ConnectAsync(service.Socket(which), http, time.Token).ConfigureAwait(false);

@@ -73,7 +73,7 @@ public sealed class ClientSettingsTests : IDisposable
         var s = new ClientSettings
         {
             Fullscreen = true, WindowScale = 175, ShowFps = true, Name = "Zoë \"Z\" Ann", PlayerId = "abc-123", Port = 30000,
-            Upnp = false, Online = false, Lobby = LobbyAddress.TryParse("http://192.168.1.5:8787"), JoinAddress = "[::1]:4000", JoinPort = 4000, Keys = keys,
+            Upnp = false, Online = false, Lobby = LobbyAddress.TryParse("http://192.168.1.5:8787"), Network = "Wi-Fi 2", JoinAddress = "[::1]:4000", JoinPort = 4000, Keys = keys,
             MusicVolume = 85, EffectsVolume = 0, SpeechVolume = 43, PositionalSound = true, Music3do = false, Speech = false,
             SoundOn = false, MusicOn = false,
             SecondName = "Eve", SecondKeys = FlightKeys.SecondDefaults.With(FlightControl.Weapon, 1, "Up").Without(FlightControl.Down, 0),

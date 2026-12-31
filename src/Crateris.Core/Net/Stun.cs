@@ -142,13 +142,13 @@ public static class Stun
         return null;
     }
 
-    /// <summary>A UDP socket on this port (0: any), for <see cref="Ask"/>; closed, ENet can take the port. Throws <see cref="SocketException"/> if it's taken.</summary>
-    public static Socket Open(int port)
+    /// <summary>A UDP socket on this port (0: any), on one of this computer's addresses or (null) all, for <see cref="Ask"/>; closed, ENet can take the port. Throws <see cref="SocketException"/> if it's taken.</summary>
+    public static Socket Open(int port, IPAddress? from = null)
     {
         var socket = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
         try
         {
-            socket.Bind(new IPEndPoint(IPAddress.Any, port));
+            socket.Bind(new IPEndPoint(from ?? IPAddress.Any, port));
             return socket;
         }
         catch

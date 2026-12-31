@@ -98,6 +98,7 @@ public sealed class LobbyHost : IDisposable
     private readonly LobbyAddress _service;
     private readonly int _port;
     private readonly IReadOnlyList<string> _own;
+    private readonly IPAddress? _from;
     private readonly CancellationTokenSource _stop = new();
     private readonly TaskCompletionSource _listening = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly ConcurrentQueue<JsonElement> _heard = new();
@@ -120,10 +121,11 @@ public sealed class LobbyHost : IDisposable
 
     /// <summary>Starts for a game to be hosted on this port, which must be free: throws <see cref="SocketException"/> if it's taken.</summary>
     /// <param name="own">This computer's addresses.</param>
-    public LobbyHost(LobbyAddress service, int port, IReadOnlyList<string> own)
+    /// <param name="from">The one everything goes out from, or null for any (<see cref="NetworkUse.From"/>).</param>
+    public LobbyHost(LobbyAddress service, int port, IReadOnlyList<string> own, IPAddress? from = null)
     {
-        (_service, _port, _own) = (service, port, own);
-        var socket = Stun.Open(port);
+        (_service, _port, _own, _from) = (service, port, own, from);
+        var socket = Stun.Open(port, from);
         Done = Task.Run(() => Run(socket));
     }
 
@@ -455,7 +457,7 @@ public sealed class LobbyHost : IDisposable
     // The service's greeting, and from the game's own port its public address.
     private async Task Prepare(Socket socket, CancellationToken stop)
     {
-        var greeting = await LobbyLine.Greet(_service, stop).ConfigureAwait(false);
+        var greeting = await LobbyLine.Greet(_service, stop, _from).ConfigureAwait(false);
         var server = await Stun.Find(greeting.Stun, stop).ConfigureAwait(false);
         var mine = server is null ? null : await Stun.Ask(socket, server, stop).ConfigureAwait(false);
         if (mine is null || !NetPlaces.IsPublic(mine.Address))
@@ -476,7 +478,7 @@ public sealed class LobbyHost : IDisposable
             bool opened = false;
             try
             {
-                using var line = await LobbyLine.Open(_service, "host", again.Token).ConfigureAwait(false);
+                using var line = await LobbyLine.Open(_service, "host", again.Token, _from).ConfigureAwait(false);
                 opened = await Talk(line, again).ConfigureAwait(false);
             }
             catch (LobbyException e) when (e.Trouble is LobbyTrouble.NoAnswer or LobbyTrouble.TooMany)
@@ -519,7 +521,7 @@ public sealed class LobbyHost : IDisposable
         {
             _out = sending;
             (code, secret) = (_code, _secret);
-            place = LobbyPlace.Of(_public!, _port, _own, _saidRouter = Router, Stun.From(_stun!));
+            place = LobbyPlace.Of(_public!, _port, _own, _saidRouter = Router, _from ?? Stun.From(_stun!));
             sending.Writer.TryWrite(LobbySaid.Say(code is null ? new { type = "host", place = place.Said() } : new { type = "host", place = place.Said(), code, secret }));   // (before anything else that's said)
         }
         using var over = CancellationTokenSource.CreateLinkedTokenSource(again.Token);

@@ -154,11 +154,48 @@ public class SetupScreenTests
     }
 
     [Fact]
+    public void OneOfTheComputersNetworksCanBeChosen()
+    {
+        NetworkCard wifi = new("Wi-Fi", new[] { "fe80::2", "192.168.1.20" }), vpn = new("tun0", new[] { "10.8.0.5" }), itself = new("lo", new[] { "127.0.0.1", "::1" });
+        SetupScreen Opened(ClientSettings settings)
+        {
+            var setup = new SetupScreen(settings, "sam") { Networks = new[] { wifi, itself, vpn } };
+            To(setup, SetupLine.Network);
+            setup.Press(TextKey.Select);
+            To(setup, SetupLine.Card);
+            return setup;
+        }
+        var s = Opened(new ClientSettings { Lobby = LobbyAddress.TryParse("lobby.example.org") });
+        var tried = new List<string?>();
+        s.AskLobby = (_, network) => { tried.Add(network); return new TaskCompletionSource<string>().Task; };
+        Assert.Equal(new[] { "Automatic", "Wi-Fi (192.168.1.20)", "tun0 (10.8.0.5)" }, s.Options(SetupLine.Card));
+        Assert.Equal("Automatic", s.ValueText(SetupLine.Card));
+        string Row() => SetupDrawing.Rows(s).Single(r => r.Focused).Text;
+        Assert.Equal("Network to use: [Automatic]  1 of 3", Row());
+        s.Press(TextKey.Left);
+        Assert.Equal("Network to use: [tun0 (10.8.0.5)]  3 of 3, now Automatic", Row());
+        Assert.False(s.Changed);
+        s.Press(TextKey.Select);
+        Assert.Equal(("tun0", true, "tun0 (10.8.0.5)"), (s.Settings.Network, s.Changed, s.ValueText(SetupLine.Card)));
+        Assert.Equal(new[] { "tun0" }, tried);   // (the player's own service, over it)
+        s.Press(TextKey.Right);
+        s.Press(TextKey.Select);
+        Assert.Equal((null, false), (s.Settings.Network, s.Changed));
+        // The one the settings have that isn't there now stays a choice; its name in another case is the same one.
+        s = Opened(new ClientSettings { Network = "eth7" });
+        Assert.Equal((4, 3, "eth7 (not there now)"), (s.Options(SetupLine.Card).Count, s.Highlight, s.ValueText(SetupLine.Card)));
+        s.Press(TextKey.Select);
+        Assert.False(s.Changed);
+        Assert.Equal(1, Opened(new ClientSettings { Network = "WI-FI" }).Highlight);
+        Assert.NotNull(SetupDrawing.About(SetupLine.Card));
+    }
+
+    [Fact]
     public void TheLobbyServiceIsKeptInItsOneFormAndTriedAsItsTyped()
     {
         var tried = new List<(string Address, TaskCompletionSource<string> Said)>();
         var s = OnPage(SetupLine.Network);
-        s.AskLobby = a =>
+        s.AskLobby = (a, _) =>
         {
             tried.Add((a.ToString(), new()));
             return tried[^1].Said.Task;

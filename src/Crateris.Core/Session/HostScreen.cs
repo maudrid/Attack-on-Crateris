@@ -469,6 +469,9 @@ public sealed class HostScreen
             (FarLabel, new[] { FarText }),
         };
 
+    /// <summary>Which of this computer's networks the game is hosted on, for the notes (none given: nothing's said of it).</summary>
+    public NetworkUse? Network { get; init; }
+
     /// <summary>What's to be known besides, a paragraph each, under the button.</summary>
     public IReadOnlyList<string> Notes()
     {
@@ -480,6 +483,8 @@ public sealed class HostScreen
         if (_refused is not null)
             notes.Add(_refused);
         notes.Add(Who());
+        if (Network?.MissingText is { } missing)
+            notes.Add(missing);
         if (Advertise && LobbyHost.NotListed(_listing) is { } unlisted)
             notes.Add(unlisted);
         if (_lobby.Service is { IsThisComputer: true })
@@ -487,7 +492,7 @@ public sealed class HostScreen
         else if (_lobby.Service is not null)
         {
             if (_code is { State: LobbyState.None, Problem: { } problem })
-                notes.Add(problem);
+                notes.Add(Network?.OnlyText is { } only ? $"{problem} {only}" : problem);
             else if (_code.State == LobbyState.Lost)
                 notes.Add("The connection to the lobby service broke. No one can join by the code till it's back.");
             else if (_code.MayNotWork)
