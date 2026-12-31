@@ -40,7 +40,7 @@ The limits keep players from getting in each other's way. Someone set on it can 
 
 - **Players' internet addresses,** while a host is connected or a join is being made. They're kept with the connection and go with it; nothing is logged.
 - **Roughly where a host is** (latitude and longitude, the continent, and Cloudflare's round trip to them), as Cloudflare tells it, is kept with its connection too, for the pings in the list. That of someone who looks at the list isn't kept. The list tells everyone a listed game's continent and an estimate of its ping, which gives a rough idea of where its host is, and never an address.
-- **Stored** are only the codes, each with a hash of the secret that takes it back, until an hour after its host has gone (one that goes without a word is noticed within some 10 minutes). Cloudflare itself can bring such storage back for 30 days.
+- **Stored** are only the codes, each with a hash of the secret that takes it back and the id its game has in the list, until an hour after its host has gone (one that goes without a word is noticed within some 10 minutes). Cloudflare itself can bring such storage back for 30 days.
 - **Who joins whom** passes through as a hash of the player's id and a word used once, so the service isn't told the id. It could still tell whether it's one it knows from elsewhere, or a short one it can guess, as it gives out the words. The same goes for the player's key.
 - **A game's password** isn't said to it, but a number the host's game asks with, what the password is stretched with, and the guest's answer pass through. Whoever has those three can try passwords against them: a long one holds, a short or common one may be guessed.
 

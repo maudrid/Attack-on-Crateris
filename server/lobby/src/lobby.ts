@@ -60,7 +60,7 @@ const open = (ws: WebSocket): boolean => ws.readyState === WebSocket.OPEN;
  * The lobby, one for everyone: it gives hosts their codes, and introduces
  * whoever has one to its host. Players' addresses are kept with their
  * WebSockets alone; stored are only the codes, each with a hash of the secret
- * that takes it back, until an hour after its host has gone.
+ * that takes it back and its game's id in the list, until an hour after its host has gone.
  */
 export class LobbyObject extends DurableObject<Env> {
 	/** The time (tests set their own). */
