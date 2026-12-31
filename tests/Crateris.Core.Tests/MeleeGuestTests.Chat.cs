@@ -56,6 +56,14 @@ public sealed partial class MeleeGuestTests
         Assert.Equal("Up to 2 may be in the game now.", Assert.Single(commands.Run("/set players 2").Lines));
         Assert.Equal((2, 2), (t.Host.Listed!.Players, t.Host.Listed.Seats));
         Assert.StartsWith("There's no such setting", Assert.Single(commands.Run("/set day 60").Lines));
+        // One in it keeps their place on a new connection for a dead one; no one else gets in.
+        Assert.Equal(JoinResult.Full, t.Hello(20, "bob", "Bob").Result);
+        commands.Run("/set players 3");
+        Assert.Equal(JoinResult.Joined, t.Hello(20, "bob", "Bob").Result);
+        commands.Run("/set players 1");
+        t.Clock += HostConnections.SilentSeconds + 1;
+        Assert.Equal(JoinResult.Joined, t.Hello(21, "bob", "Bob").Result);
+        Assert.Equal(JoinResult.Full, t.Hello(22, "cy", "Cy").Result);
         // Nothing's left to set where no one can join.
         t.Host.HostScreen = new HostScreen(24642, "InUse", Array.Empty<string>(), false, again: true);
         Assert.Equal("There's nothing to set: friends can't join this game.", Assert.Single(commands.Run("/set").Lines));

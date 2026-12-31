@@ -329,6 +329,7 @@ public class DoorTests : IDisposable
     public void TheHostSetsTheGameWhileItsPlayed()
     {
         var host = Story();
+        host.Clock = () => _now;
         Assert.Equal(new[] { "players", "day" }, host.Settings.Select(s => s.Name));
         host.HostScreen = new HostScreen(24642, null, Array.Empty<string>(), false, new LobbyUse(LobbyAddress.TryParse("lobby.example.org")), host.Connections.Door);
         host.HostScreen.Press(TextKey.Select);
@@ -346,6 +347,8 @@ public class DoorTests : IDisposable
         Assert.Equal("Only friends with the code or your address can join, and only if they know the password.", Told(host, "/set advertise off"));
         Assert.Equal("Only friends with the code or your address can join.", Told(host, "/set password NONE"));
         Assert.Null(host.Connections.Door.Password);
+        var commands = new ChatCommands(host);
+        Assert.Equal((null, 14), (commands.Look("/set password " + new string('w', GamePassword.MostBytes)).Wrong, commands.Look("/set password " + new string('w', GamePassword.MostBytes + 1)).Wrong));
         // How many: fewer than there are puts no one out.
         Assert.Equal(JoinResult.Joined, host.Greeted(2, Bob())!.Result);
         Assert.Equal("Up to 1 may be in the game now. No one's put out, but no one else can join.", Told(host, "/set players 1"));
@@ -359,9 +362,18 @@ public class DoorTests : IDisposable
         Assert.Equal(JoinResult.Intro, host.Greeted(5, Bob() with { PlayerId = "cy", Name = "Cy", Intro = true })!.Result);
         Told(host, "/set players 1");
         Assert.Equal(JoinResult.Joined, host.GuestIntroShown(5)!.Result);
-        Assert.Contains("No one else may be in this game: /set players in the chat changes it.", host.HostScreen.Notes());
-        // So do those here as the host loads a save for fewer; no one new comes in.
-        foreach (long peer in host.LoadInSession(host.SaveJson()!, Systems, TestContent.Shapes))
+        Assert.Equal("It's for you alone: /set players changes it.", host.HostScreen.Notes()[^1]);
+        // So does one whose connection died, on a new one.
+        _now += HostConnections.SilentSeconds + 1;
+        Assert.Equal(JoinResult.Rejoined, host.Greeted(7, Bob())!.Result);
+        host.GuestLeft(7);
+        Told(host, "/set players 3");
+        Assert.Equal(JoinResult.Rejoined, host.Greeted(2, Bob())!.Result);
+        // So do those here as the host loads a save; no one else has their places meanwhile.
+        var told = host.LoadInSession(host.SaveJson()!, Systems, TestContent.Shapes);
+        Assert.Equal(JoinResult.Full, host.Greeted(8, Bob() with { PlayerId = "ann", Name = "Ann" })!.Result);
+        Told(host, "/set players 1");
+        foreach (long peer in told)
             Assert.Equal(JoinResult.Rejoined, host.Greeted(peer, (peer == 2 ? Bob() : Bob() with { PlayerId = "cy", Name = "Cy" }) with { Game = host.Game })!.Result);
         Assert.Equal(2, host.Guests);
         Assert.Equal(JoinResult.Full, host.Greeted(6, Bob() with { PlayerId = "ann", Name = "Ann" })!.Result);

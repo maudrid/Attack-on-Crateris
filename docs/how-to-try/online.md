@@ -46,7 +46,7 @@ In the chat (**T**) the host has `/kick NAME`, `/ban NAME`, `/ban NAME 2h`, `/ba
 | --- | --- |
 | "Couldn't connect: your router or the host's won't allow it." | Some routers, mostly on mobile networks and at work, can't be got through. Let another of you host, or use Tailscale or ZeroTier |
 | No game has that code | The code changes with each hosting, and with a ban: ask for the one on the host's screen now |
-| No code on the host screen | The *Code* line says so if no service is set; else the lines under *Play* say why. Joining by address still works |
+| No code on the host screen | The *Code* line says so if no service is set, or if codes are turned off; else the lines under *Play* say why. Joining by address still works |
 | "Couldn't get the list." | The service can't be reached, or its free allowance for the day is used up |
 | "Someone plays another version" or a dimmed game | Everyone needs the same version of the game |
 | A friend is refused over and over with the right password | 10 wrong tries from one internet address shut it out for 10 minutes |

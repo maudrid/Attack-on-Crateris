@@ -142,7 +142,7 @@ public sealed class ChatCommands
         line = line.Trim();
         string name = line[1..].Split(' ')[0];
         if (Find(name) is not { } command)
-            return Say($"There's no command {Mark}{Quoted(string.Concat(name.TakeWhile(char.IsLetter)))}. {Mark}help lists them.");   // (/password=WORD: not the word)
+            return Say(NoCommand(name));
         if (!Allowed(command))
             return Say($"Only the host can use {Mark}{command.Name}.");
         var values = new List<object?>();
@@ -178,6 +178,10 @@ public sealed class ChatCommands
             said.AddRange(_host!.Settings.Select(Shown));
         return said;
     }
+
+    // (What isn't a word isn't said again: it may be /password=WORD, and what's answered is in the log.)
+    private static string NoCommand(string name) =>
+        $"There's no {(name.All(char.IsLetter) ? $"command {Mark}{Quoted(name)}" : "such command")}. {Mark}help lists them.";
 
     private const string NothingToSet = "There's nothing to set: friends can't join this game.";
 
@@ -433,6 +437,6 @@ public sealed class ChatCommands
 
         public override string Problem(string rest, bool last) =>
             Of.Find(First(rest).TrimStart(Mark)) is { } other ? $"Only the host can use {Mark}{other.Name}."
-            : $"There's no command {Mark}{Quoted(First(rest).TrimStart(Mark))}. {Mark}help lists them.";
+            : NoCommand(First(rest).TrimStart(Mark));
     }
 }

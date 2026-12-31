@@ -151,6 +151,9 @@ public class JoinScreenDrawingTests
             var s = new HostScreen(24642, null, new[] { "192.168.1.5", "10.0.0.7", "2001:db8:1234:5678:9abc:def0:1234:5678" }, upnp: true, new LobbyUse(LobbyAddress.TryParse(service)));
             s.CodeIs(LobbyState.Open, "K7M2QX", null, true);
             s.UpnpAnswered(UpnpState.Opened, "100.64.0.1");
+            int said = d.Dialog(s).Texts.Count;
+            s.Seats = () => "It's for up to 3 players: /set players changes it.";
+            Assert.InRange(d.Dialog(s).Texts.Count, said, said + 1);   // nothing else left out for it
             var drawn = d.Dialog(s);
             var box = drawn.Rects[^1];
             Assert.True(box.Y >= 0 && box.Y + box.Height <= 240, $"{box}");

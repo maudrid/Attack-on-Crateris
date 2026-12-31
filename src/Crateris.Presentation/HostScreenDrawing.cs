@@ -26,7 +26,7 @@ public sealed class HostScreenDrawing(UqmFont player, UqmFont starCon)
     /// <summary>The box's width, what's left free at its sides, where a line's words start from its label's, and a line's height.</summary>
     public const int Width = 284, Side = 10, ValueX = 92, LineHeight = 11;
 
-    /// <summary>The screen as it stands (with a service whose address takes most of it, without the last of what's to be known besides).</summary>
+    /// <summary>The screen as it stands (without the last of what's to be known besides, if there's more than fits).</summary>
     public DrawnMenu Dialog(HostScreen screen)
     {
         var notes = screen.Notes();

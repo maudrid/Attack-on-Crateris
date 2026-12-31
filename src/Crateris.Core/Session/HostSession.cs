@@ -103,8 +103,7 @@ public sealed partial class HostSession : IHosted
 
     /// <summary>What the host is told of a game that fewer than usual may be in, as its save keeps the number (<c>/set players</c>); else null.</summary>
     public string? SeatsNote => World.Settings.MaxPlayers >= GameSettings.DefaultMaxPlayers ? null
-        : World.Settings.MaxPlayers == 1 ? "No one else may be in this game: /set players in the chat changes it."
-        : $"Up to {World.Settings.MaxPlayers} may be in this game, you among them: /set players in the chat changes it.";
+        : $"It's for {(World.Settings.MaxPlayers == 1 ? "you alone" : $"up to {World.Settings.MaxPlayers} players")}: /set players changes it.";
 
     /// <summary>The fewest and the most seconds a game day may be set to from the chat.</summary>
     public const int ShortestDay = 5, LongestDay = 3600;
@@ -969,8 +968,10 @@ public sealed partial class HostSession : IHosted
         if (!InGame(peer) && version == Version
             && _connections.RefuseBanned(peer, playerId, _connections.KeyOf(peer), byAddress: !_rejoining.ContainsKey(peer), World.Settings.InputDelayFrames, Game) is { } banned)
             return banned;
+        bool takesOver = false;
         if (!InGame(peer) && version == Version && _connections.SilentPeerOf(playerId, peer) is { } dead)
         {
+            takesOver = true;
             // The player's old connection died without closing (it has sent no input for SilentSeconds): it's
             // let go now, as if it had closed, and the player joins again on the new one (audit finding F11).
             Logged?.Invoke($"{playerId}: peer {dead} silent, let go for the new connection");
@@ -996,8 +997,10 @@ public sealed partial class HostSession : IHosted
         }
         else
         {
-            // (One who was in the game the host loaded another over keeps their place in it, however many it's for.)
-            result = intro ? World.JoinAfterIntro(playerId, name, seated: rejoin) : World.Join(playerId, name, seated: rejoin);
+            // One on a new connection for a dead one, or who was in the game the host loaded another over, keeps their
+            // place, however many it's for; the places of those still to answer that load aren't free for others.
+            bool seated = rejoin || takesOver;
+            result = intro ? World.JoinAfterIntro(playerId, name, seated, _rejoining.Count) : World.Join(playerId, name, seated, _rejoining.Count);
             message = Protocol.Accepted(result) && World.Find(playerId)?.Ship.Aboard == true
                 ? Protocol.DescribeAboard(result)   // aboard the hypnotised host's flagship (stage 3c item 10)
                 : Protocol.Describe(result, World.Loss, World.Won, World.Settings.MaxPlayers);

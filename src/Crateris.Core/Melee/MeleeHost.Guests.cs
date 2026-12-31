@@ -354,14 +354,16 @@ public sealed partial class MeleeHost
 
     private Protocol.Welcome Join(long peer, string id, string name)
     {
+        bool takesOver = false;
         if (_connections.SilentPeerOf(id, peer) is long dead && _connections.KeyOf(dead) == _connections.KeyOf(peer))
         {   // the player's old connection died without closing: gone now, as in a story game (audit finding F11)
             Log($"{id}: peer {dead} silent, let go for the new connection");
             GuestLeft(dead);
             _connections.Drop(dead);
+            takesOver = true;   // (their place with it, however many it's for)
         }
         JoinResult? no = id == HostId || _connections.Players.ContainsValue(id) ? JoinResult.AlreadyPresent
-            : _guests.Count + 1 >= MaxPlayers ? JoinResult.Full : null;
+            : !takesOver && _guests.Count + 1 >= MaxPlayers ? JoinResult.Full : null;
         if (no is { } why)
         {
             Log($"{name} ({id}): refused ({why})");

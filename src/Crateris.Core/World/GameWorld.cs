@@ -489,13 +489,13 @@ public sealed partial class GameWorld
     /// a rejoin is <see cref="Join"/>'s, with no intro. Refused as a join
     /// is: already here (or watching), the game over, the game full.
     /// </summary>
-    public JoinResult JoinAfterIntro(string id, string name, bool seated = false)
+    public JoinResult JoinAfterIntro(string id, string name, bool seated = false, int held = 0)
     {
         if (Find(id) is not null || _watchingIntro.ContainsKey(id))
-            return Join(id, name, seated);
+            return Join(id, name, seated, held);
         if (GameOver)
             return JoinResult.GameOver;
-        if (!seated && Seated(id) >= Settings.MaxPlayers)
+        if (!seated && Seated(id) + held >= Settings.MaxPlayers)
             return JoinResult.Full;
         _watchingIntro[id] = name;
         return JoinResult.Intro;
@@ -521,14 +521,15 @@ public sealed partial class GameWorld
         _players.Count(p => p.Present) + _watchingIntro.Keys.Count(w => w != joining);
 
     /// <param name="seated">They have a place already, so how many may be in the game doesn't matter.</param>
-    public JoinResult Join(string id, string name, bool seated = false)
+    /// <param name="held">How many places are kept for others who are neither here nor watching the intro.</param>
+    public JoinResult Join(string id, string name, bool seated = false, int held = 0)
     {
         var existing = Find(id);
         if (existing is { Present: true } || existing is null && _watchingIntro.ContainsKey(id))
             return JoinResult.AlreadyPresent;
         if (GameOver)
             return JoinResult.GameOver;   // decision 12: the world has stopped
-        if (!seated && Seated(id) >= Settings.MaxPlayers)
+        if (!seated && Seated(id) + held >= Settings.MaxPlayers)
             return JoinResult.Full;
 
         if (existing != null)

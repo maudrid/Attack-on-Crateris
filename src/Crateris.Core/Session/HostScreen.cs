@@ -8,6 +8,7 @@
 
 using System.Net;
 using System.Net.Sockets;
+using System.Text;
 using Crateris.Core.Net;
 using Crateris.Core.Systems;
 using Crateris.Core.World;
@@ -305,7 +306,7 @@ public sealed class HostScreen
             {
                 _door.Lock(IsNone(typed) ? "" : typed);
                 return Holds();
-            }, Could: _ => true),
+            }, Could: typed => Encoding.UTF8.GetByteCount(typed) <= GamePassword.MostBytes),
     };
 
     private static bool IsNone(string typed) => typed.Equals("none", StringComparison.OrdinalIgnoreCase);
@@ -480,8 +481,6 @@ public sealed class HostScreen
         if (_refused is not null)
             notes.Add(_refused);
         notes.Add(Who());
-        if (Seats?.Invoke() is { } seats)
-            notes.Add(seats);
         if (Advertise && LobbyHost.NotListed(_listing) is { } unlisted)
             notes.Add(unlisted);
         if (_lobby.Service is { IsThisComputer: true })
@@ -499,6 +498,8 @@ public sealed class HostScreen
             notes.Add($"{SharedAddress(Port, ExternalAddress)} Friends there need {(MayHaveCode ? "the code, or " : "")}Tailscale or ZeroTier.");
         else if (Upnp is not (UpnpState.Asking or UpnpState.Opened))
             notes.Add($"{(MayHaveCode ? "If friends can't join by the code" : "For friends on the internet")}, forward UDP port {Port} on your router by hand.");
+        if (Seats?.Invoke() is { } seats)
+            notes.Add(seats);   // (last: what doesn't fit is left out from the end, and /set shows it too)
         return notes;
     }
 

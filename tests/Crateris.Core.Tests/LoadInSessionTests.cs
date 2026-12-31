@@ -190,6 +190,7 @@ public class LoadInSessionTests
         host.Hello(1, "c", "C", Protocol.Version);
         host.Connected(2);   // a connection whose hello is on its way at the load
         Assert.Equal(new long[] { 1 }, host.LoadInSession(json, Systems, TestContent.Shapes));
+        host.GuestLeft(1);   // (its place is kept till it answers or goes)
         foreach (var (peer, id, result) in new[] { (2L, "d", JoinResult.Joined), (3L, "e", JoinResult.Joined), (4L, "a", JoinResult.Rejoined) })
         {
             // A first hello (game 0, as a new client's): the welcome names the loaded game.
