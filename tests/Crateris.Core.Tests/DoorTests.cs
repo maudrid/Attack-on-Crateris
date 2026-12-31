@@ -307,6 +307,14 @@ public class DoorTests : IDisposable
         said.AddRange(host.TakeAsked());
         said.AddRange(host.Allow("bob", null));
         Assert.Equal(HostSession.MostAsking + 2, host.Allow("bob", null).Count);
+        // All of it at once: the line stays open, which shows more, and the sign is typed next.
+        var chat = new PlayerChat { Commands = new ChatCommands(host) };
+        chat.Open();
+        Assert.Equal(PlayerChat.Pressed.Done, chat.Press(TextKey.Select, "/allow w"));
+        Assert.NotNull(chat.Entry);
+        foreach (var answer in chat.TakeAnswers())
+            chat.Show(answer);
+        Assert.Equal(HostSession.MostAsking + 2, chat.Shown.Count);
         said.AddRange(host.Allow("bob", host.Signs("bob")[0]));
         said.AddRange(host.Allow("bob", PlayerKey.SignOf("x")));
         host.Greeted(30, Bob(), key: PlayerKey.Make());
