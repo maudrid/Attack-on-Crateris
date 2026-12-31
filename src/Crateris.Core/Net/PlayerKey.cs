@@ -42,11 +42,22 @@ public sealed class PlayerKey
     /// <summary>What proves this text is from the key's owner.</summary>
     public string Sign(string text) => Convert.ToBase64String(_key.SignData(Encoding.UTF8.GetBytes(text), HashAlgorithmName.SHA256));
 
-    /// <summary>A public key's sign, short enough to be read out: how a host tells one who asks for a ship from another.</summary>
-    public static string SignOf(string publicKey) =>
-        string.Concat(SHA256.HashData(Encoding.UTF8.GetBytes($"Attack on Crateris: a key's sign\n{publicKey}")).Take(JoinCode.Length).Select(b => JoinCode.Letters[b % JoinCode.Letters.Length]));
+    private const int SignLength = 12, SignPart = 4;
 
-    /// <summary>Whether a public key's owner signed this text; false for anything that isn't a key or a signature.</summary>
+    /// <summary>A public key's sign, <c>K7M2-QXBD-9FGH</c>: short enough to be read out, and too long for another key with the same to be looked for. How a host tells one who asks for a ship from another.</summary>
+    public static string SignOf(string publicKey) =>
+        Shown(string.Concat(SHA256.HashData(Encoding.UTF8.GetBytes($"Attack on Crateris: a key's sign\n{publicKey}")).Take(SignLength).Select(b => JoinCode.Letters[b % JoinCode.Letters.Length])));
+
+    private static string Shown(string sign) => string.Join('-', sign.Chunk(SignPart).Select(part => new string(part)));
+
+    /// <summary>A sign as it's typed, or null for what isn't one.</summary>
+    public static string? ReadSign(string typed)
+    {
+        string sign = typed.Replace("-", "").ToUpperInvariant();
+        return sign.Length == SignLength && sign.All(c => JoinCode.Letters.Contains(c)) ? Shown(sign) : null;
+    }
+
+    /// <summary>Whether a public key's owner signed this text; false for anything that isn't a key or a signature, or a key written in another way than <see cref="Public"/> (it would pass for another one).</summary>
     public static bool Signed(string publicKey, string text, string signature)
     {
         if (publicKey.Length > MostChars || signature.Length > MostChars)
@@ -55,7 +66,8 @@ public sealed class PlayerKey
         {
             using var key = ECDsa.Create();
             key.ImportSubjectPublicKeyInfo(Convert.FromBase64String(publicKey), out _);
-            return key.KeySize == 256 && key.VerifyData(Encoding.UTF8.GetBytes(text), Convert.FromBase64String(signature), HashAlgorithmName.SHA256);
+            return key.KeySize == 256 && Convert.ToBase64String(key.ExportSubjectPublicKeyInfo()) == publicKey
+                && key.VerifyData(Encoding.UTF8.GetBytes(text), Convert.FromBase64String(signature), HashAlgorithmName.SHA256);
         }
         catch (Exception e) when (e is CryptographicException or FormatException or PlatformNotSupportedException)
         {

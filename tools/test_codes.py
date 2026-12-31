@@ -15,6 +15,8 @@ command (godot). A case's files stay in --out.
 """
 
 import argparse
+import base64
+import hashlib
 import json
 import os
 import re
@@ -252,12 +254,19 @@ def case_before_play(lab):
 
 @case()
 def case_another_key(lab):
-    # The same player from another computer: their ship isn't given out till the host has said yes.
-    _, code = lab.host(2400, "--script", ",".join(["none:120,chat:/allow Guest"] * 18))
+    # The same player from another computer: their ship isn't given out till the host has said yes to its key's sign.
+    key = lab.path("another.pem")
+    subprocess.run(["openssl", "genpkey", "-algorithm", "EC", "-pkeyopt", "ec_paramgen_curve:P-256", "-out", key], check=True, capture_output=True)
+    public = base64.b64encode(subprocess.run(["openssl", "pkey", "-in", key, "-pubout", "-outform", "DER"], check=True, capture_output=True).stdout)
+    letters = "23456789BCDFGHJKMNPQRSTVWXYZ"
+    sign = "".join(letters[b % len(letters)] for b in hashlib.sha256(b"Attack on Crateris: a key's sign\n" + public).digest()[:12])
+    sign = "-".join(sign[i:i + 4] for i in (0, 4, 8))
+    _, code = lab.host(2400, "--script", ",".join([f"none:120,chat:/allow Guest {sign}"] * 18))
     lab.joined(lab.guest(code))
-    shutil.rmtree(lab.path("guest/keys"))
+    [mine] = os.listdir(lab.path("guest/keys"))
+    shutil.copy(key, lab.path("guest/keys/" + mine))
     again = lab.guest(code, 720)
-    lab.check(any("Waiting for the host to say it's you" in l for l in again["log"]), "with another key they wait for the host")
+    lab.check(any("Waiting for the host to say it's you" in l and sign in l for l in again["log"]), "with another key they wait for the host, their sign shown")
     lab.check(again["welcome"] == "Rejoined", f"and have their ship after the host's yes ({again['welcome']}, {again['status']})")
     lab.check(any("may have their ship" in l for l in lab.log("host")), "which the host gave in the chat")
     lab.check(not any("disconnect_peer" in l for l in lab.log("host")), "the host lets no one go who has left already")

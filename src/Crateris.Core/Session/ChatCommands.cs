@@ -35,11 +35,14 @@ public interface ICommandHost
     /// <summary>Lets a banned player back in: what to answer.</summary>
     IReadOnlyList<string> Unban(string id);
 
-    /// <summary>Those who say they're a player whose ship waits, from another computer than before.</summary>
+    /// <summary>The players whose ship someone asks for, with another key than the ship's.</summary>
     IReadOnlyList<NamedPlayer> Asking { get; }
 
-    /// <summary>Lets one of them have the ship: what to answer.</summary>
-    IReadOnlyList<string> Allow(string id);
+    /// <summary>The signs of those who ask (<see cref="Net.PlayerKey.SignOf"/>), and for whose ship.</summary>
+    IReadOnlyList<(string Sign, string About)> Signs { get; }
+
+    /// <summary>Lets whoever has this sign have the player's ship, or without one says which there are: what to answer.</summary>
+    IReadOnlyList<string> Allow(string id, string? sign);
 
     /// <summary>The bans, a line each.</summary>
     IReadOnlyList<string> BanLines { get; }
@@ -105,8 +108,9 @@ public sealed class ChatCommands
                 w => new(BansPage((int?)w[0] ?? 1), StayOpen: true)),
             new("unban", "lets a banned player back in.", "/unban Bob", false, new Word[] { banned },
                 w => new(_host!.Unban((string)w[0]!))),
-            new("allow", "lets a player who's on another computer than before have their ship.", "/allow Bob", false, new Word[] { asking },
-                w => new(_host!.Allow((string)w[0]!))),
+            new("allow", "lets a player who's on another computer than before have their ship.",
+                "/allow Bob K7M2-QXBD-9FGH, with the sign that Bob's own screen shows", false, new Word[] { asking, new SignWord(() => _host!.Signs) },
+                w => new(_host!.Allow((string)w[0]!, (string?)w[1]))),
             new("help", "lists the commands, or says how one is written.", "/help, or /help COMMAND for one of them", true, new Word[] { new CommandWord(this) },
                 w => new(Help((string?)w[0]), StayOpen: true)),
         };
@@ -343,6 +347,20 @@ public sealed class ChatCommands
         }
 
         public override string Problem(string rest, bool last) => $"\"{Quoted(rest)}\" isn't a time: 30m, 2h or 7d. Without one a ban is for good.";
+    }
+
+    // The sign of a player's key.
+    private sealed record SignWord(Func<IReadOnlyList<(string Sign, string About)>> Known) : Word("SIGN", Optional: true)
+    {
+        public override IEnumerable<(string, string?)> Offers(string typed) =>
+            Known().Where(s => s.Sign.StartsWith(typed, StringComparison.OrdinalIgnoreCase)).Select(s => (s.Sign, (string?)s.About));
+
+        public override bool Could(string typed) => typed.All(c => c == '-' || Net.JoinCode.Letters.Contains(char.ToUpperInvariant(c)));
+
+        public override (object, int)? Take(string rest, bool last) =>
+            Net.PlayerKey.ReadSign(First(rest)) is { } sign ? (sign, First(rest).Length) : null;
+
+        public override string Problem(string rest, bool last) => $"\"{Quoted(rest)}\" isn't a sign: twelve letters and numbers, as the player's own screen shows them.";
     }
 
     // A part of a long list.

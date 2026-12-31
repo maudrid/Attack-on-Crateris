@@ -164,7 +164,7 @@ A name longer than a line holds (`--name` takes up to 64 characters) shows cut, 
 
 **A game with a password** asks for it in a box on the join screen; a wrong one is said, the text kept. `--join` takes it from `--password WORD`.
 
-**Your ship is yours:** the game makes a key for your player id (`keys/` beside the settings), and your ship in a host's save goes with it. Joining from another computer, or a game saved before keys, you wait while the host is asked in the chat; their `/allow NAME` lets you have it. Your screen shows your key's sign, six letters and numbers: tell the host if they ask, as a stranger who knows your id could be asking too.
+**Your ship is yours:** the game makes a key for your player id (`keys/` beside the settings), and your ship in a host's save goes with it. Joining from another computer, or a game saved before keys, you wait while the host is asked in the chat; your screen shows your key's sign, twelve letters and numbers. Tell the host: their `/allow NAME SIGN` lets you have it, and no stranger who knows your id.
 
 Try it with two programs, a host from its menu and a guest from its join screen:
 

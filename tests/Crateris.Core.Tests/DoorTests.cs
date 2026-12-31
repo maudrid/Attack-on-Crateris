@@ -226,24 +226,26 @@ public class DoorTests : IDisposable
         var asks = host.Greeted(3, Bob() with { Name = "Zelnick" }, key: other)!;
         Assert.Equal(JoinResult.AsksHost, asks.Result);
         Assert.True(Protocol.ToTryAgain(asks.Result));
-        Assert.Contains("Bob", Assert.Single(host.TakeAsked()));   // (by the ship's player's name, not the asker's)
+        string sign = PlayerKey.SignOf(other.Public);
+        Assert.EndsWith($"Your sign: {sign}", asks.Message);
+        Assert.Contains($"/allow Bob {sign}", Assert.Single(host.TakeAsked()));   // (by the ship's player's name, not the asker's)
         Assert.Equal(JoinResult.AsksHost, host.Greeted(4, Bob(), key: other)!.Result);
         Assert.Empty(host.TakeAsked());
-        // Another asks meanwhile: the host is told of them too, and has to say which, by the sign each sees.
+        // Another asks meanwhile: the host is told of them too, and has to say which, by the sign each sees; one alone too.
+        Assert.Equal($"Ask Bob which sign their screen shows, then: /allow Bob {sign}", Assert.Single(commands.Run("/allow bob").Lines));
         var third = PlayerKey.Make();
-        var too = host.Greeted(5, Bob(), key: third)!;
-        string first = PlayerKey.SignOf(other.Public), second = PlayerKey.SignOf(third.Public);
-        Assert.Equal(JoinResult.AsksHost, too.Result);
-        Assert.EndsWith($"Your sign: {second}", too.Message);
-        Assert.EndsWith($"Your sign: {first}", asks.Message);
-        Assert.Contains($"/allow Bob {second}", Assert.Single(host.TakeAsked()));
-        Assert.Equal(new[] { "Bob", $"Bob {first}", $"Bob {second}" }, host.Asking.Select(a => a.Name));
-        Assert.Contains($"/allow Bob {first} or /allow Bob {second}", Assert.Single(commands.Run("/allow bob").Lines));
+        string another = PlayerKey.SignOf(third.Public);
+        Assert.Equal(JoinResult.AsksHost, host.Greeted(5, Bob(), key: third)!.Result);
+        Assert.Contains($"/allow Bob {another}", Assert.Single(host.TakeAsked()));
+        Assert.Equal("Bob", Assert.Single(host.Asking).Name);
+        Assert.Equal(new[] { sign, another }, host.Signs.Select(s => s.Sign));
+        Assert.EndsWith($"/allow Bob {sign} or /allow Bob {another}", Assert.Single(commands.Run("/allow bob").Lines));
         Assert.Equal(JoinResult.AsksHost, host.Greeted(6, Bob(), key: other)!.Result);
-        host.GuestLeft(6);
-        Assert.Contains("may have their ship", Assert.Single(commands.Run($"/allow bob {first}").Lines));
-        Assert.Empty(host.Asking);
+        // Once one's let in the other isn't, nor asked about as if there were no one else, while they're on their way.
+        Assert.Contains("may have their ship", Assert.Single(commands.Run($"/allow bob {sign.ToLowerInvariant()}").Lines));
+        _now += HostSession.ToldEvery;
         Assert.Equal(JoinResult.AsksHost, host.Greeted(6, Bob(), key: third)!.Result);
+        Assert.Equal($"Someone else wants Bob's ship, with the sign {another}. You've let the one with {sign} have it.", Assert.Single(host.TakeAsked()));
         Assert.Equal(JoinResult.Rejoined, host.Greeted(7, Bob(), key: other)!.Result);
         host.GuestLeft(7);
         // The ship is the new key's from then on, in the save too.
@@ -257,6 +259,37 @@ public class DoorTests : IDisposable
     }
 
     [Fact]
+    public void HoweverManyAskTheHostCanLetTheRightOneIn()
+    {
+        var host = Story();
+        host.Greeted(1, Bob());
+        host.GuestLeft(1);
+        for (int i = 0; i < HostSession.MostAsking + 3; ++i)
+            host.Greeted(10 + i, Bob(), key: PlayerKey.Make());
+        Assert.Equal(HostSession.MostAsking + 1, host.TakeAsked().Count);   // (that there are more, once)
+        var mine = PlayerKey.Make();
+        Assert.Equal(JoinResult.AsksHost, host.Greeted(30, Bob(), key: mine)!.Result);
+        string sign = PlayerKey.SignOf(mine.Public);
+        Assert.DoesNotContain(sign, host.Signs.Select(s => s.Sign));
+        Assert.Contains("when they do", Assert.Single(new ChatCommands(host).Run($"/allow Bob {sign}").Lines));
+        Assert.Equal(JoinResult.Rejoined, host.Greeted(31, Bob(), key: mine)!.Result);
+    }
+
+    [Fact]
+    public void AKeyIsWrittenInOneWayAlone()
+    {
+        // (Written in another it would pass for another key, with a sign looked for till it's someone's, or past a ban.)
+        var key = PlayerKey.Make();
+        string signature = key.Sign("hello");
+        Assert.True(PlayerKey.Signed(key.Public, "hello", signature));
+        Assert.False(PlayerKey.Signed(key.Public + " ", "hello", signature));
+        Assert.False(PlayerKey.Signed(key.Public.Insert(8, "\n"), "hello", signature));
+        Assert.False(PlayerKey.Signed(Convert.ToBase64String(Convert.FromBase64String(key.Public).Append((byte)0).ToArray()), "hello", signature));
+        Assert.Matches("^[2-9B-Z]{4}-[2-9B-Z]{4}-[2-9B-Z]{4}$", PlayerKey.SignOf(key.Public));
+        Assert.Equal(PlayerKey.SignOf(key.Public), PlayerKey.ReadSign(PlayerKey.SignOf(key.Public).Replace("-", "").ToLowerInvariant()));
+    }
+
+    [Fact]
     public void AShipFromBeforeThereWereKeysIsAskedForOnce()
     {
         var old = Story();
@@ -266,7 +299,7 @@ public class DoorTests : IDisposable
         var host = HostSession.Load(save, "Host", Systems, TestContent.Shapes);
         Assert.Equal(JoinResult.AsksHost, host.Greeted(1, Bob())!.Result);
         Assert.Contains("doesn't yet know them", Assert.Single(host.TakeAsked()));
-        host.Allow("bob");
+        host.Allow("bob", PlayerKey.SignOf(Hellos.KeyOf("bob").Public));
         Assert.Equal(JoinResult.Rejoined, host.Greeted(2, Bob())!.Result);
         // Let in for the session, the old save loaded again too.
         host.LoadInSession(save, Systems, TestContent.Shapes);

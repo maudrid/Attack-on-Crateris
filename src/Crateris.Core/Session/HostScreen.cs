@@ -138,7 +138,7 @@ public sealed class HostScreen
         (Up, Entry) = (false, null);
     }
 
-    /// <summary>How long after the last character whoever was typing as the screen closed counts as typing still, in seconds.</summary>
+    /// <summary>How long whoever was typing as the screen closed counts as typing still, in seconds: no longer, as their keys are the game's too.</summary>
     public const double TypesOnFor = 2;
 
     /// <summary>The time in seconds (tests set their own).</summary>
@@ -154,7 +154,8 @@ public sealed class HostScreen
             _typesOn = null;
         if (_typesOn is null || !character && !ends)
             return false;
-        _typesOn = ends ? null : Clock() + TypesOnFor;
+        if (ends)
+            _typesOn = null;
         return true;
     }
 

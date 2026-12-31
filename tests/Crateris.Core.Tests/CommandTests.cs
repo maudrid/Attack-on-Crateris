@@ -55,7 +55,8 @@ public class CommandTests : IDisposable
         public IReadOnlyList<string> Unban(string id) => Note($"unban {id}");
         public List<string> Askers { get; } = new() { "Dee" };
         public IReadOnlyList<NamedPlayer> Asking => Askers.Select(n => new NamedPlayer(n, n, "asks for their ship")).ToList();
-        public IReadOnlyList<string> Allow(string id) => Note($"allow {id}");
+        public IReadOnlyList<(string Sign, string About)> Signs => Askers.Select(n => ("K7M2-QXBD-9FGH", $"asks for {n}'s ship")).ToList();
+        public IReadOnlyList<string> Allow(string id, string? sign) => Note($"allow {id} {sign}");
 
         private IReadOnlyList<string> Note(string what)
         {
@@ -79,7 +80,9 @@ public class CommandTests : IDisposable
     [InlineData("/ban big bobb 1d", "ban Big Bobby 1440")]
     [InlineData("/ban dee", "ban Dee ")]                // who has left
     [InlineData("/unban eve", "unban Eve")]
-    [InlineData("/allow d", "allow Dee")]
+    [InlineData("/allow d", "allow Dee ")]
+    [InlineData("/allow dee k7m2-qxbd-9fgh", "allow Dee K7M2-QXBD-9FGH")]
+    [InlineData("/allow Dee BBBBBBBBBBBB", "allow Dee BBBB-BBBB-BBBB")]
     public void ACommandDoesWhatItSays(string line, string done)
     {
         var game = new Game();
@@ -102,6 +105,8 @@ public class CommandTests : IDisposable
     [InlineData("/ban Ann 2w", "\"2w\" isn't a time")]
     [InlineData("/ban Ann forever", "\"forever\" isn't a time")]
     [InlineData("/ban Ann 2h please", "\"please\" is too much")]
+    [InlineData("/allow Dee K7M2", "\"K7M2\" isn't a sign")]
+    [InlineData("/allow Dee K7M2-QXBD-9FGA", "\"K7M2-QXBD-9FGA\" isn't a sign")]
     [InlineData("/unban Ann", "No player called \"Ann\" is banned.")]
     [InlineData("/bans x", "\"x\" isn't a page's number.")]
     [InlineData("/help fly", "There's no command /fly.")]
@@ -122,7 +127,7 @@ public class CommandTests : IDisposable
     {
         var host = new ChatCommands(new Game()).Run("/help");
         Assert.True(host.StayOpen);
-        Assert.Equal(new[] { "/kick NAME", "/ban NAME [TIME]", "/bans [PAGE]", "/unban NAME", "/allow NAME", "/help [COMMAND]" }, host.Lines.Select(l => l.Split(':')[0]));
+        Assert.Equal(new[] { "/kick NAME", "/ban NAME [TIME]", "/bans [PAGE]", "/unban NAME", "/allow NAME [SIGN]", "/help [COMMAND]" }, host.Lines.Select(l => l.Split(':')[0]));
         Assert.Contains("/ban Bob 2h", string.Concat(new ChatCommands(new Game()).Run("/help ban").Lines));
         Assert.Equal(new ChatCommands(new Game()).Run("/help ban").Lines, new ChatCommands(new Game()).Run("/help /BAN").Lines);
         Assert.StartsWith("/help [COMMAND]", Assert.Single(ChatCommands.Guest.Run("/help").Lines));
