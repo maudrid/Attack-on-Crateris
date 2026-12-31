@@ -175,7 +175,15 @@ public sealed partial class GameWorld
     private long _spheresVersion;
     private StoryState? _spheresOf;
 
-    public GameSettings Settings { get; }
+    public GameSettings Settings { get; private set; }
+
+    /// <summary>Changes the settings while the game is played (the host's <c>/set</c>): the save has them from then on. Only those read anew each time may be: the clock's day and the most players.</summary>
+    public void Change(int? maxPlayers = null, double? secondsPerDay = null)
+    {
+        var changed = Settings with { MaxPlayers = maxPlayers ?? Settings.MaxPlayers, SecondsPerGameDay = secondsPerDay ?? Settings.SecondsPerGameDay };
+        changed.CheckNumbers();
+        Settings = changed;
+    }
     public GameClock Clock { get; }
     public long Frame { get; private set; }
 

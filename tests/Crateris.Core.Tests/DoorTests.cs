@@ -322,6 +322,58 @@ public class DoorTests : IDisposable
         Assert.All(said, s => Assert.Equal(s, ChatMessage.Notice(s).Cleaned()!.Text));
     }
 
+    // The answer to a command that says one thing.
+    private static string Told(HostSession host, string line) => Assert.Single(new ChatCommands(host).Run(line).Lines);
+
+    [Fact]
+    public void TheHostSetsTheGameWhileItsPlayed()
+    {
+        var host = Story();
+        Assert.Equal(new[] { "players", "day" }, host.Settings.Select(s => s.Name));
+        host.HostScreen = new HostScreen(24642, null, Array.Empty<string>(), false, new LobbyUse(LobbyAddress.TryParse("lobby.example.org")), host.Connections.Door);
+        host.HostScreen.Press(TextKey.Select);
+        Assert.Equal(new[] { "advertise", "password", "players", "day" }, host.Settings.Select(s => s.Name));
+        // Who may join: what the host screen chooses, there too.
+        Assert.Equal("Anyone can see and join your game, and those who do can learn your internet address.", Told(host, "/set advertise on"));
+        Assert.Equal("Anyone can see your game. Only those who know the password can join.", Told(host, $"/set password {Word}"));
+        Assert.Equal((true, Word), (host.Connections.Door.Advertised, host.Connections.Door.Password!.Word));
+        host.HostScreen.Reopen();
+        Assert.Equal((true, Word), (host.HostScreen.Advertise, host.HostScreen.Password));
+        host.HostScreen.Press(TextKey.Cancel);
+        Assert.Equal(JoinResult.NeedsPassword, host.Greeted(1, Bob())!.Result);
+        Assert.StartsWith("A password has at least 8", Told(host, "/set password short"));
+        Assert.All(new ChatCommands(host).Run("/set").Lines, l => Assert.DoesNotContain(Word, l));
+        Assert.Equal("Only friends with the code or your address can join, and only if they know the password.", Told(host, "/set advertise off"));
+        Assert.Equal("Only friends with the code or your address can join.", Told(host, "/set password NONE"));
+        Assert.Null(host.Connections.Door.Password);
+        // How many: fewer than there are puts no one out.
+        Assert.Equal(JoinResult.Joined, host.Greeted(2, Bob())!.Result);
+        Assert.Equal("Up to 1 may be in the game now. No one's put out, but no one else can join.", Told(host, "/set players 1"));
+        Assert.True(host.InGame(2));
+        Assert.Equal((2, 2), (host.Listed!.Players, host.Listed.Seats));
+        Assert.Equal(JoinResult.Full, host.Greeted(3, Bob() with { PlayerId = "ann", Name = "Ann" })!.Result);
+        Assert.Equal("Up to 4 may be in the game now.", Told(host, "/set players 4"));
+        Assert.Equal(JoinResult.Joined, host.Greeted(4, Bob() with { PlayerId = "ann", Name = "Ann" })!.Result);
+        // The day, and what the save keeps.
+        Assert.Equal("A day in the game takes 60 seconds now.", Told(host, "/set day 60"));
+        Told(host, "/set players 3");
+        var loaded = HostSession.Load(host.SaveJson()!, "Host", Systems, TestContent.Shapes);
+        Assert.Equal((60.0, 3), (loaded.World.Settings.SecondsPerGameDay, loaded.World.Settings.MaxPlayers));
+    }
+
+    [Fact]
+    public void AGameIsntAdvertisedFromTheChatWithoutACodeOrAName()
+    {
+        foreach (var (service, nameless, problem) in new[] { ((string?)null, false, "Your game can't be advertised without a code."), ("lobby.example.org", true, "Everyone would see your name") })
+        {
+            var host = Story();
+            host.HostScreen = new HostScreen(24642, null, Array.Empty<string>(), false, new LobbyUse(service is null ? null : LobbyAddress.TryParse(service), service is null ? LobbyUse.OffInSetup : null),
+                host.Connections.Door, again: true, nameless: nameless);
+            Assert.StartsWith(problem, Told(host, "/set advertise on"));
+            Assert.False(host.Connections.Door.Advertised);
+        }
+    }
+
     [Fact]
     public void AKeyIsWrittenInOneWayAlone()
     {

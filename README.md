@@ -86,10 +86,12 @@ The content is in the `content` folder inside it, with the 3DO voices and music 
 
 Everyone needs the same version of the game.
 
-1. **One player hosts:** *New Game*, then *Host*. The host screen shows what to share: the address and port, and a code if you've set a lobby service in *Setup*, *Network*. Set a password there if you like, then *Play*.
-2. **The others join:** *New Game*, then *Join*, and type them in. They appear beside the flagship.
+1. **One player hosts:** *New Game*, then *Host*. The host screen shows what to share: the address and port, and a code if you've set a lobby service in *Setup*, *Network*. Set a password there if you like, or advertise the game in the list of open games, then *Play*.
+2. **The others join:** *New Game*, then *Join*, and type them in, or pick the game from the list. They appear beside the flagship.
 
-Over the internet, the host's router must let UDP port 24642 through. The game asks it to (UPnP), and the host screen says whether it did. If it didn't, forward the port by hand. If the screen shows no address for friends on the internet, give them your public one (a "what is my IP" website shows it).
+With a code no router needs setting up, mostly; it needs a lobby service, which one of you can run for free ([playing over the internet](docs/how-to-try/online.md)).
+
+Without one, over the internet, the host's router must let UDP port 24642 through. The game asks it to (UPnP), and the host screen says whether it did. If it didn't, forward the port by hand. If the screen shows no address for friends on the internet, give them your public one (a "what is my IP" website shows it).
 
 If the router can't be opened, or your provider shares one internet address among its customers, put everyone on a private network of your own with [Tailscale](https://tailscale.com/) or [ZeroTier](https://www.zerotier.com/) (both free for a few friends), and join with the host's address there.
 
@@ -115,6 +117,7 @@ python3 tools/build_release.py                 # the zips players download
 
 - The tests that need UQM's content read it from the package `CRATERIS_CONTENT` names, and are skipped without it.
 - `godot --path game -- --host` hosts at once, and `-- --join ADDRESS` joins a friend's game, skipping the menu ([menus](docs/how-to-try/menus.md)).
+- [Playing over the internet](docs/how-to-try/online.md): codes, the list of open games, passwords, and running a lobby service.
 - [How the builds and releases are made](docs/how-to-try/builds.md).
 
 </details>

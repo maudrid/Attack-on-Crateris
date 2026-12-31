@@ -66,7 +66,7 @@ public partial class Main
         WatchTheDoor(host);
         OpenMelee(host);
         int port = HostPort;
-        var err = OpenServer(port, host.MaxPlayers);
+        var err = OpenServer(port, Math.Max(host.MaxPlayers, GameSettings.DefaultMaxPlayers));
         host.HostScreen = ShowHostScreen(host, port, err);
         if (_menu is null && err != Error.Ok)
             host.Notify(NoGuests(err), 20);   // no host screen says it

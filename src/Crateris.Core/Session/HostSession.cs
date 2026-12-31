@@ -61,7 +61,7 @@ public sealed partial class HostSession : IHosted
         _roster = new HostRoster(_connections, _chat)
         {
             Log = text => Logged?.Invoke(text), Leave = GuestLeft, About = peer => _watching.ContainsKey(peer) ? "watching the intro" : null,
-            AtPassword = "in the game menu, Settings, Hosting",
+            AtPassword = AtScreen,
         };
     }
 
@@ -85,8 +85,27 @@ public sealed partial class HostSession : IHosted
     /// <summary>Guests in the game, by peer, those watching the intro before their first join among them.</summary>
     public int Guests => _peers.Count + _watching.Count;
 
+    private const string AtScreen = "in the game menu, Settings, Hosting";
+
+    /// <summary>The host's screen, whose choices the chat changes too; null while there's none.</summary>
+    public HostScreen? HostScreen { get; set; }
+
+    /// <summary>The fewest and the most seconds a game day may be set to from the chat.</summary>
+    public const int ShortestDay = 5, LongestDay = 3600;
+
+    public IReadOnlyList<HostSetting> Settings => (HostScreen?.Settings(AtScreen) ?? Array.Empty<HostSetting>()).Concat(new[]
+    {
+        HostSetting.Players(() => World.Settings.MaxPlayers, () => Guests + 1, most => World.Change(maxPlayers: most)),
+        HostSetting.Number("day", "how many seconds a day in the game takes", ShortestDay, LongestDay, (int)new GameSettings().SecondsPerGameDay,
+            () => World.Settings.SecondsPerGameDay.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture), seconds =>
+            {
+                World.Change(secondsPerDay: seconds);
+                return new[] { $"A day in the game takes {seconds} seconds now." };
+            }),
+    }).ToList();
+
     public LobbyGame? Listed => World.GameOver ? null
-        : new LobbyGame(LobbyGame.NameOf(World.Host.Name), GameMode.Story, World.Clock.Year, Guests + 1, World.Settings.MaxPlayers, _connections.Door.Password is not null, Version);
+        : new LobbyGame(LobbyGame.NameOf(World.Host.Name), GameMode.Story, World.Clock.Year, Guests + 1, Math.Max(World.Settings.MaxPlayers, Guests + 1), _connections.Door.Password is not null, Version);
 
     public void Rename(string name) => World.Host.Name = name;
 

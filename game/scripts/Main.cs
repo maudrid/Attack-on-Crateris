@@ -817,10 +817,10 @@ public partial class Main : Node2D
         // One connection more than the guests a game seats: a newcomer to a full game connects, is told the game
         // is full (JoinResult.Full) and let go, not refused by ENet unseen ("Could not reach host": audit
         // finding F35). The spare also takes a guest's rejoin while its old connection is still timing out.
-        var err = OpenServer(port, _host.World.Settings.MaxPlayers);
+        var err = OpenServer(port, Math.Max(_host.World.Settings.MaxPlayers, GameSettings.DefaultMaxPlayers));   // (as many as /set may raise it to)
         // A game the main menu hosts shows the host screen first (stage 6a item 6): the port, the addresses to share and
         // what the router says, which it's given as it comes.
-        _player!.HostScreen = ShowHostScreen(_host, port, err);
+        _player!.HostScreen = _host.HostScreen = ShowHostScreen(_host, port, err);
         if (err == Error.Ok && UseUpnp)
             OpenPortWithUpnp(port);
         _player!.Observe(_host.World.Snapshot());

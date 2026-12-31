@@ -83,7 +83,7 @@ public sealed partial class MeleeHost
         _table = _table with { Players = _table.Players.Select(p => p.Number == MeleeTable.Host ? p with { Name = name } : p).ToArray() };
     }
 
-    public LobbyGame? Listed => new(LobbyGame.NameOf(HostName), GameMode.Melee, 0, _guests.Count + 1, MaxPlayers, _connections.Door.Password is not null, Version);
+    public LobbyGame? Listed => new(LobbyGame.NameOf(HostName), GameMode.Melee, 0, _guests.Count + 1, Math.Max(MaxPlayers, _guests.Count + 1), _connections.Door.Password is not null, Version);
 
     /// <summary>The name of a second player at the host's keyboard, or null (<see cref="MeleePlayer.Second"/>).</summary>
     public string? SecondName
@@ -93,7 +93,14 @@ public sealed partial class MeleeHost
     }
 
     /// <summary>The most players in a melee, the host with them.</summary>
-    public int MaxPlayers { get; init; } = GameSettings.DefaultMaxPlayers;
+    public int MaxPlayers { get => _maxPlayers; init => _maxPlayers = value; }
+
+    private int _maxPlayers = GameSettings.DefaultMaxPlayers;
+
+    public IReadOnlyList<HostSetting> Settings => (HostScreen?.Settings(AtScreen) ?? Array.Empty<HostSetting>())
+        .Append(HostSetting.Players(() => MaxPlayers, () => _guests.Count + 1, most => _maxPlayers = most)).ToList();
+
+    private const string AtScreen = "with Net... on the setup screen";
 
     public override int You => MeleeTable.Host;
 

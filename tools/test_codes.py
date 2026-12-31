@@ -256,6 +256,23 @@ def case_password(lab):
 
 
 @case()
+def case_set(lab):
+    # The host's /set from the chat, each looked at by a guest who joins after it.
+    steps = ["none:120", f"chat:/set password {WORD}", "chat:/set advertise on", "chat:/set day 20", "none:400", "chat:/set players 1"] + ["none:120"] * 14
+    _, code = lab.host(2400, "--script", ",".join(steps))
+    lab.said("host", "Chat: A day in the game takes 20 seconds now.")
+    lab.check(lab.said("host", "Chat: Anyone can see your game. Only those who know the password can join.") is not None, "the host is told what advertising it with a password comes to")
+    lab.check(lab.said("host", "in the list: Listed") is not None, "the game's in the list")
+    without = lab.guest(code, 60)
+    lab.check(without["status"].startswith("The game has a password."), f"a guest needs the password set ({without['status']})")
+    lab.joined(lab.guest(code, 60, "--password", WORD, name="with", player="guest-2"))
+    lab.said("host", "Chat: Up to 1 may be in the game now.")
+    late = lab.guest(code, 60, "--password", WORD, name="late", player="guest-3")
+    lab.check("full" in late["status"], f"and once only one may play it's full ({late['status']})")
+    lab.check(not any(WORD in l for l in lab.log("host")), "the host's log hasn't the password")
+
+
+@case()
 def case_before_play(lab):
     # From the screens: the host still typing the password as a guest joins, who waits, is asked for it once Play is chosen, and gets in.
     for name, settings in (("host", {"lobby": LOBBY}), ("guest", {"lobby": LOBBY})):

@@ -147,7 +147,7 @@ public sealed class HostRoster(HostConnections connections, HostChat chat)
         if (connections.ChangeCode())
             said.Add("The game's code changes too, so they can't use it again: the new one follows.");
         if (connections.Door.Password is not null)
-            said.Add($"They know the password: set another {AtPassword}.");
+            said.Add($"They know the password: set another with /set password, or {AtPassword}.");
         AddUnsaved(said, error);
         return said;
     }

@@ -58,6 +58,13 @@ public class CommandTests : IDisposable
         public IReadOnlyList<string> Signs(string id) => id == "Dee" ? new[] { "K7M2-QXBD-9FGH" } : Array.Empty<string>();
         public IReadOnlyList<string> Allow(string id, string? sign) => Note($"allow {id} {sign}");
 
+        public IReadOnlyList<HostSetting> Settings => new[]
+        {
+            HostSetting.Switch("light", "whether it's lit", () => true, on => Note($"light {on}")),
+            HostSetting.Number("speed", "how fast it goes", 1, 20, 3, () => "2.5", n => Note($"speed {n}")),
+            new("word", "what it's called", "WORD|none", () => "set", new[] { ("none", (string?)null) }, _ => null, word => Note($"word {word}")),
+        };
+
         private IReadOnlyList<string> Note(string what)
         {
             Done.Add(what);
@@ -80,6 +87,10 @@ public class CommandTests : IDisposable
     [InlineData("/ban big bobb 1d", "ban Big Bobby 1440")]
     [InlineData("/ban dee", "ban Dee ")]                // who has left
     [InlineData("/unban eve", "unban Eve")]
+    [InlineData("/set light ON", "light True")]
+    [InlineData("/set Light off", "light False")]
+    [InlineData("/set speed 20", "speed 20")]
+    [InlineData("/set word two of  Them", "word two of  Them")]
     [InlineData("/allow d", "allow Dee ")]
     [InlineData("/allow dee k7m2-qxbd-9fgh", "allow Dee K7M2-QXBD-9FGH")]
     [InlineData("/allow Dee BBBBBBBBBBBB", "allow Dee BBBB-BBBB-BBBB")]
@@ -107,6 +118,10 @@ public class CommandTests : IDisposable
     [InlineData("/ban Ann 2h please", "\"please\" is too much")]
     [InlineData("/allow Dee K7M2", "\"K7M2\" isn't a sign")]
     [InlineData("/allow Dee K7M2-QXBD-9FGA", "\"K7M2-QXBD-9FGA\" isn't a sign")]
+    [InlineData("/set sped 3", "There's no setting \"sped\": it's one of light, speed, word.")]
+    [InlineData("/set light of", "It's written /set light on, or /set light off.")]
+    [InlineData("/set speed 21", "It's written /set speed and a whole number from 1 to 20.")]
+    [InlineData("/set speed 2 3", "It's written /set speed and")]
     [InlineData("/unban Ann", "No player called \"Ann\" is banned.")]
     [InlineData("/bans x", "\"x\" isn't a page's number.")]
     [InlineData("/help fly", "There's no command /fly.")]
@@ -127,7 +142,7 @@ public class CommandTests : IDisposable
     {
         var host = new ChatCommands(new Game()).Run("/help");
         Assert.True(host.StayOpen);
-        Assert.Equal(new[] { "/kick NAME", "/ban NAME [TIME]", "/bans [PAGE]", "/unban NAME", "/allow NAME [SIGN]", "/help [COMMAND]" }, host.Lines.Select(l => l.Split(':')[0]));
+        Assert.Equal(new[] { "/kick NAME", "/ban NAME [TIME]", "/bans [PAGE]", "/unban NAME", "/allow NAME [SIGN]", "/set [SETTING] [VALUE]", "/help [COMMAND]" }, host.Lines.Select(l => l.Split(':')[0]));
         Assert.Contains("/ban Bob 2h", string.Concat(new ChatCommands(new Game()).Run("/help ban").Lines));
         Assert.Equal(new ChatCommands(new Game()).Run("/help ban").Lines, new ChatCommands(new Game()).Run("/help /BAN").Lines);
         Assert.StartsWith("/help [COMMAND]", Assert.Single(ChatCommands.Guest.Run("/help").Lines));
@@ -135,6 +150,21 @@ public class CommandTests : IDisposable
         Assert.Equal(new[] { "Only the host can use /kick." }, ChatCommands.Guest.Run("/kick Ann").Lines);
         Assert.Equal(new[] { "Only the host can use /ban." }, ChatCommands.Guest.Run("/help ban").Lines);
         Assert.All(host.Lines, l => Assert.Equal(l, ChatMessage.Clean(l)));
+    }
+
+    [Fact]
+    public void SetWithoutAValueTellsWhatThereIs()
+    {
+        var game = new Game();
+        var commands = new ChatCommands(game);
+        var all = commands.Run("/set");
+        Assert.True(all.StayOpen);
+        Assert.Equal(new[] { "light on|off: whether it's lit. Now: on.", "speed 1-20: how fast it goes. Now: 2.5.", "word WORD|none: what it's called. Now: set." }, all.Lines);
+        Assert.Equal(all.Lines, commands.Run("/help set").Lines.Skip(2));
+        Assert.Equal(all.Lines[1], Assert.Single(commands.Run("/set speed").Lines));
+        Assert.Empty(game.Done);
+        Assert.Equal("2.5: how fast it goes", commands.Look("/set sp").Choices[0].About);
+        Assert.Equal(new[] { "Only the host can use /set." }, ChatCommands.Guest.Run("/set light on").Lines);
     }
 
     [Fact]
@@ -160,7 +190,7 @@ public class CommandTests : IDisposable
 
     [Theory]
     [InlineData("hello", "", "", null)]
-    [InlineData("/", "kick|ban|bans|unban|allow|help", "", null)]
+    [InlineData("/", "kick|ban|bans|unban|allow|set|help", "", null)]
     [InlineData("/b", "ban|bans", "", null)]
     [InlineData("/ban", "ban|bans", " NAME [TIME]", null)]
     [InlineData("/x", "", "", 1)]
@@ -182,10 +212,21 @@ public class CommandTests : IDisposable
     [InlineData("/ban Ann soon", "", "", 9)]
     [InlineData("/ban Ann 2h x", "", "", 12)]
     [InlineData("/unban ", "Eve", "NAME", null)]
-    [InlineData("/help ", "kick|ban|bans|unban|allow|help", "[COMMAND]", null)]
+    [InlineData("/help ", "kick|ban|bans|unban|allow|set|help", "[COMMAND]", null)]
     [InlineData("/help un", "unban", "", null)]
     [InlineData("/bans 2", "", "", null)]
     [InlineData("/bans two", "", "", 6)]
+    [InlineData("/set ", "light|speed|word", "[SETTING] [VALUE]", null)]
+    [InlineData("/set s", "speed", "", null)]
+    [InlineData("/set light", "light", " [on|off]", null)]
+    [InlineData("/set LIGHT ", "on|off", "[on|off]", null)]
+    [InlineData("/set light o", "on|off", "", null)]
+    [InlineData("/set light of ", "", "", 11)]
+    [InlineData("/set speed ", "3", "[1-20]", null)]
+    [InlineData("/set speed 1", "", "", null)]
+    [InlineData("/set speed 21", "", "", null)]        // (it may have been going to be another: Enter says)
+    [InlineData("/set word two of them", "", "", null)]
+    [InlineData("/set sped 2", "", "", 5)]
     public void TheChoicesFitWhatsTyped(string line, string choices, string hint, int? wrong)
     {
         var look = new ChatCommands(new Game()).Look(line);
@@ -637,7 +678,7 @@ public class CommandTests : IDisposable
             me.ShowChat(answer);
         Assert.Equal(new[] { PlayerSession.ChatAlone, "Chat: No one is banned." }, log);
         // A load in the session keeps the commands.
-        Assert.Equal(6, me.ForLoadedGame(1).Chat.Commands.Look("/").Choices.Count);
+        Assert.Equal(7, me.ForLoadedGame(1).Chat.Commands.Look("/").Choices.Count);
     }
 
     [ContentTheory]

@@ -1,0 +1,69 @@
+# Playing over the internet
+
+Four ways for friends to get into your game, easiest first, and how to let strangers in or keep them out. The plan and its reasons are in `docs/plans/online-lobby.md`.
+
+| | You need | Friends type |
+| --- | --- | --- |
+| **From the list of open games** | A lobby service, the game advertised | Nothing: they pick it |
+| **By a code** | A lobby service | `K7M 2QX` |
+| **By address, over the internet** | UDP port 24642 let through by the host's router | `203.0.113.9:24642` |
+| **By address, at home or over a private network** | The same home network, or [Tailscale](https://tailscale.com/) or [ZeroTier](https://www.zerotier.com/) | `192.168.1.20:24642` |
+
+The game itself always goes straight from each friend to the host. A **lobby service** only introduces them.
+
+## The lobby service
+
+**The project has none of its own running yet.** Until it does, someone among you runs one, on their Cloudflare account (the free plan is enough) or, at home, on their own computer: `server/lobby/README.md`. Each of you then types its address in *Setup*, *Network*, **Lobby service**. (Friends without it in their Setup can still join by code, with the service after it: `K7M 2QX@lobby.example.org`.)
+
+- *Setup*, *Network* also turns online codes and games off.
+- From the command line: `--lobby ADDRESS`, or `--no-lobby` for none.
+- Whoever runs a service sees its players' internet addresses, so use one run by someone you trust.
+
+## Hosting
+
+*New Game*, *Host* (or a save, or *Super Melee*). The host screen shows the code and the addresses, and has two choices:
+
+| | No password | Password |
+| --- | --- | --- |
+| **Not advertised** | Friends with the code or the address get in | The same, and they type the password |
+| **Advertised** | Anyone gets in | Anyone sees the game; those who know the password get in |
+
+A game advertised without a password gives your internet address to whoever joins it. Each hosting starts with neither. Both can be changed during the game: *Settings*, *hosting* in a story game, *Net...* in Super Melee, or `/set` in the chat.
+
+## Joining
+
+*New Game*, *Join*. With a lobby service set, the open games come first: Enter joins the lit one. For a code or an address choose the first line, *Enter a code or an address*.
+
+## Who's in charge
+
+In the chat (**T**) the host has `/kick NAME`, `/ban NAME`, `/ban NAME 2h`, `/bans`, `/unban NAME` and `/set`; `/help` lists them, and Tab completes them ([chat](chat.md)). A ban also changes the code.
+
+**Your ship is yours:** a key on your computer proves it's you. If you join from another computer, the host has to let you have your ship: tell them the sign your screen shows ([menus](menus.md)).
+
+## When it doesn't work
+
+| What's said | What to do |
+| --- | --- |
+| "Couldn't connect: your router or the host's won't allow it." | Some routers, mostly on mobile networks and at work, can't be got through. Let another of you host, or use Tailscale or ZeroTier |
+| No game has that code | The code changes with each hosting, and with a ban: ask for the one on the host's screen now |
+| No code on the host screen | The line under *Play* says why: no service set, or it can't be reached. Joining by address still works |
+| "Couldn't get the list." | The service can't be reached, or its free allowance for the day is used up |
+| "Someone plays another version" or a dimmed game | Everyone needs the same version of the game |
+| A friend is refused over and over with the right password | 10 wrong tries from one internet address shut it out for 10 minutes |
+
+## Trying it on one computer
+
+```
+cd server/lobby && npm ci && npx wrangler dev --ip 0.0.0.0
+```
+
+Then, with `ADDRESS` this computer's on your home network (not `localhost`: friends couldn't reach that, so the game gives no code for it):
+
+```
+godot --path game -- --lobby http://ADDRESS:8787 --name Hal
+godot --path game -- --lobby http://ADDRESS:8787 --name Gus --port 24901
+```
+
+Host on the first, with *Advertise* at Yes; join from the second's list. Pings and places are `?` there, as only Cloudflare's own servers know them.
+
+`python3 tools/test_codes.py` plays it all without a window on simulated home networks (Linux): codes, passwords, bans, the list, `/set`, and routers that can't be got through. `--help` names its cases.

@@ -47,6 +47,9 @@ public interface ICommandHost
     /// <summary>Whether the game keeps its players' ships (a melee doesn't).</summary>
     bool KeepsShips => true;
 
+    /// <summary>The settings of the game that may be changed while it's played.</summary>
+    IReadOnlyList<HostSetting> Settings => Array.Empty<HostSetting>();
+
     /// <summary>The bans, a line each.</summary>
     IReadOnlyList<string> BanLines { get; }
 
@@ -108,6 +111,10 @@ public sealed class ChatCommands
             new("allow", "lets a player who's on another computer than before have their ship.",
                 "/allow Bob K7M2-QXBD-9FGH, with the sign that Bob's own screen shows", false, new Word[] { asking, new SignWord(id => _host!.Signs(id)) },
                 w => new(_host!.Allow((string)w[0]!, (string?)w[1]), StayOpen: w[1] is null)),
+            new("set", "changes a setting of your game, or lists them.", "/set advertise on, or /set for all of them", false,
+                new Word[] { new SettingWord(() => _host!.Settings), new ValueWord() },
+                w => (HostSetting?)w[0] is not { } setting ? new(_host!.Settings.Select(Shown).ToList(), StayOpen: true)
+                    : (string?)w[1] is { } value ? new(setting.Set(value)) : new(new[] { Shown(setting) })),
             new("help", "lists the commands, or says how one is written.", "/help, or /help COMMAND for one of them", true, new Word[] { new CommandWord(this) },
                 w => new(Help((string?)w[0]), StayOpen: true)),
         };
@@ -166,8 +173,14 @@ public sealed class ChatCommands
         if (name is null)
             return Mine.Select(c => $"{c.Usage}: {c.About}").ToList();
         var command = Find(name)!;
-        return new[] { $"{command.Usage}: {command.About}", $"For example: {command.Example}." };
+        var said = new List<string> { $"{command.Usage}: {command.About}", $"For example: {command.Example}." };
+        if (command.Words is [SettingWord, ..])
+            said.AddRange(_host!.Settings.Select(Shown));
+        return said;
     }
+
+    // A setting, what it is now and how it's written.
+    private static string Shown(HostSetting s) => $"{s.Name} {s.Values}: {s.About}. Now: {s.Now()}.";
 
     private IReadOnlyList<string> BansPage(int page)
     {
@@ -208,7 +221,7 @@ public sealed class ChatCommands
             int from = at;
             choices.AddRange(word.Offers(rest).Select(o => new CommandChoice(o.Text, from, o.About)));
             if (rest.Length == 0)
-                return new(choices, command.Labels(i));
+                return new(choices, command.Labels(i, word));
             bool last = i == command.Words.Count - 1;
             var taken = word.Take(last ? rest.TrimEnd() : rest, last);
             // Whole, with a space after it: on to the next word. (A name may go on past the space: both are offered.)
@@ -219,7 +232,7 @@ public sealed class ChatCommands
                 continue;
             }
             bool could = taken is not null || word.Could(rest);
-            return new(choices, taken is not null && choices.All(c => c.From != from || c.Text.Length == rest.Length) ? Spaced(command.Labels(i + 1)) : "",
+            return new(choices, taken is not null && choices.All(c => c.From != from || c.Text.Length == rest.Length) ? Spaced(command.Labels(i + 1, i + 1 < command.Words.Count ? command.Words[i + 1].After(values.Append(taken.Value.Value).ToList()) : null)) : "",
                 could || choices.Count > 0 ? null : from);
         }
         while (at < line.Length && line[at] == ' ')
@@ -236,7 +249,9 @@ public sealed class ChatCommands
         public string Usage => $"{Mark}{Name}{Spaced(Labels(0))}";
 
         /// <summary>The words from one on, as they're to be typed.</summary>
-        public string Labels(int from) => string.Join(" ", Words.Skip(from).Select(w => w.Optional ? $"[{w.Label}]" : w.Label));
+        /// <param name="first">The first of them as it is after those before it.</param>
+        public string Labels(int from, Word? first = null) =>
+            string.Join(" ", Words.Skip(from).Select((w, i) => i == 0 && first is not null ? first : w).Select(w => w.Optional ? $"[{w.Label}]" : w.Label));
     }
 
     // A word of a command: what it may be.
@@ -364,6 +379,34 @@ public sealed class ChatCommands
             Net.PlayerKey.ReadSign(First(rest)) is { } sign ? (sign, First(rest).Length) : null;
 
         public override string Problem(string rest, bool last) => $"\"{Quoted(rest)}\" isn't a sign: twelve letters and numbers, as the player's own screen shows them.";
+    }
+
+    // A setting of the game.
+    private sealed record SettingWord(Func<IReadOnlyList<HostSetting>> Known) : Word("SETTING", Optional: true)
+    {
+        public override IEnumerable<(string, string?)> Offers(string typed) =>
+            Known().Where(s => s.Name.StartsWith(typed, StringComparison.OrdinalIgnoreCase)).Select(s => (s.Name, (string?)$"{s.Now()}: {s.About}"));
+
+        public override (object, int)? Take(string rest, bool last) =>
+            Known().FirstOrDefault(s => s.Name.Equals(First(rest), StringComparison.OrdinalIgnoreCase)) is { } setting ? (setting, setting.Name.Length) : null;
+
+        public override string Problem(string rest, bool last) => $"There's no setting \"{Quoted(First(rest))}\": it's one of {string.Join(", ", Known().Select(s => s.Name))}.";
+    }
+
+    // What the setting before it is to be: all that's left of the line (a password may have spaces).
+    private sealed record ValueWord(HostSetting? Of = null) : Word(Of?.Values ?? "VALUE", Optional: true)
+    {
+        public override Word After(IReadOnlyList<object?> before) => new ValueWord((HostSetting?)before[^1]);
+
+        public override IEnumerable<(string, string?)> Offers(string typed) =>
+            (Of?.Offers ?? Array.Empty<(string, string?)>()).Where(o => o.Item1.StartsWith(typed, StringComparison.OrdinalIgnoreCase));
+
+        // (What isn't one yet may be the start of one: a number's first digits, a password's first letters.)
+        public override bool Could(string typed) => Of is { Offers.Count: 1 };
+
+        public override (object, int)? Take(string rest, bool last) => Of is not null && Of.Problem(rest) is null ? (rest, rest.Length) : null;
+
+        public override string Problem(string rest, bool last) => Of!.Problem(rest)!;
     }
 
     // A part of a long list.

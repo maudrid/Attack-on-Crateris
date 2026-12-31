@@ -34,6 +34,7 @@ A line that starts with `/` is a command, never a message (`docs/plans/online-lo
 | `/bans` | Lists who's banned |
 | `/unban NAME` | Lets them back in |
 | `/allow NAME SIGN` | Gives a player who joins from another computer than before their ship: the chat says when one asks. The sign is the one the player's own screen shows (`K7M2-QXBD-9FGH`; Tab completes it), as a stranger could be asking for the ship too |
+| `/set SETTING VALUE` | Changes a setting of your game while it's played: `advertise on` or `off`, `password WORD` or `none`, `players 3` (1 to 4, you among them; no one is put out), `day 60` (the seconds a day in the game takes, 5 to 3600; not in Super Melee). `/set` alone lists them as they are |
 | `/help`, `/help ban` | Lists the commands, or says how one is written. The only one guests have |
 
 With two guests in (`--name Bob --id guest-2` for the second):
@@ -43,6 +44,7 @@ With two guests in (`--name Bob --id guest-2` for the second):
 3. **Ban** one for `1m`: joining again is refused, saying until when; after a minute it isn't. One who has just left can be banned too.
 4. **By address.** From another network the player's internet address is kept out as well, for 7 days at most, so a new id alone doesn't get them in. An address on your own network never is.
 5. **As a guest**, `/kick` says only the host can.
+6. **Set something:** `/set `, and the settings show, each with what it is now; Tab, a space, and its values. `/set day 10` makes the days fly by; a save made then keeps it, and the number of players.
 
 The bans are in `bans.json`, beside the settings (`--settings FILE`: in that file's folder), and hold in Super Melee too, where the host has the same commands but `/allow` (no one's ships are kept there).
 

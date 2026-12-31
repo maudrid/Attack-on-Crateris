@@ -13,7 +13,7 @@ It's built: the teams and their files (item 1), the battle (item 2), the setup s
 | The battle | Your flight keys: turn, thrust, weapon, special |
 | The game over | **Enter** or **Esc** |
 | Anywhere in it | **F10** asks "Really Quit?" (the arrows and Enter answer) |
-| Anywhere in it | **T** writes to your friends, and the host's commands: `/kick`, `/ban`, `/help` ([chat](chat.md)) |
+| Anywhere in it | **T** writes to your friends, and the host's commands: `/kick`, `/ban`, `/set`, `/help` ([chat](chat.md)) |
 | A pick, the battle, the game over | **P** or **Pause** pauses and goes on (the host's alone) |
 
 The flight keys to begin with are the arrows, **Enter**, **Space** or **Ctrl** for the weapon and **Shift** for the special. A second player at the same keyboard has **W** thrust, **S** down, **A** and **D** turn, **V** weapon, **B** special. Both are changed in Setup, on the Controls page and its Player 2 page (`docs/how-to-try/menus.md`).

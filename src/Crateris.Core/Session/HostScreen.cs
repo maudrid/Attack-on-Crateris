@@ -222,7 +222,7 @@ public sealed class HostScreen
                     Advertise = false;
                 else if (!MayHaveCode)
                 {
-                    _refused = "Your game can't be advertised without a code.";
+                    _refused = NoCode;
                     sound?.Invoke(MenuSound.Failure);
                 }
                 else
@@ -279,6 +279,38 @@ public sealed class HostScreen
         else
             return HostPress.None;
         return HostPress.Changed;
+    }
+
+    private const string NoCode = "Your game can't be advertised without a code.";
+
+    /// <summary>The choices as settings the host changes from the chat (<c>/set</c>), which hold at once.</summary>
+    /// <param name="where">Where the screen is opened.</param>
+    public IReadOnlyList<HostSetting> Settings(string where) => new[]
+    {
+        HostSetting.Switch("advertise", "whether your game is in the list of open games", () => _door.Advertised, on =>
+        {
+            if (on && !MayHaveCode)
+                return new[] { NoCode };
+            if (on && _nameless)
+                return new[] { $"Everyone would see your name, and you've never chosen one: turn it on {where}, where you're asked for it." };
+            _door.Advertised = on;
+            return Holds();
+        }),
+        new HostSetting("password", "what friends have to know to join", "WORD|none", () => _door.Password is null ? "none" : "set",
+            new[] { ("none", (string?)PasswordHint) }, typed => IsNone(typed) ? null : GamePassword.Problem(typed), typed =>
+            {
+                _door.Lock(IsNone(typed) ? "" : typed);
+                return Holds();
+            }),
+    };
+
+    private static bool IsNone(string typed) => typed.Equals("none", StringComparison.OrdinalIgnoreCase);
+
+    // What a change from the chat comes to.
+    private IReadOnlyList<string> Holds()
+    {
+        AsItIs();
+        return new[] { Who() };
     }
 
     private HostPress Leave(bool take)
@@ -368,7 +400,7 @@ public sealed class HostScreen
     }
 
     // Whether friends can be given a code, now or in a moment.
-    private bool MayHaveCode => _lobby.Service is { IsThisComputer: false } && _code.State != LobbyState.None;
+    private bool MayHaveCode => ServerProblem is null && _lobby.Service is { IsThisComputer: false } && _code.State != LobbyState.None;
 
     /// <summary>The Code line: the code, with its service unless that's the game's own, or why there's none in a few words.</summary>
     public string CodeText => _lobby switch
@@ -443,10 +475,7 @@ public sealed class HostScreen
         var notes = new List<string>();
         if (_refused is not null)
             notes.Add(_refused);
-        notes.Add(Advertise && MayHaveCode
-            ? Password.Length > 0 ? "Anyone can see your game. Only those who know the password can join."
-                : "Anyone can see and join your game, and those who do can learn your internet address."
-            : $"Only friends with {(MayHaveCode ? "the code or " : "")}your address can join{(Password.Length > 0 ? ", and only if they know the password" : "")}.");
+        notes.Add(Who());
         if (Advertise && LobbyHost.NotListed(_listing) is { } unlisted)
             notes.Add(unlisted);
         if (_lobby.Service is { IsThisComputer: true })
@@ -466,6 +495,12 @@ public sealed class HostScreen
             notes.Add($"{(MayHaveCode ? "If friends can't join by the code" : "For friends on the internet")}, forward UDP port {Port} on your router by hand.");
         return notes;
     }
+
+    // Who can join, by the two choices.
+    private string Who() => Advertise && MayHaveCode
+        ? Password.Length > 0 ? "Anyone can see your game. Only those who know the password can join."
+            : "Anyone can see and join your game, and those who do can learn your internet address."
+        : $"Only friends with {(MayHaveCode ? "the code or " : "")}your address can join{(Password.Length > 0 ? ", and only if they know the password" : "")}.";
 
     /// <summary>The screen in words, a line each (the log's, the report's; the password only as set or not).</summary>
     public IReadOnlyList<string> Lines() =>

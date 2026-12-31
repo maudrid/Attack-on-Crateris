@@ -47,6 +47,18 @@ public sealed partial class MeleeGuestTests
     private static string[] Read(MeleeSession melee) => melee.Chat.Messages.Select(m => $"{m.From}: {m.Text}").ToArray();
 
     [Fact]
+    public void AMeleesHostSetsHowManyMayBeInIt()
+    {
+        var t = new Table();
+        var commands = new ChatCommands(t.Host);
+        Assert.Equal(new[] { "players" }, t.Host.Settings.Select(s => s.Name));
+        t.Join("Ann");
+        Assert.Equal("Up to 2 may be in the game now.", Assert.Single(commands.Run("/set players 2").Lines));
+        Assert.Equal((2, 2), (t.Host.Listed!.Players, t.Host.Listed.Seats));
+        Assert.StartsWith("There's no setting \"day\"", Assert.Single(commands.Run("/set day 60").Lines));
+    }
+
+    [Fact]
     public void EveryoneInAMeleeReadsWhatAnyoneWritesOnTheSetupScreenInABattleAndUnderThePause()
     {
         var (t, ann) = InPick();
