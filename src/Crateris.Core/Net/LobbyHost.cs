@@ -431,7 +431,7 @@ public sealed class LobbyHost : IDisposable
         }
         catch (LobbyException e)
         {
-            Without(_network?.Said(e) ?? e.Message);
+            Without(_network is { Card: not null } ? _network.Said(e) : e.Message);   // (one that isn't there, the host screen says by itself)
         }
         catch (OperationCanceledException) when (stop.IsCancellationRequested)
         {
@@ -588,7 +588,7 @@ public sealed class LobbyHost : IDisposable
                             case "elsewhere":
                                 throw new LobbyException(LobbyTrouble.Refused, code is null
                                     ? "This computer reaches the lobby service from another internet address than your friends would find it at (a VPN?)."
-                                    : "Your internet address has changed. Host the game again for a new code.");
+                                    : "Your internet address has changed. Host the game again for a new code.", code is null ? LobbyJoin.Elsewhere : null);
                             case "bad":
                                 throw new LobbyException(LobbyTrouble.Refused, "The lobby service didn't understand this game.");
                         }

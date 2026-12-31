@@ -473,6 +473,25 @@ public class LobbyTests : IDisposable
     }
 
     [Fact]
+    public void AHostsTroubleSaysTheNetworkChosenOnce()
+    {
+        string? Trouble(NetworkUse network)
+        {
+            using var host = new LobbyHost(_service.Address, 0, Own, network) { Clock = () => _now };
+            host.Listening();
+            var line = _service.Next();
+            line.Hear();
+            line.Say(new { type = "refused", reason = "elsewhere" });
+            Until(() => host.State == LobbyState.None, "no code");
+            return host.Problem;
+        }
+        const string why = "This computer reaches the lobby service from another internet address than your friends would find it at (a VPN?).";
+        Assert.Equal(why, Trouble(new NetworkUse("gone", Array.Empty<NetworkCard>())));   // (the host screen has a note of its own for it)
+        if (Stun.From(new IPEndPoint(IPAddress.Parse("203.0.113.1"), 9)) is { } mine)   // (a computer on no network has none to choose)
+            Assert.StartsWith($"{why} Only the network eth0 is used", Trouble(new NetworkUse("eth0", new[] { new NetworkCard("eth0", new[] { mine.ToString() }) })));
+    }
+
+    [Fact]
     public void ACodeTakenByAnotherCopyIsLetGo()
     {
         var (host, line) = Hosting();
