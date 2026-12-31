@@ -52,7 +52,7 @@ Item 11's tests: `ArilouSyreenChmmrTests` (topic `world`: the Arilou met in hype
 
 The engine pieces every later item uses: alliances made and broken (`SetRaceAllied`: the race's ships on sale at the starbase, every other player told), ships given to and taken from the host's fleet (`RemoveEscortShips`, `HaveEscortShip`, the queue read in order: whoever answers, the host's fleet, the plan's question 4), a race's sphere shown by a talk (`StartSphereTracking`), a talk writing the answerer's bio data, a line's callback (`NPCPhrase_cb`, the Zoq-Fot-Pik's two speakers), the worlds that start a talk (`GameWorld.TalkWorlds`: a race's second world at bit 6, finite guards with their "none left" flags, talks with no fleet), the Thraddash's body count, and `--start-state`. One recording file per script replaced the one `talks.json`.
 
-Tried headless in `docs/how-to-try/stage-3b-1.md` (its `--start-state` run at Procyon, with `ARILOU_SPACE_SIDE` refused as each ship's own); the later items' runs below use all of it. Again as the stage was finished:
+Tried headless in `docs/how-to-try/stage-3b-1.md` (its `--start-state` run at Procyon, with `ARILOU_SPACE_SIDE` refused as each ship's own); the later items' runs below use all of it. Again as the stage was finished (with `--no-lobby`):
 
 - `--start-state SUN_DEVICE_ON_SHIP=1 --start-orbit 133:1 --encounter-choice hail --meeting-replies 0 --seconds-per-day 5 --quit-after 400`: "host at the encounter screen: an infinite fleet of Ilwrath ships, hail or attack", "Caught You, Didn't I? ...".
 
@@ -84,7 +84,7 @@ Orbiting the Slylandro's gas giant (star 497, planet 3) meets the Slylandro at h
 
 Their questions come in stacks: the visitors they've had (the Taalo, the Precursors), the Slylandro themselves, the humans, and once they've mentioned them, the probes. Once a probe has attacked you (`PROBE_EXHIBITED_BUG`) and you've learnt how the probes' programming works, you can show them the bug, and ask for the self-destruct code: it's aboard from then on (`DESTRUCT_CODE_ON_SHIP`: a probe met is destroyed by it, an instant victory), and the probes ramp down: `SLYLANDRO_MULTIPLIER` up by one, then at once down by one, and by one again every 23 days until none come. On the next visit they greet you with the recall program, once.
 
-Tried headless:
+Tried headless, with `--no-lobby`:
 
 - `--start-orbit 497:3 --meeting-replies 3 --seconds-per-day 5 --quit-after 600`: "host talks to the Slylandro", "Hello visitor! We are the Slylandro...", the four replies (the first with the names: "I am Zelnick, Captain of the Earth starship Vindicator. What the heck are you?"), "Goodbye human fluid sack!", "The talk with the Slylandro ends: peace", "host's meeting with the Slylandro is over".
 - `--start-state SLYLANDRO_HOME_VISITS=1,SLYLANDRO_STACK1=7,SLYLANDRO_STACK2=1,SLYLANDRO_STACK3=3,SLYLANDRO_STACK4=2,PLAYER_KNOWS_PROBE=1,PROBE_EXHIBITED_BUG=1,SLYLANDRO_STACK5=1,SLYLANDRO_STACK6=1,SLYLANDRO_STACK7=3,SLYLANDRO_STACK8=3,SLYLANDRO_STACK9=3,PLAYER_KNOWS_PROGRAM=1,PLAYER_KNOWS_PRIORITY=1,PLAYER_KNOWS_EFFECTS=1 --start-orbit 497:3 --meeting-replies 1,0,0,0,0,0,3,1 --seconds-per-day 5 --quit-after 600` (everything asked but the bug): "You return with great speed.", the probe's bug argued through to "How can we stop the probes from destroying all life in the galaxy?!", "WHY YES, THERE IS!", "Goodbye human fluid sack!". The save has `DESTRUCT_CODE_ON_SHIP` 1, `SLYLANDRO_MULTIPLIER` 1 (a new game's 1, up to 2 and at once down) and `SLYLANDRO_RAMP_DOWN` queued 23 days on (2155-03-12).

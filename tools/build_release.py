@@ -97,10 +97,9 @@ address", and type it in. A host can also put the game in the list of open
 games that Join shows, with or without a password.
 
 The game's lobby service (on Cloudflare) brings you together; the game itself
-goes straight between you. The service sees the host's internet address, and
-roughly where they are, as long as the game is hosted, and the address of
-anyone who opens the list of open games or joins, while they do. Setup,
-Network turns it off.
+goes straight between you. The service sees the internet address, and roughly
+the place, of the host as long as the game is hosted, and of anyone who opens
+the list of open games or joins, while they do. Setup, Network turns it off.
 
 Without a code, the others type the address and port the host screen shows.
 Over the internet the host's router must let UDP port {port} through then. The
