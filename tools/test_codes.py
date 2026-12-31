@@ -30,6 +30,7 @@ import tempfile
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 GODOT = os.environ.get("GODOT", "godot")
@@ -120,11 +121,13 @@ class Lab:
         return p
 
     def game(self, name, computer, *args):
+        """NAME's game on COMPUTER; with "--upnp" among ARGS it may ask the router for its port."""
+        upnp, args = "--upnp" in args, [a for a in args if a != "--upnp"]
         env = dict(os.environ, XDG_DATA_HOME=self.path("user-" + name))
         folder = self.path(name)
         os.makedirs(folder, exist_ok=True)
         return self.start(name, ["ip", "netns", "exec", computer, GODOT, "--headless", "--path", os.path.join(REPO, "game"), "--", *args,
-                                 "--content", os.environ["CRATERIS_CONTENT"], "--skip-intro", "--no-upnp",
+                                 "--content", os.environ["CRATERIS_CONTENT"], "--skip-intro", *([] if upnp else ["--no-upnp"]),
                                  "--settings", os.path.join(folder, "settings.json"), "--report", self.path(name + ".json")], env=env)
 
     def host(self, frames, *args, computer="h1"):
@@ -215,11 +218,25 @@ def case_network_chosen(lab):
     lab.joined(lab.guest(code, computer="h3", name="near", player="guest-2"), what="one at home is in the game")
     # One that isn't there: any is used, and it's said. One that leads nowhere: no code, and why is said.
     subprocess.run("ip -n h4 link add spare type dummy && ip -n h4 addr add 10.5.5.5/24 dev spare && ip -n h4 link set spare up", shell=True, check=True)
-    for name, network, wanted in (("gone", "wlan9", r"The network chosen in Setup, wlan9, isn't there now: any is used\.[\s\S]*this game's code is"),
-                                  ("nowhere", "spare", r"The lobby: no code for this game")):
+    for name, network, wanted in (("gone", "wlan9", r"The network given with --network, wlan9, isn't there now: any is used\.[\s\S]*this game's code is"),
+                                  ("nowhere", "spare", r"The lobby: no code for this game\. .*Only the network spare is used, as --network says\.")):
         p = lab.game(name, "h4", "--host", "--save", lab.path(name + "-save.json"), "--start-at", "1752:1450", "--lobby", LOBBY, "--network", network, "--id", name, "--quit-after", "1500")
         lab.check(lab.said(name, wanted) is not None, f"{name}: {wanted}")
         lab.stop(p)
+
+
+@case()
+def case_two_cards(lab):
+    # A computer on its home network twice, by cable and by Wi-Fi, with Wi-Fi chosen: the router is told to lead to Wi-Fi's address,
+    # though the system asks it from the cable's.
+    subprocess.run("ip -n r1 link add wifi type veth peer name wlan0 netns h1 && ip -n r1 link set wifi master lan up && ip -n h1 link set wlan0 up"
+                   " && ip -n h1 addr add 192.168.1.21/24 dev wlan0 metric 600", shell=True, check=True)
+    lab.start("router", ["ip", "netns", "exec", "r1", sys.executable, os.path.abspath(__file__), "--router"])
+    lab.said("router", "ready")
+    _, code = lab.host(700, "--network", "wlan0", "--upnp")
+    asked = lab.said("router", r"AddPortMapping (\S+)", 8)
+    lab.check(asked is not None and asked[1] == "192.168.1.21", f"the router's port leads to the network chosen ({asked and asked[1]})")
+    lab.joined(lab.guest(code))
 
 
 @case()
@@ -416,6 +433,53 @@ def stun():
             s.sendto(b"\1\1\0\x0c" + asked[4:20] + struct.pack(">HHBBH", 0x20, 8, 0, 1, port ^ 0x2112) + seen, (ip, port))
 
 
+def router():
+    """A home router's UPnP, as much of it as the game asks for: what it's told is said."""
+    kind = "urn:schemas-upnp-org:service:WANIPConnection:1"
+    page = f"""<?xml version="1.0"?><root xmlns="urn:schemas-upnp-org:device-1-0"><specVersion><major>1</major><minor>0</minor></specVersion>
+<device><deviceType>urn:schemas-upnp-org:device:InternetGatewayDevice:1</deviceType><friendlyName>r1</friendlyName><UDN>uuid:1</UDN><deviceList>
+<device><deviceType>urn:schemas-upnp-org:device:WANDevice:1</deviceType><UDN>uuid:2</UDN><serviceList><service>
+<serviceType>urn:schemas-upnp-org:service:WANCommonInterfaceConfig:1</serviceType><serviceId>urn:upnp-org:serviceId:WANCommonIFC1</serviceId>
+<controlURL>/common</controlURL><eventSubURL>/events</eventSubURL><SCPDURL>/scpd.xml</SCPDURL></service></serviceList><deviceList>
+<device><deviceType>urn:schemas-upnp-org:device:WANConnectionDevice:1</deviceType><UDN>uuid:3</UDN><serviceList><service>
+<serviceType>{kind}</serviceType><serviceId>urn:upnp-org:serviceId:WANIPConn1</serviceId><controlURL>/control</controlURL>
+<eventSubURL>/events</eventSubURL><SCPDURL>/scpd.xml</SCPDURL></service></serviceList></device></deviceList></device></deviceList></device></root>"""
+    answers = {"GetStatusInfo": "<NewConnectionStatus>Connected</NewConnectionStatus><NewLastConnectionError>ERROR_NONE</NewLastConnectionError><NewUptime>9</NewUptime>",
+               "GetExternalIPAddress": "<NewExternalIPAddress>1.2.3.4</NewExternalIPAddress>"}   # (one for examples isn't taken for a router's)
+
+    class Page(BaseHTTPRequestHandler):
+        def say(self, text):
+            self.send_response(200)
+            self.send_header("Content-Type", "text/xml")
+            self.send_header("Content-Length", str(len(text)))
+            self.end_headers()
+            self.wfile.write(text.encode())
+
+        def do_GET(self):
+            self.say(page)
+
+        def do_POST(self):
+            asked = self.rfile.read(int(self.headers["Content-Length"])).decode()
+            action = self.headers["SOAPAction"].strip('"').split("#")[1]
+            to = re.search(r"<NewInternalClient>(.*?)<", asked)
+            print(action, to[1] if to else "-", flush=True)
+            self.say(f'<?xml version="1.0"?><s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/" s:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/">'
+                     f'<s:Body><u:{action}Response xmlns:u="{kind}">{answers.get(action, "")}</u:{action}Response></s:Body></s:Envelope>')
+
+        def log_message(self, *_):
+            pass
+
+    threading.Thread(target=ThreadingHTTPServer(("192.168.1.1", 5000), Page).serve_forever, daemon=True).start()
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    s.bind(("", 1900))
+    s.setsockopt(socket.IPPROTO_IP, socket.IP_ADD_MEMBERSHIP, socket.inet_aton("239.255.255.250") + socket.inet_aton("192.168.1.1"))
+    print("ready", flush=True)
+    while True:
+        asked, who = s.recvfrom(1500)
+        if asked.startswith(b"M-SEARCH") and (what := re.search(rb"(?mi)^ST: *(\S+)", asked)):
+            s.sendto(f"HTTP/1.1 200 OK\r\nCACHE-CONTROL: max-age=99\r\nEXT:\r\nLOCATION: http://192.168.1.1:5000/\r\nST: {what[1].decode()}\r\nUSN: uuid:1::{what[1].decode()}\r\n\r\n".encode(), who)
+
+
 def inside(name, out):
     """A case, in its own namespaces."""
     kind, run = CASES[name]
@@ -439,7 +503,10 @@ def main():
     parser.add_argument("--out", help="the folder for the files (one of its own in the temporary folder)")
     parser.add_argument("--jobs", type=int, default=max(2, (os.cpu_count() or 4) // 4), help="how many cases at once")
     parser.add_argument("--inside", help=argparse.SUPPRESS)
+    parser.add_argument("--router", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
+    if args.router:
+        router()
     if args.inside:
         sys.exit(inside(args.inside, args.out))
     if unknown := [c for c in args.cases if c not in CASES]:

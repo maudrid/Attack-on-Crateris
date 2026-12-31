@@ -423,7 +423,7 @@ public sealed class MainMenu
                     case MenuKey.Select when JoinLit:
                         var lobby = Lobby();
                         Join = new JoinScreen(JoinLines.Address, JoinLines.Port, JoinLines.Name, Joystick, lobby,
-                            lobby.Service is { } service && AskList is { } ask ? new GameList(service, ask) : null);
+                            lobby.Service is { } service && AskList is { } ask ? new GameList(service, ask) { Hint = ListHint } : null);
                         (Box, JoinLit) = (MainMenuBox.Join, false);
                         return MainMenuPress.Opened;
                     case MenuKey.Select:
@@ -576,6 +576,9 @@ public sealed class MainMenu
 
     /// <summary>Asks a lobby service for its open games, for the join screen's list (<see cref="LobbyList"/>); null: no list.</summary>
     public Func<LobbyAddress, Task<IReadOnlyList<OpenGame>>>? AskList { get; set; }
+
+    /// <summary>What may be behind the list not coming (<see cref="GameList.Hint"/>).</summary>
+    public Func<LobbyException, string?>? ListHint { get; set; }
 
     private void KeepJoinLines(JoinScreen join) => JoinLines = (join.Address, join.PortText, join.NameKept);
 

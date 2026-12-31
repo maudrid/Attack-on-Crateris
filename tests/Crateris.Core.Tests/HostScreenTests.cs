@@ -122,7 +122,7 @@ public class HostScreenTests
     }
 
     [Fact]
-    public void ANetworkChosenThatIsntThereOrMayBeBehindAFailureIsSaid()
+    public void ANetworkChosenIsTheOneShownAndOneThatIsntThereIsSaid()
     {
         var cards = new[] { new NetworkCard("eth0", new[] { "192.168.1.20" }), new NetworkCard("tun0", new[] { "10.8.0.5", "fe80::1" }) };
         HostScreen On(string? chosen)
@@ -134,12 +134,6 @@ public class HostScreenTests
         Assert.Equal(new[] { CodeOrAddress }, On("tun0").Notes());
         Assert.Equal(new[] { CodeOrAddress, "The network chosen in Setup, wlan0, isn't there now: any is used." }, On("wlan0").Notes());
         Assert.Contains("On your network: 192.168.1.20:7, 10.8.0.5:7", On("wlan0").Lines());
-        var s = On("tun0");
-        s.CodeIs(LobbyState.None, null, "Why not.", false);
-        Assert.Equal("Why not. Only the network tun0 is used, as chosen in Setup: Automatic there may do better.", s.Notes()[1]);
-        s = On(null);
-        s.CodeIs(LobbyState.None, null, "Why not.", false);
-        Assert.Equal("Why not.", s.Notes()[1]);
     }
 
     [Fact]

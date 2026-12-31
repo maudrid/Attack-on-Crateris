@@ -255,9 +255,10 @@ Codes first (items 1 to 4), then the list (5 and 6), then `/set` and the documen
 8. **Documents (S).** Built (2026-12-31): `docs/how-to-try/online.md`, the design's network rows, the README. Once the project's service was up (the same day) the README, `online.md`, `menus.md` and the zips' `README.txt` said that codes just work. Left: the next release's notes (a release needs them, and is the owner's to call).
 9. **Choosing the network (S).** Built (2026-12-31; the owner's, after the fault with Docker's networks in item 4): Setup's Network page has "Network to use", Automatic or one of the computer's networks with an IPv4 address, by its name (addresses change); `--network NAME` for one run.
    - Hosting binds everything to its address: ENet's port, the STUN question, the connection to the service (which has to see the same address), the router's port (UPnP), and it's the only one friends are told. A join by a code or from the list does the same; one by an address is left to the system, which finds the way by it.
-   - One that isn't there as a game is hosted or joined: any is used, and it's said. A failure it may be behind says that only that one is used.
+   - One that isn't there as a game is hosted or joined: any is used, and it's said. A failure it may be behind (the service or the STUN server not answering, no way to the host) says that only that one is used.
+   - The router is told to lead to its address, which a computer on the home network twice (cable and Wi-Fi) would else get wrong: the system asks the router from the card it likes best.
    - Not done: sending past the system's routes (on Linux it needs a socket option ENet doesn't give). Bound to the cable with a VPN that takes everything, there's no code, and why is said.
-   - `NetworkUse` and `NetworkCard` (which is used), `SetupLine.Card`, `Main.Network`; `test_codes.py`'s `network-chosen`.
+   - `NetworkUse` and `NetworkCard` (which is used), `SetupLine.Card`, `Main.Network`; `test_codes.py`'s `network-chosen` and `two-cards`.
 
 ## The trial's results (item 1, 2026-12-30)
 

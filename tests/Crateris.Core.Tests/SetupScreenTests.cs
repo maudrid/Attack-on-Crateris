@@ -187,6 +187,8 @@ public class SetupScreenTests
         s.Press(TextKey.Select);
         Assert.False(s.Changed);
         Assert.Equal(1, Opened(new ClientSettings { Network = "WI-FI" }).Highlight);
+        // A long name is cut, what's after it never.
+        Assert.Equal("vEthernet (WSL (Hyper-V fi... (not there now)", Opened(new ClientSettings { Network = "vEthernet (WSL (Hyper-V firewall))" }).ValueText(SetupLine.Card));
         Assert.NotNull(SetupDrawing.About(SetupLine.Card));
     }
 

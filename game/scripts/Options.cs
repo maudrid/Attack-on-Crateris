@@ -237,7 +237,7 @@ public sealed class Options
     /// <summary>--no-lobby: online codes and games off for this run.</summary>
     public bool NoLobby { get; private set; }
 
-    /// <summary>--network NAME: the one of this computer's networks this run uses, over the settings'.</summary>
+    /// <summary>--network NAME: the one of this computer's networks this run uses, over the settings' (empty: any).</summary>
     public string? Network { get; private set; }
 
     /// <summary>--settings FILE: the settings file instead of user://settings.json (testing; stage 6a item 7).</summary>

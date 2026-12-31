@@ -234,7 +234,7 @@ public partial class Main
         if (_options.Lobby is { } lobby)
             overrides[SetupLine.Online] = overrides[SetupLine.Lobby] = $"--lobby {lobby}";
         if (_options.Network is { } network)
-            overrides[SetupLine.Card] = $"--network {network}";
+            overrides[SetupLine.Card] = network.Length == 0 ? "--network \"\" (Automatic)" : $"--network {network}";
         if (_options.PositionalSound)
             overrides[SetupLine.PositionalSound] = "--positional-sound";
         // What's wrong with the file, until Setup has written it (review rounds 1 and 2: the keys left out are said
@@ -246,7 +246,7 @@ public partial class Main
             note, _saveView.Joystick, KnownKey, AddonStateOf) 
         {
             Networks = Cards(),
-            AskLobby = _options.NoLobby ? null : (service, chosen) => LobbyTry.Ask(service, new NetworkUse(_options.Network ?? chosen, Cards()).From),
+            AskLobby = _options.NoLobby ? null : (service, chosen) => LobbyTry.Ask(service, (_options.Network is null ? new NetworkUse(chosen, Cards()) : Network).From),
         };
     }
 

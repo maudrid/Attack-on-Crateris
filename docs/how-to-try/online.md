@@ -23,12 +23,12 @@ The game uses the project's own, `crateris-lobby.maudrid.workers.dev`, and there
 
 ## Choosing the network
 
-A computer can be on several networks at once: a cable and Wi-Fi, a VPN, those that Docker and virtual machines make. The game tells friends the address your computer goes out with first, which is right for most. If friends can't reach you, choose one in *Setup*, *Network*, **Network to use**, or for one run with `--network NAME` (`Wi-Fi`, `eth0`).
+A computer can be on several networks at once: a cable and Wi-Fi, a VPN, those that Docker and virtual machines make. The game tells friends the address your computer goes out with first, which is right for most. If friends can't reach you, choose one in *Setup*, *Network*, **Network to use**, or for one run with `--network NAME` (`Wi-Fi`, `eth0`; `--network ""` is Automatic).
 
 - **A game you host** is then on that network alone: the host screen, the code and the router's port are its address's. A second copy on your own computer joins by that address too, not by `127.0.0.1`.
 - **Joining by a code or from the list** goes over it as well. Joining by an address doesn't need it: the address says which network it's on.
-- **If it isn't there** when you host or join (Wi-Fi off, say), any is used, and the host screen says so.
-- **It doesn't change your computer's routes.** On Linux, with a VPN that everything goes through, choosing the cable gives no code, as the packets still go to the VPN: the host screen says that only that network is used. Turn the VPN off, or leave it at Automatic.
+- **If it isn't there** when you host or join (Wi-Fi off, say), any is used. The host screen says so, and so does a join that fails.
+- **It doesn't change your computer's routes.** On Linux, with a VPN that everything goes through, choosing the cable gives no code, as the packets still go to the VPN: the host screen and the list of open games say that only that network is used. Turn the VPN off, or leave it at Automatic.
 
 ## Hosting
 
@@ -59,7 +59,7 @@ In the chat (**T**) the host has `/kick NAME`, `/ban NAME`, `/ban NAME 2h`, `/ba
 | No game has that code | The code changes with each hosting, and with a ban: ask for the one on the host's screen now |
 | No code on the host screen | The *Code* line says so if codes are turned off; else the lines under *Play* say why. Joining by address still works |
 | "Only the network ... is used" | *Setup*, *Network* has one chosen that may not lead to the internet: try Automatic |
-| "Couldn't get the list." | The service can't be reached, or its free allowance for the day is used up |
+| "Couldn't get the list." | The service can't be reached (is a network chosen in *Setup*, *Network* that doesn't lead there?), or its free allowance for the day is used up |
 | "Someone plays another version" or a dimmed game | Everyone needs the same version of the game |
 | A friend is refused over and over with the right password | 10 wrong tries from one internet address shut it out for 10 minutes |
 

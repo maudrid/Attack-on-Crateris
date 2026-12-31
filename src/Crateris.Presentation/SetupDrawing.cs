@@ -109,10 +109,10 @@ public static class SetupDrawing
         {   // (one at a time: a computer may have many, with long names)
             var options = s.Options(line);
             bool marked = focused && s.State == SetupState.Lines;
-            string shown = Short(options[marked ? s.Highlight : s.Chosen(line)]);
+            string shown = options[marked ? s.Highlight : s.Chosen(line)];
             pieces.Add(new SetupPiece(marked ? $"{HighlightOpen}{shown}{HighlightClose}" : shown, marked ? SetupInk.Highlight : SetupInk.Value));
             if (marked)
-                pieces.Add(new SetupPiece($"  {s.Highlight + 1} of {options.Count}{(s.Highlight == s.Chosen(line) ? "" : $", now {Short(options[s.Chosen(line)])}")}", SetupInk.Option));
+                pieces.Add(new SetupPiece($"  {s.Highlight + 1} of {options.Count}{(s.Highlight == s.Chosen(line) ? "" : $", now {options[s.Chosen(line)]}")}", SetupInk.Option));
         }
         else if (SetupScreen.IsChoice(line))
         {
@@ -168,8 +168,6 @@ public static class SetupDrawing
             pieces.Add(new SetupPiece($"   ({note})", SetupInk.Note));
         return new SetupRow(pieces, focused);
     }
-
-    private static string Short(string text) => text.Length > MostShown ? text[..MostShown] + "..." : text;
 
     /// <summary>The keys' help for what has the focus.</summary>
     public static string Help(SetupScreen s) => s.State switch

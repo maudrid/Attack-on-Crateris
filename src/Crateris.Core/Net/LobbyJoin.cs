@@ -33,6 +33,9 @@ public static class LobbyJoin
     /// <summary>The word for a password the game has and the guest hasn't given.</summary>
     public const string NeedsPassword = "password";
 
+    /// <summary>The service's word for one it sees at another address than their game would come from.</summary>
+    public const string Elsewhere = "elsewhere";
+
     // How long the service may take over a step (it gives the host 15 s, and says so when they're up).
     private static readonly TimeSpan StepTime = TimeSpan.FromSeconds(20);
 
@@ -115,7 +118,7 @@ public static class LobbyJoin
         "nocode" => "No game has that code.",
         "gone" => "The game has closed.",
         "busy" => "Too many are joining that game just now. Try again in a moment.",
-        "elsewhere" => "You reach the lobby service from another internet address than your game would come from (a VPN?). Join by the host's address instead.",
+        Elsewhere => "You reach the lobby service from another internet address than your game would come from (a VPN?). Join by the host's address instead.",
         "late" => "The host's game didn't answer.",
         _ => "The lobby service refused the join.",
     };

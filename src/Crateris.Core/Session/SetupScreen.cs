@@ -385,6 +385,9 @@ public sealed class SetupScreen
         _ => null,
     };
 
+    /// <summary>The most of a network's name shown.</summary>
+    public const int MostNetworkName = 26;
+
     /// <summary>What stands for no network chosen: any is used, as the system sees fit.</summary>
     public const string AnyNetwork = "Automatic";
 
@@ -404,7 +407,7 @@ public sealed class SetupScreen
     /// <summary>A choice's options' words, in order (none for a line that isn't one).</summary>
     public IReadOnlyList<string> Options(SetupLine line) => line switch
     {
-        SetupLine.Card => Networks.Select(n => n.Address is null ? $"{n.Name} (not there now)" : n.ToString()).Prepend(AnyNetwork).ToArray(),
+        SetupLine.Card => Networks.Select(n => $"{(n.Name.Length > MostNetworkName ? n.Name[..MostNetworkName] + "..." : n.Name)} ({n.Address?.ToString() ?? "not there now"})").Prepend(AnyNetwork).ToArray(),
         SetupLine.Fullscreen => new[] { "Windowed", "Fullscreen" },
         SetupLine.WindowScale => ClientSettings.Scales.Select(s => $"{s}%").ToArray(),
         SetupLine.ShowFps or SetupLine.Upnp or SetupLine.Online => new[] { "No", "Yes" },

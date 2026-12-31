@@ -69,8 +69,13 @@ public sealed class GameList(LobbyAddress service, Func<LobbyAddress, Task<IRead
     /// <summary>The games of the page shown.</summary>
     public IReadOnlyList<OpenGame> Shown => Games.Skip(Page * PerPage).Take(PerPage).ToList();
 
+    /// <summary>What may be behind a failure (<see cref="NetworkUse.HintAt"/>), said in the games' place.</summary>
+    public Func<LobbyException, string?>? Hint { get; init; }
+
+    private string? _hint;   // the problem with it
+
     /// <summary>What stands in the games' place while there are none.</summary>
-    public string? Instead => Games.Count > 0 ? null : Problem ?? (_answered ? None : Looking);
+    public string? Instead => Games.Count > 0 ? null : _hint ?? Problem ?? (_answered ? None : Looking);
 
     /// <summary>The line under the games: about the one with the light, or that the list couldn't be had again.</summary>
     public string Under => Games.Count == 0 ? "" : Lit is { } game ? About(game) : Problem ?? "";
@@ -125,7 +130,11 @@ public sealed class GameList(LobbyAddress service, Func<LobbyAddress, Task<IRead
             if (done.IsCompletedSuccessfully)
                 Take(done.Result);
             else
-                Problem = done.Exception?.GetBaseException() is LobbyException { Trouble: not LobbyTrouble.NoAnswer } why ? $"{why.Message} {Elsewhere}" : $"Couldn't get the list. {Elsewhere}";
+            {
+                var why = done.Exception?.GetBaseException() as LobbyException;
+                string said = why is null or { Trouble: LobbyTrouble.NoAnswer } ? "Couldn't get the list." : why.Message;
+                (Problem, _hint) = ($"{said} {Elsewhere}", why is null || Hint?.Invoke(why) is not { } hint ? null : $"{said} {hint}");
+            }
             _answered = changed = true;
         }
         _keyAt ??= now;
@@ -141,7 +150,7 @@ public sealed class GameList(LobbyAddress service, Func<LobbyAddress, Task<IRead
     {
         string? lit = Lit?.Id;
         Games = games.OrderBy(g => g.Joinable ? 0 : 1).ToList();
-        Problem = null;
+        (Problem, _hint) = (null, null);
         int at = lit is null ? -1 : Games.ToList().FindIndex(g => g.Id == lit);
         if (at >= 0)
             _lit = at;

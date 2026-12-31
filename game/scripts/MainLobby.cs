@@ -9,6 +9,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Threading;
 using System.Threading.Tasks;
@@ -64,11 +65,23 @@ public partial class Main
         : new LobbyUse(_settings.Lobby, _settings.Online ? null : LobbyUse.OffInSetup);
 
     /// <summary>This computer's networks now.</summary>
-    private static IReadOnlyList<NetworkCard> Cards() => IP.GetLocalInterfaces().Select(i =>
-        new NetworkCard(i["friendly"].AsString() is { Length: > 0 } name ? name : i["name"].AsString(), i["addresses"].AsStringArray())).ToList();
+    private static IReadOnlyList<NetworkCard> Cards()
+    {
+        var down = new HashSet<string>();   // (which are, Godot doesn't tell)
+        try
+        {
+            down.UnionWith(NetworkInterface.GetAllNetworkInterfaces().Where(n => n.OperationalStatus == OperationalStatus.Down).Select(n => n.Name));
+        }
+        catch (NetworkInformationException)
+        {
+            // (None's known to be.)
+        }
+        return IP.GetLocalInterfaces().Select(i => (Name: i["friendly"].AsString() is { Length: > 0 } name ? name : i["name"].AsString(), Addresses: i["addresses"].AsStringArray()))
+            .Select(i => new NetworkCard(i.Name, i.Addresses, !down.Contains(i.Name))).ToList();
+    }
 
-    /// <summary>Which of them this run uses: the command line's, else the settings'.</summary>
-    private NetworkUse Network => new(_options.Network ?? _settings.Network, Cards());
+    /// <summary>Which of them this run uses: the command line's (an empty one: any), else the settings'.</summary>
+    private NetworkUse Network => _options.Network is { } given ? new(given.Length > 0 ? given : null, Cards(), ForRun: true) : new(_settings.Network, Cards());
 
     // The one the game is hosted on, and the one a way to a host was asked over, as they were then.
     private NetworkUse? _hostNetwork, _wayNetwork;
@@ -89,7 +102,7 @@ public partial class Main
             return Listen(port, connections);
         try
         {
-            _lobby = new LobbyHost(service, port, _hostNetwork.Addresses, _hostNetwork.From);
+            _lobby = new LobbyHost(service, port, _hostNetwork.Addresses, _hostNetwork);
         }
         catch (SocketException)
         {
@@ -229,9 +242,6 @@ public partial class Main
             SetStatus(listed ? $"Joining {target}..." : $"Looking for the game with the code {target.Code}...");
     }
 
-    // A join that failed in a way the network chosen in Setup may be behind.
-    private string WithNetwork(string why) => _wayNetwork?.OnlyText is { } only ? $"{why} {only}" : why;
-
     // The join by code, each frame: the ways tried in turn, each its time, from the port the host's router was opened for.
     private void FollowWay()
     {
@@ -246,7 +256,7 @@ public partial class Main
                     NotIn(result, why.Message);
                     return;
                 }
-                Fail(why is LobbyException { Trouble: LobbyTrouble.NoAnswer or LobbyTrouble.NoAddress } ? WithNetwork(why.Message) : why is LobbyException ? why.Message : $"The lobby service can't be used ({why?.Message}).");
+                Fail(why is LobbyException e ? _wayNetwork!.Said(e) : $"The lobby service can't be used ({why?.Message}).");
                 return;
             }
             (_way, _wayOver) = (asked.Result, true);
@@ -257,7 +267,7 @@ public partial class Main
         if (_waysTried == way.Routes.Count)
         {
             _way = null;
-            Fail(_wayRefusal ?? WithNetwork(LobbyJoin.NoWay));
+            Fail(_wayRefusal ?? $"{LobbyJoin.NoWay} {_wayNetwork?.Hint}".TrimEnd());
             return;
         }
         var (to, seconds) = way.Routes[_waysTried++];

@@ -91,6 +91,7 @@ public partial class Main
         menu.JoinLines = _joinLines ?? (_settings.JoinAddress, JoinLinePort, _name);
         menu.Joystick = _saveView.Joystick;
         menu.Lobby = () => Lobby;
+        menu.ListHint = e => Network.HintAt(e);
         menu.AskList = service =>
         {
             var from = Network.From;

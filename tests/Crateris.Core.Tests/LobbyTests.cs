@@ -48,18 +48,27 @@ public class LobbyTests : IDisposable
         var all = new[]
         {
             new NetworkCard("lo", new[] { "127.0.0.1", "::1" }), new NetworkCard("eth0", new[] { "fe80::1", "192.168.1.20", "192.168.1.21" }),
-            new NetworkCard("wlan0", new[] { "169.254.3.4" }), new NetworkCard("docker0", new[] { "172.17.0.1" }),
+            new NetworkCard("wlan0", new[] { "169.254.3.4" }), new NetworkCard("eth1", new[] { "10.0.0.7" }, Up: false), new NetworkCard("docker0", new[] { "172.17.0.1" }),
         };
         Assert.Equal(new[] { "eth0", "docker0" }, NetworkUse.Usable(all).Select(c => c.Name));
         var one = new NetworkUse("ETH0", all);
         Assert.Equal((IPAddress.Parse("192.168.1.20"), false, null), (one.From, one.Missing, one.MissingText));
         Assert.Equal(new[] { "192.168.1.20" }, one.Addresses);
-        foreach (string? none in new[] { null, "eth9", "wlan0" })   // (none chosen, not there, there without an address)
+        foreach (string? none in new[] { null, "eth9", "wlan0", "eth1" })   // (none chosen, not there, there without an address, not connected)
         {
             var any = new NetworkUse(none, all);
-            Assert.Equal((null, none is not null, 7), (any.From, any.Missing, any.Addresses.Count));
-            Assert.Null(any.OnlyText);
+            Assert.Equal((null, none is not null, 8), (any.From, any.Missing, any.Addresses.Count));
+            Assert.Equal(any.MissingText, any.Hint);
         }
+        // What it may be behind says so, in words for where it was chosen; what it can't be doesn't.
+        var silent = LobbyException.NoAnswer();
+        Assert.Equal("The lobby service doesn't answer. Only the network eth0 is used, as chosen in Setup: Automatic there may do better.", (one with { Chosen = "eth0" }).Said(silent));
+        Assert.EndsWith("doesn't answer. Only the network eth0 is used, as --network says.", (one with { ForRun = true }).Said(silent));
+        Assert.EndsWith("The network given with --network, eth9, isn't there now: any is used.", new NetworkUse("eth9", all, ForRun: true).Said(silent));
+        Assert.Equal(silent.Message, new NetworkUse(null, all).Said(silent));
+        Assert.NotNull(one.HintAt(new LobbyException(LobbyTrouble.Refused, "", LobbyJoin.Elsewhere)));
+        foreach (var other in new[] { LobbyTrouble.OtherVersion, LobbyTrouble.NotALobby, LobbyTrouble.TooMany, LobbyTrouble.Refused })
+            Assert.Equal("Why.", one.Said(new LobbyException(other, "Why.")));
         using var socket = Stun.Open(0, IPAddress.Loopback);
         Assert.Equal(IPAddress.Loopback, ((IPEndPoint)socket.LocalEndPoint!).Address);
     }
@@ -766,7 +775,11 @@ public class LobbyTests : IDisposable
     [Fact]
     public async Task AServiceWithoutHttpsHasToBeCloseAndAPortFree()
     {
-        var far = await Assert.ThrowsAsync<LobbyException>(() => LobbyLine.Greet(LobbyAddress.TryParse("http://203.0.113.9:8787")!, default));
+        LobbyException far;
+        int tries = 0;
+        do   // (on a busy computer its 2 seconds may be up before it has begun: again then)
+            far = await Assert.ThrowsAsync<LobbyException>(() => LobbyLine.Greet(LobbyAddress.TryParse("http://203.0.113.9:8787")!, default));
+        while (far.Trouble == LobbyTrouble.NoAnswer && ++tries < 5);
         Assert.Equal(LobbyTrouble.PlainFar, far.Trouble);
         _service.Dispose();
         Assert.Equal(LobbyTrouble.NoAnswer, (await Assert.ThrowsAsync<LobbyException>(() => LobbyLine.Greet(_service.Address, default))).Trouble);

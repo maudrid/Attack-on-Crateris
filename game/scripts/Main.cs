@@ -956,6 +956,8 @@ public partial class Main : Node2D
             int result = upnp.Discover(2000, 2, "");
             if (result != (int)Upnp.UpnpResult.Success || upnp.GetGateway() is not { } gw || !gw.IsValidGateway())
                 return (UpnpState.NoRouter, "");
+            if (from is not null)
+                gw.IgdOurAddr = from;   // (where the port leads: else the address the system asks the router from, which may be another card's)
             lock (_upnpLock)
             {
                 // The game ending while the router was found (or as it opens the port: the lock held through it, so

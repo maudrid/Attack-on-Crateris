@@ -492,7 +492,7 @@ public sealed class HostScreen
         else if (_lobby.Service is not null)
         {
             if (_code is { State: LobbyState.None, Problem: { } problem })
-                notes.Add(Network?.OnlyText is { } only ? $"{problem} {only}" : problem);
+                notes.Add(problem);
             else if (_code.State == LobbyState.Lost)
                 notes.Add("The connection to the lobby service broke. No one can join by the code till it's back.");
             else if (_code.MayNotWork)

@@ -133,6 +133,24 @@ public class GameListTests
     }
 
     [Fact]
+    public void WhatMayBeBehindTheListNotComingIsSaidInItsPlace()
+    {
+        var asked = new TaskCompletionSource<IReadOnlyList<OpenGame>>();
+        var network = new NetworkUse("tun0", new[] { new NetworkCard("tun0", new[] { "10.8.0.5" }) });
+        var menu = MainMenu.AfterGame(null);
+        (menu.Lobby, menu.AskList, menu.ListHint) = (() => new LobbyUse(Service), _ => asked.Task, network.HintAt);
+        for (int i = 0; menu.Phase != MainMenuPhase.Menu && i < 1000; ++i)
+            menu.Advance(14);
+        foreach (var key in new[] { MenuKey.Select, MenuKey.Right, MenuKey.Select })
+            menu.Press(key);
+        var list = menu.Join!.List!;
+        list.Tick(0);
+        asked.SetException(new LobbyException(LobbyTrouble.NoAnswer, "x"));
+        Assert.True(list.Tick(1));
+        Assert.Equal("Couldn't get the list. Only the network tun0 is used, as chosen in Setup: Automatic there may do better.", list.Instead);
+    }
+
+    [Fact]
     public void TheKeysGoThroughTheLinesAndThePages()
     {
         var lobby = new Lobby();
