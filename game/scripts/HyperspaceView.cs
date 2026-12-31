@@ -23,14 +23,15 @@ namespace Crateris.Game;
 
 /// <summary>
 /// The hyperspace screen as UQM draws it (<see cref="HyperScreen"/>): the
-/// dark red background, the stars near the ship from their sprites, and
-/// the flagships of the players in hyperspace by facing, three times UQM's
-/// size, and a ship flying into a star turning and drifting onto it as UQM
-/// plays it (<see cref="StarEntry"/>). Each player's name is written beside
-/// their ship (the engine's own). In QuasiSpace (stage 3c item 9) the same
-/// screen is green, with QuasiSpace's stars and colour map, and only the
-/// ships there; the portals open in the ship's space are drawn as
-/// SeedUniverse stamps them (<see cref="Portals"/>).
+/// dark red background with what moves on it (<see cref="HyperBackground"/>),
+/// the stars near the ship from their sprites, and the flagships of the
+/// players in hyperspace by facing, three times UQM's size, and a ship
+/// flying into a star turning and drifting onto it as UQM plays it
+/// (<see cref="StarEntry"/>). Each player's name is written beside their
+/// ship (the engine's own). In QuasiSpace (stage 3c item 9) the same screen
+/// is green, with QuasiSpace's stars and colour map, and only the ships
+/// there; the portals open in the ship's space are drawn as SeedUniverse
+/// stamps them (<see cref="Portals"/>).
 /// </summary>
 public partial class HyperspaceView : Control
 {
@@ -44,6 +45,7 @@ public partial class HyperspaceView : Control
     private WorldSnapshot? _snapshot;
     private string _me = "";
     private StarEntryTracker? _entries;
+    private readonly HyperBackground _background = new((uint)Random.Shared.Next(1, int.MaxValue));
 
     public HyperspaceView(StarMap map)
     {
@@ -78,8 +80,14 @@ public partial class HyperspaceView : Control
         _snapshot = snapshot;
         _me = me;
         _entries = entries;
+        if (Drawn(snapshot, me) is { } ship && ScreenPlace(ship, entries) is var (logX, logY, quasi))
+            _background.Show(snapshot!.Frame, logX, logY, quasi, snapshot.HostPaused || snapshot.StoryPause is not null);
         QueueRedraw();
     }
+
+    // The ship the screen is drawn round: the local player's, or until it's known, the first one.
+    private static ShipSnapshot? Drawn(WorldSnapshot? snapshot, string me) =>
+        snapshot?.Ships.FirstOrDefault(s => s.Id == me) ?? snapshot?.Ships.FirstOrDefault();
 
     // Flying in hyperspace, or in a battle there (drawn where it is, at the battle's marker, on other
     // players' screens; its own player sees the battle screen).
@@ -103,8 +111,7 @@ public partial class HyperspaceView : Control
 
     public override void _Draw()
     {
-        // The local player's ship, or until it's known, the first one.
-        var me = _snapshot?.Ships.FirstOrDefault(s => s.Id == _me) ?? _snapshot?.Ships.FirstOrDefault();
+        var me = Drawn(_snapshot, _me);
         // QuasiSpace (stage 3c item 9): the ship's side, or while a crossing plays, the side it spins in.
         bool quasi = me is not null && (_entries?.Of(me.Id)?.State is { Crossing: true } crossing ? crossing.InQuasiSpace : me.InQuasiSpace);
         DrawRect(new Rect2(Vector2.Zero, Size), quasi ? QuasiBackground : Background);
@@ -117,6 +124,18 @@ public partial class HyperspaceView : Control
         var (logX, logY, _) = place;
         int ux = Units.LogXToUniverse(logX), uy = Units.LogYToUniverse(logY);
         var space = Sprites.Sprites;
+
+        // The background's stars, then the ambient elements in their first frame; the older ones over hyperspace's stars.
+        var pointColor = SisScreen.ToColor(_background.PointColor);
+        foreach (var s in _background.Stars)
+        {
+            if (s.Frame < 0)
+                DrawRect(new Rect2(new Vector2(s.X, s.Y) * SisScreen.Scale, Vector2.One * SisScreen.Scale), pointColor);
+            else
+                Sprites.Draw(this, space.Ambient(quasi, s.Frame), s.X, s.Y);
+        }
+        foreach (var a in _background.Ambients.Where(a => a.New))
+            Sprites.Draw(this, space.Ambient(quasi, a.Frame), a.X, a.Y);
 
         foreach (Star star in _map.Of(quasi).InYRange(uy - StarContact.ReachY, uy + StarContact.ReachY))
         {
@@ -135,6 +154,9 @@ public partial class HyperspaceView : Control
             var (x, y) = HyperScreen.Place(p.X, p.Y, logX, logY);
             Sprites.Draw(this, space.Space(quasi, false, p.Frame), x, y);
         }
+
+        foreach (var a in _background.Ambients.Where(a => !a.New))
+            Sprites.Draw(this, space.Ambient(quasi, a.Frame), a.X, a.Y);
 
         // The groups of alien ships it sees (stage 3b-1 item 11): each a stamp of its frame of the hyperspace
         // stars' sheet (its vortex's, or the globe), where ProcessEncounter puts its element. None in QuasiSpace.

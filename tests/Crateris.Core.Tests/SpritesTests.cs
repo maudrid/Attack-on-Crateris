@@ -62,8 +62,10 @@ public class SpritesTests
         Assert.Equal(6, sprites.QuasiStars.Count);
         // Every frame is drawn as the content is opened, in every colour it's
         // used in: worlds in 9 colour families, the sun in 6 star colours;
-        // the hyperspace flagship again with QuasiSpace's colour map, with QuasiSpace's stars.
-        Assert.Equal(96 * 9 + 5 * 6 + 22 + 16 + 32 + 34 + 6 + 34, sprites.All.Count());
+        // the hyperspace flagship again with QuasiSpace's colour map, with QuasiSpace's stars; and what moves
+        // behind them, in both spaces' colour maps.
+        Assert.Equal(96 * 9 + 5 * 6 + 22 + 16 + 32 + 34 + 6 + 34 + 2 * HyperBackground.Frames, sprites.All.Count());
+        Assert.NotEqual(sprites.Ambient(false, 6).Rgba, sprites.Ambient(true, 6).Rgba);
         Assert.NotEqual(sprites.Hyper(true, 0).Rgba, sprites.Quasi(true, 0).Rgba);
 
         // A world's image takes its colours from its colour family's map,

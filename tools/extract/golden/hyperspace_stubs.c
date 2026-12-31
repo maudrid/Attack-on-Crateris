@@ -16,7 +16,8 @@
  * Compiled without UQM's headers, so each stand-in can take any
  * arguments; functions return 0. The draw build (-DRECORD_DRAW, stage 6b
  * item 8) records the radar's drawing instead (hyperspace.c), so those
- * calls' stand-ins are left out of it.
+ * calls' stand-ins are left out of it; the space build (-DRECORD_SPACE)
+ * records DrawBatch in the same way.
  */
 long Async_process () { return 0; }
 long BatchGraphics () { return 0; }
@@ -29,7 +30,9 @@ long DestroyContext () { return 0; }
 long DestroyDrawable () { return 0; }
 long DestroyMusic () { return 0; }
 long DestroyStringTable () { return 0; }
+#ifndef RECORD_SPACE
 long DrawBatch () { return 0; }
+#endif
 #ifndef RECORD_DRAW
 long DrawFilledRectangle () { return 0; }
 #endif

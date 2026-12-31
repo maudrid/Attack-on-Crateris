@@ -106,6 +106,15 @@
  * DrawFilledRectangle, ["p", x, y, r, g, b] DrawPoint, ["s", sheet, frame,
  * x, y] DrawStamp (x, y its origin), each clipped to the radar's box
  * (RADAR_X, RADAR_Y, RADAR_WIDTH, RADAR_HEIGHT).
+ * Built with RECORD_SPACE instead (hyperspace-draw.json), the last field is
+ * what RedrawQueue drew in SpaceContext in the frame before (none in a
+ * run's first frame), so it goes with this frame's log_x and log_y, where
+ * that frame left the flagship: DrawBatch's primitives in the order it
+ * draws them, ["p", x, y, r, g, b] a point, ["s", sheet, frame, x, y] a
+ * stamp, in the space window's pixels. It runs with UQM's default zoom
+ * (the smooth one), whose places round differently from the stepped
+ * zoom's; the other builds, which don't record places on the screen, run
+ * with the stepped one.
  * "end": the frame count run and CurrentActivity after (then the quasi
  * mode's four, then the autopilot's x and y); "start_seed"
  * TFB_Random's seed as the first frame began (after Battle's start:
@@ -621,6 +630,60 @@ DrawStamp (STAMP *s)
 }
 #endif
 
+#ifdef RECORD_SPACE
+/* ---- The space window, recorded (-DRECORD_SPACE): DrawBatch's display
+ * list, from its head on as frame.c's DrawBatch walks it. ---- */
+
+static char space_drawn[1 << 17];
+static size_t space_len;
+
+void
+DrawBatch (PRIMITIVE *pBasePrim, PRIM_LINKS PrimLinks, BATCH_FLAGS BatchFlags)
+{
+	COUNT i, next;
+	(void) BatchFlags;
+	space_len = 0;
+	space_drawn[0] = '\0';
+	for (i = GetPredLink (PrimLinks); i != END_OF_LIST; i = next)
+	{
+		PRIMITIVE *p = &pBasePrim[i];
+		size_t room = sizeof space_drawn - space_len;
+		const char *sep = space_len ? ", " : "";
+		int n = 0;
+		next = GetSuccLink (GetPrimLinks (p));
+		if (GetPrimType (p) == POINT_PRIM)
+		{
+			Color c = GetPrimColor (p);
+			n = snprintf (space_drawn + space_len, room, "%s[\"p\", %d, %d, %d, %d, %d]", sep,
+					p->Object.Point.x, p->Object.Point.y, c.r, c.g, c.b);
+		}
+		else if (GetPrimType (p) == STAMP_PRIM)
+		{
+			int sheet = frame_sheet (p->Object.Stamp.frame);
+			if (sheet < 0)
+			{
+				fprintf (stderr, "a stamp without a frame\n");
+				exit (1);
+			}
+			n = snprintf (space_drawn + space_len, room, "%s[\"s\", \"%s\", %d, %d, %d]", sep,
+					sheet_names[sheet], (int) p->Object.Stamp.frame->Index,
+					p->Object.Stamp.origin.x, p->Object.Stamp.origin.y);
+		}
+		else if (GetPrimType (p) < NUM_PRIMS)
+		{
+			fprintf (stderr, "a primitive of type %d\n", (int) GetPrimType (p));
+			exit (1);
+		}
+		if ((size_t) n >= room)
+		{
+			fprintf (stderr, "too much drawn in a frame\n");
+			exit (1);
+		}
+		space_len += n;
+	}
+}
+#endif
+
 /* ---- Recording ---- */
 
 static int quasi_mode;   /* QuasiSpace's scenarios (stage 3c item 9) */
@@ -754,6 +817,11 @@ record (int first)
 	if (radar_drawn)
 		radar_drawn[0] = '\0';
 #endif
+#ifdef RECORD_SPACE
+	if (first)   /* the last run's */
+		space_drawn[0] = '\0';
+	printf (", [%s]", space_drawn);
+#endif
 	printf ("]");
 }
 
@@ -845,6 +913,9 @@ main (int argc, char *argv[])
 	quasi_mode = argc > 3 && strcmp (argv[3], "quasi") == 0;
 #ifdef RECORD_DRAW
 	RadarContext = (CONTEXT) radar_context;
+#endif
+#ifdef RECORD_SPACE
+	optMeleeScale = TFB_SCALE_TRILINEAR;   /* UQM's default, the smooth zoom */
 #endif
 	load_sheets (argv[1], argv[2]);
 	InitQueue (&disp_q, MAX_DISPLAY_ELEMENTS, sizeof (ELEMENT));

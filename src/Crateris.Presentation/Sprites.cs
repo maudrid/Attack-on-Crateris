@@ -187,6 +187,7 @@ public sealed class SpaceSprites
     private readonly Dictionary<(SystemSheet, int, int), SpriteImage> _system = new();
     private readonly Dictionary<(bool, int), SpriteImage> _hyper = new();
     private readonly Dictionary<(bool, int), SpriteImage> _quasi = new();
+    private readonly Dictionary<(bool, int), SpriteImage> _ambient = new();
 
     /// <summary>
     /// Reads the sheets and colour tables and draws every frame in every
@@ -246,6 +247,14 @@ public sealed class SpaceSprites
                 _quasi[(false, f)] = QuasiStars.Render(f, quasiMaps);
             for (int f = 0; f < HyperFlagship.Count; ++f)
                 _quasi[(true, f)] = HyperFlagship.Render(f, quasiMaps);
+            var ambient = SpriteSheet.Load(sheets, HyperBackground.Sheet);
+            if (ambient.Count < HyperBackground.Frames)
+                throw new ContentPackageException($"{HyperBackground.Sheet} has {ambient.Count} frames, not {HyperBackground.Frames}");
+            for (int f = 0; f < HyperBackground.Frames; ++f)
+            {
+                _ambient[(false, f)] = ambient.Render(f, maps);
+                _ambient[(true, f)] = ambient.Render(f, quasiMaps);
+            }
         }
         catch (Exception e) when (e is not ContentPackageException)
         {
@@ -264,7 +273,7 @@ public sealed class SpaceSprites
     public SpriteSheet QuasiStars { get; }
 
     /// <summary>Every drawn frame of the system views, hyperspace and QuasiSpace (to make textures of them up front).</summary>
-    public IEnumerable<SpriteImage> All => _system.Values.Concat(_hyper.Values).Concat(_quasi.Values);
+    public IEnumerable<SpriteImage> All => _system.Values.Concat(_hyper.Values).Concat(_quasi.Values).Concat(_ambient.Values);
 
     /// <summary>A system view's stamp drawn.</summary>
     public SpriteImage Image(SystemStamp s) => Image(s.Sheet, s.Frame, s.ColorEntry);
@@ -304,4 +313,7 @@ public sealed class SpaceSprites
     /// <summary><see cref="Hyper"/> or <see cref="Quasi"/>, by the space.</summary>
     public SpriteImage Space(bool quasiSpace, bool flagship, int frame) =>
         quasiSpace ? Quasi(flagship, frame) : Hyper(flagship, frame);
+
+    /// <summary>A frame of the background's sheet (<see cref="HyperBackground"/>), in the space's colour map.</summary>
+    public SpriteImage Ambient(bool quasiSpace, int frame) => _ambient[(quasiSpace, frame)];
 }

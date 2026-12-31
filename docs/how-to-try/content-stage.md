@@ -205,7 +205,7 @@ CRATERIS_CONTENT=~/Downloads/uqm-0.8.0-content.uqm dotnet test --filter PlanetSp
 
 The placeholders are gone from the system views and hyperspace: everything is drawn from UQM's own sprites, in UQM's colours, three times UQM's size.
 
-- **Hyperspace** has UQM's dark red background, with the stars near you drawn from their sprites by size and colour, and the flagships (yours and other players') turning through their 16 facings. Things are where UQM puts them: your ship sits a little right of and below the screen's middle, as in UQM.
+- **Hyperspace** has UQM's dark red background, with three planes of small stars that pulse and scroll at different speeds as you fly, and faint swirls that appear and fade around the ship (both since 2026-12-31; in QuasiSpace too, in green). Over it are the stars near you, drawn from their sprites by size and colour, and the flagships (yours and other players') turning through their 16 facings. Things are where UQM puts them: your ship sits a little right of and below the screen's middle, as in UQM.
 - **A system's outer view** has the system's own background stars, the sun by its size and colour (bigger as you zoom in), and each planet by its image size and colour family, lit from the side its sun is on. They're drawn in UQM's order, so where images overlap, the same one is in front.
 - **A planet's inner view** has the planet in the middle and its moons; a shielded planet (Earth in a new game) shows as its red shield, and the starbase and the Sa-Matra are their own images.
 
@@ -231,7 +231,7 @@ dotnet test --filter "SystemSpritesTests|HyperScreenTests"   # 5 tests; no conte
 CRATERIS_CONTENT=~/Downloads/uqm-0.8.0-content.uqm dotnet test --filter SpritesTests   # 2 tests
 ```
 
-`EverySystemViewIsStampedAsUqmStampsIt` checks every view of all 502 systems (the outer view at its four zooms and every planet's inner view) against UQM's own `DrawSystem`, stamp by stamp: which image, which frame, where, in which colours and in which order. `EveryStarBackgroundIsUqms` checks every system's background stars against UQM's own `CreateStarBackGround`. `ShieldsStarbasesAndColoursAreUqms` checks Sol by name: Earth's shield, the starbase, the sun's frames. `ColourMapsAreSetAsSetColorMapSetsThem` checks UQM's colour map rules; `TheSpaceSpritesAreDrawnWithUqmsColourMaps` draws every frame of the package's system and hyperspace sheets in every colour they're used in. `HyperScreenTests` checks where the hyperspace screen puts the ship, other ships and stars.
+`EverySystemViewIsStampedAsUqmStampsIt` checks every view of all 502 systems (the outer view at its four zooms and every planet's inner view) against UQM's own `DrawSystem`, stamp by stamp: which image, which frame, where, in which colours and in which order. `EveryStarBackgroundIsUqms` checks every system's background stars against UQM's own `CreateStarBackGround`. `ShieldsStarbasesAndColoursAreUqms` checks Sol by name: Earth's shield, the starbase, the sun's frames. `ColourMapsAreSetAsSetColorMapSetsThem` checks UQM's colour map rules; `TheSpaceSpritesAreDrawnWithUqmsColourMaps` draws every frame of the package's system and hyperspace sheets in every colour they're used in. `HyperScreenTests` checks where the hyperspace screen puts the ship, other ships and stars. `HyperBackgroundTests` checks the moving background against UQM's own `MoveGalaxy` and `AddAmbientElement`, frame by frame, in hyperspace and QuasiSpace.
 
 ## Contact by shape and entering a star
 

@@ -10715,6 +10715,102 @@ def record_radar_draw(uqm, draw_exe, strings_exe, images_exe, package):
     return data
 
 
+# ---- Hyperspace's background ----
+
+# The runs hyperspace-draw.json records, of hyperspace-encounters.json's and
+# quasispace.json's: at rest and turning, at speed in every direction the
+# scenarios have, into a star; QuasiSpace flown through, and a crossing into
+# it and one out of it.
+SPACE_DRAW_RUNS = {
+    "hyperspace-encounters": ["turning in the Kohr-Ah's sphere", "outrunning the Ilwrath", "into a star"],
+    "quasispace": ["flying with fuel", "through the Arilou's portal", "into a vortex"],
+}
+# As RADAR_KEEP_EVERY.
+SPACE_KEEP_EVERY = 50
+AMBIENT, SPACE_SHIP = "graphics.ambient", "ship.flagship.graphics.hyperspace"
+# InitGalaxy's stars, and AddAmbientElement's two kinds: their first frame
+# and how many frames they live.
+SPACE_STARS, AMBIENT_KINDS = 180, {0: 14, 14: 12}
+
+
+def split_space(name, calls):
+    """A frame's drawing: (the background stars' calls, the ambient
+    elements', drawn in this order), the order of everything else round them
+    checked: an ambient element's first frame under all the frame's other
+    elements, its later ones over the stars and portals and under the
+    flagship."""
+    stars, rest = calls[:SPACE_STARS], calls[SPACE_STARS:]
+    if [c[0] for c in stars] != ["p"] * 90 + ["s"] * 90 or any(c[1] != AMBIENT for c in stars[90:]):
+        raise RuntimeError(f"hyperspace-draw: {name}: not the background's stars first")
+    ambient = [(i, c) for i, c in enumerate(rest) if c[1] == AMBIENT]
+    ship = [i for i, c in enumerate(rest) if c[1] == SPACE_SHIP]
+    still = [i for i, c in enumerate(rest) if c[1] == "graphics.quasispace" or c[1] == "graphics.hyperstars" and c[2] < 18]
+    for i, c in ambient:
+        if c[2] in AMBIENT_KINDS:
+            if i != 0:
+                raise RuntimeError(f"hyperspace-draw: {name}: a new ambient element isn't under the others")
+        elif any(s > i for s in still) or any(s < i for s in ship):
+            raise RuntimeError(f"hyperspace-draw: {name}: an ambient element isn't between the stars and the ship")
+    return stars, [c for _, c in ambient]
+
+
+def record_hyperspace_draw(uqm, space_exe, strings_exe, images_exe, package):
+    """What UQM draws behind the ship in hyperspace and QuasiSpace (galaxy.c's
+    MoveGalaxy, hyper.c's AddAmbientElement), frame by frame, on some of
+    hyperspace-encounters.json's and quasispace.json's scenarios run again in
+    golden/hyperspace.c built with RECORD_SPACE."""
+    out, seen = [], set()
+    for name, all_scenarios, run in (("hyperspace-encounters", hyperspace_scenarios(), run_hyperspace),
+                                     ("quasispace", quasi_scenarios(), run_quasi)):
+        with open(os.path.join(REPO, "tests", "golden", f"{name}.json")) as f:
+            file = {s["name"]: s for s in json.load(f)["scenarios"]}
+        scenarios = [s for s in all_scenarios if s["name"] in SPACE_DRAW_RUNS[name]]
+        if len(scenarios) != len(SPACE_DRAW_RUNS[name]):
+            raise RuntimeError(f"hyperspace-draw: {name} has no such scenario")
+        recorded = [file[s["name"]] for s in scenarios]
+        runs = run(uqm, space_exe, strings_exe, images_exe, package, scenarios)
+        same_runs(name, recorded, runs)
+        for sc, r in zip(scenarios, runs):
+            entry = {"name": sc["name"], "from": name}
+            for part in ("frames", "after"):
+                if part not in r:
+                    continue
+                if r[part][0][-1]:
+                    raise RuntimeError(f"hyperspace-draw: {sc['name']}: something drawn before the first frame")
+                kept = []
+                for t, frame in enumerate(r[part][1:], 1):
+                    stars, ambient = split_space(sc["name"], frame[-1])
+                    seen |= {c[2] for c in ambient}
+                    drawn = stars + ambient
+                    whole = t == 1 or t == len(r[part]) - 1 or t % SPACE_KEEP_EVERY == 0
+                    kept.append(drawn if whole else radar_hash(drawn))
+                entry[part] = kept
+            out.append(entry)
+    want = {first + k for first, n in AMBIENT_KINDS.items() for k in range(n)}
+    if seen != want:
+        raise RuntimeError(f"hyperspace-draw: the ambient elements' frames drawn: {sorted(seen)}")
+    data = header(uqm, ["tools/extract/golden/hyperspace.c", "tools/extract/golden/hyperspace_stubs.c",
+                        "src/uqm/battle.c", "src/uqm/hyper.c", "src/uqm/galaxy.c", "src/uqm/starcon.c",
+                        "src/libs/math/random.c"] + [f"src/{f}" for f in HYPERSPACE_LINK], [
+        "What UQM 0.8.0 draws behind the ship in hyperspace and QuasiSpace: galaxy.c's 180 stars (InitGalaxy, "
+        "MoveGalaxy) and hyper.c's ambient elements (AddAmbientElement), recorded by golden/hyperspace.c built "
+        "with RECORD_SPACE (the primitives DrawBatch is given, with UQM's default smooth zoom) on some of hyperspace-encounters.json's and "
+        "quasispace.json's scenarios (from: which), run again and checked to be the same runs: their inputs, "
+        "places and random numbers are that file's.",
+        "frames and after: what each frame drew, without the first: item i was drawn by the frame recorded in "
+        "that file's frame i, and goes with the place (log_x, log_y) of its frame i + 1, where frame i left the "
+        "flagship. Each is a list in the order drawn, in the space window's pixels: 90 points [\"p\", x, y, r, g, "
+        "b] and 90 stamps [\"s\", sheet, frame, x, y], the background's stars, then the ambient elements' stamps "
+        f"(the other elements are left out). Kept whole for the first, the last and every {SPACE_KEEP_EVERY}th; "
+        "any other as its hash (radar-draw.json's: the first 16 hex digits of the SHA-256 of the compact JSON).",
+        "Checked when recorded: the stars are drawn first; an ambient element's first frame is drawn under every "
+        "other element, its later ones over the stars (and QuasiSpace's portal) and under the flagship; every "
+        "frame of both kinds of ambient element is drawn somewhere.",
+    ])
+    data["scenarios"] = out
+    return data
+
+
 GROUPS_PROGRAM = os.path.join(HERE, "golden", "groups.c")
 GROUPS_STUBS = os.path.join(HERE, "golden", "groups_stubs.c")
 # The sheets a system's contact tests (CheckIntersect's worlds, process.c's
@@ -15616,10 +15712,13 @@ def main():
               extra=[BATTLE_STUBS])
         hyperspace = os.path.join(build_dir, "hyperspace")
         hyperspace_draw = os.path.join(build_dir, "hyperspacedraw")
+        hyperspace_space = os.path.join(build_dir, "hyperspacespace")
         if args.content:
             build(uqm, HYPERSPACE_PROGRAM, HYPERSPACE_LINK, hyperspace, extra=[HYPERSPACE_STUBS])
             build(uqm, HYPERSPACE_PROGRAM, HYPERSPACE_LINK, hyperspace_draw, extra=[HYPERSPACE_STUBS],
                   defines=["RECORD_DRAW"])
+            build(uqm, HYPERSPACE_PROGRAM, HYPERSPACE_LINK, hyperspace_space, extra=[HYPERSPACE_STUBS],
+                  defines=["RECORD_SPACE"])
         groups = os.path.join(build_dir, "groups")
         if args.content:
             build(uqm, GROUPS_PROGRAM, groups_link(uqm), groups, extra=[GROUPS_STUBS], libs=["-lm"])
@@ -15702,6 +15801,8 @@ def main():
                      ("quasispace", lambda: record_quasi(uqm, hyperspace, strings, images, args.content)),
                      ("radar-draw", lambda: record_radar_draw(uqm, hyperspace_draw, strings, images,
                                                               args.content)),
+                     ("hyperspace-draw", lambda: record_hyperspace_draw(uqm, hyperspace_space, strings, images,
+                                                                        args.content)),
                      ("system-groups", lambda: record_groups(uqm, groups, strings, images, args.content)),
                      ("battle-masks", lambda: record_battle_masks(uqm, strings, images, args.content)),
                      ("battle", lambda: record_battle(uqm, battle, strings, images, args.content)),
