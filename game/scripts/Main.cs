@@ -1048,8 +1048,23 @@ public partial class Main : Node2D
         hosted.Connected(peerId);   // its hello awaited (audit finding F10)
         // A connection that stops acknowledging is let go within GuestTimeoutMs, not ENet's 30 s: a guest whose game or
         // network died frees its slot for its own rejoin even in a full game (audit finding F11).
-        (Multiplayer.MultiplayerPeer as ENetMultiplayerPeer)?.GetPeer((int)peerId)?.SetTimeout(32, GuestTimeoutMs, GuestTimeoutMs);
+        SetUpConnection((int)peerId);
     }
+
+    // How a connection to a peer behaves. ENet would hold back unreliable packets, the keys and snapshots, all of them at
+    // worst, whenever its round trips turn uneven, as they are over the internet or on a busy computer: never here, as
+    // what's sent is little, and nothing sends a lost key press again.
+    private void SetUpConnection(int peerId)
+    {
+        if ((Multiplayer.MultiplayerPeer as ENetMultiplayerPeer)?.GetPeer(peerId) is not { } peer)
+            return;
+        peer.SetTimeout(32, GuestTimeoutMs, GuestTimeoutMs);
+        peer.ThrottleConfigure(5000, 2, deceleration: 0);   // (its own interval and acceleration)
+        _holdBack = peer.GetStatistic(ENetPacketPeer.PeerStatistic.PacketThrottleDeceleration);
+    }
+
+    // How fast ENet holds packets back on the last connection made: 0, never (the report's, for the network test).
+    private double? _holdBack;
 
     private void OnPeerDisconnected(long peerId) => Hosting?.GuestLeft(peerId);
 
@@ -1061,7 +1076,7 @@ public partial class Main : Node2D
             return;
         // The host's packets may go unacknowledged as long as the host lets this guest's (GuestTimeoutMs), so a stall of the
         // host's game short of that keeps the connection from this side too.
-        (Multiplayer.MultiplayerPeer as ENetMultiplayerPeer)?.GetPeer(1)?.SetTimeout(32, GuestTimeoutMs, GuestTimeoutMs);
+        SetUpConnection(1);
         _wayUntil = Time.GetTicksMsec() + GuestTimeoutMs;   // (a code's way, that leads somewhere: the welcome given its time)
         SendHello(0);
     }
@@ -2728,6 +2743,7 @@ public partial class Main : Node2D
             most_marks = _mostMarks,
             most_own_marks = _mostOwnMarks,
         },
+        ["hold_back"] = _holdBack,
         ["battle"] = _player?.Battle is { } b
             ? new
             {

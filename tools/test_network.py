@@ -725,6 +725,8 @@ def scenario_lossy(t):
           f"E: {n['full']} full, {n['deltas']} deltas, {n['without_base']} without a base, {n['bad']} bad")
     check(relay.dropped > 50, "the relay lost packets")
     check(re_["welcome"] == "Joined", "E joined through the lossy relay")
+    slows = [r["hold_back"] for r in (report(out, "host5"), re_)]
+    check(slows == [0, 0], f"neither end's ENet holds keys or snapshots back as the round trips turn uneven ({slows})")
     check(n["deltas"] > 100 and n["deltas"] > 10 * n["full"] and n["bad"] == 0,
           "E rebuilt the host's snapshots from deltas")
     # E's own ship, as the host's snapshots give it.
