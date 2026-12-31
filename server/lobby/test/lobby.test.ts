@@ -11,8 +11,9 @@ import { env, exports } from "cloudflare:workers";
 import { afterEach, describe, expect, it } from "vitest";
 import { hash, LETTERS, newCode, readCode } from "../src/codes";
 import { Limit, seenAt, whose } from "../src/limits";
-import { ANSWER, CODE_KEPT, FIRST, type LobbyObject, MOST_CODES, MOST_OPEN, MOST_TOGETHER, MOST_WAITING, PLACE, PROOF, SILENT, SWEEP } from "../src/lobby";
-import { endpoint, fromGuest, fromHost, isNear, VERSION } from "../src/messages";
+import { ANSWER, CODE_KEPT, FIRST, type LobbyObject, MOST_CODES, MOST_LISTED, MOST_OPEN, MOST_TOLD, MOST_TOGETHER, MOST_WAITING, PLACE, PROOF, SILENT, SWEEP } from "../src/lobby";
+import { endpoint, fromGuest, fromHost, isNear, MOST_NAME, VERSION } from "../src/messages";
+import { between, KM_A_MS, WHEREABOUTS } from "../src/places";
 
 type Said = Record<string, any>;
 
@@ -68,16 +69,16 @@ class Game {
 
 const games: Game[] = [];
 
-async function open(path: "/host" | "/join", from = address(), headers: Record<string, string> = {}): Promise<Game> {
-	const answer = await exports.default.fetch(`https://lobby.test${path}`, { headers: { Upgrade: "websocket", "CF-Connecting-IP": from, ...headers } });
+async function open(path: "/host" | "/join", from = address(), headers: Record<string, string> = {}, cf: object = {}): Promise<Game> {
+	const answer = await exports.default.fetch(`https://lobby.test${path}`, { cf, headers: { Upgrade: "websocket", "CF-Connecting-IP": from, ...headers } } as RequestInit);
 	expect(answer.status).toBe(101);
 	return new Game(answer.webSocket!, from);
 }
 
 const place = (from: string, more: object = {}) => ({ address: `${from}:24642`, local: ["192.168.1.20:24642"], ...more });
 
-async function host(from = address(), more: object = {}): Promise<Game & { code: string; secret: string }> {
-	const game = await open("/host", from);
+async function host(from = address(), more: object = {}, cf: object = {}): Promise<Game & { code: string; secret: string }> {
+	const game = await open("/host", from, {}, cf);
 	const said = await game.say({ type: "host", place: place(from), ...more }).told();
 	expect(said).toMatchObject({ type: "hosting", seen: from });
 	return Object.assign(game, { code: said.code as string, secret: said.secret as string });
@@ -117,10 +118,154 @@ describe("the greeting", () => {
 
 	it("has nothing else for a browser", async () => {
 		const status = async (path: string, init?: RequestInit) => (await exports.default.fetch(`https://lobby.test${path}`, init)).status;
-		expect(await status("/list")).toBe(404);
+		expect(await status("/games")).toBe(404);
+		expect(await status("/list", { method: "POST" })).toBe(404);
+		expect(await status("/list", { headers: { Origin: "https://example.org" } })).toBe(403);
 		expect(await status("/", { method: "POST" })).toBe(404);
 		expect(await status("/host")).toBe(426);
 		expect(await status("/host", { headers: { Upgrade: "websocket", Origin: "https://example.org" } })).toBe(403);
+	});
+});
+
+// Where Cloudflare says a player is, and its round trip to them.
+const LONDON = { latitude: "51.50000", longitude: "-0.10000", continent: "EU", clientTcpRtt: 10 };
+const PARIS = { latitude: "48.90000", longitude: "2.30000", continent: "EU", clientTcpRtt: 14 };
+const SYDNEY = { latitude: "-33.90000", longitude: "151.20000", continent: "OC", clientTcpRtt: 20 };
+const GAME = { name: "Zelnick", kind: "story", year: 2156, players: 2, seats: 4, password: false, protocol: 67 };
+
+async function list(cf: object = LONDON, from = address(), headers: Record<string, string> = {}): Promise<Said[]> {
+	const answer = await exports.default.fetch("https://lobby.test/list", { cf, headers: { "CF-Connecting-IP": from, ...headers } } as RequestInit);
+	expect(answer.status).toBe(200);
+	return ((await answer.json()) as { games: Said[] }).games;
+}
+
+async function listed(game: object = {}, cf: object = PARIS, from = address()): Promise<Game & { code: string; secret: string }> {
+	const its = await host(from, {}, cf);
+	expect(await its.say({ type: "list", game: { ...GAME, ...game } }).told()).toEqual({ type: "listed" });
+	return its;
+}
+
+describe("the list", () => {
+	it("has the games whose hosts asked for it, and tells no address, code or place", async () => {
+		await host();
+		const from = address();
+		const game = await listed({}, PARIS, from);
+		const [one, ...others] = await list();
+		expect(others).toEqual([]);
+		expect(one).toEqual({ id: expect.stringMatching(/^[\w-]{11}$/), ...GAME, continent: "EU", ping: 30 });
+		for (const secret of [from, game.code, "48.9", "2.3"]) expect(JSON.stringify(one)).not.toContain(secret);
+	});
+
+	it("has the nearest first, those it can't tell of last, by name", async () => {
+		await listed({ name: "Far" }, SYDNEY);
+		await listed({ name: "Nowhere" }, {});
+		await listed({ name: "Lost" }, { ...PARIS, clientTcpRtt: undefined });
+		await listed({ name: "Near" }, PARIS);
+		const games = await list();
+		expect(games.map((g) => [g.name, g.ping, g.continent])).toEqual([["Near", 30, "EU"], ["Far", 310, "OC"], ["Lost", undefined, undefined], ["Nowhere", undefined, undefined]]);
+		// One the service knows no place of sees them all without.
+		expect((await list({})).map((g) => [g.name, g.ping])).toEqual([["Far", undefined], ["Lost", undefined], ["Near", undefined], ["Nowhere", undefined]]);
+	});
+
+	it("takes no one's own word for where they are", async () => {
+		await listed();
+		const lie = { [WHEREABOUTS]: JSON.stringify({ lat: 48.9, lon: 2.3, rtt: 0 }) };
+		expect((await list({}, address(), lie))[0]!.ping).toBeUndefined();
+		expect((await list(LONDON, address(), lie))[0]!.ping).toBe(30);
+	});
+
+	it("tells no places at home, where Cloudflare's tools make one up", async () => {
+		await listed();
+		expect((await list(LONDON, "192.168.1.7"))[0]!.ping).toBeUndefined();
+		const home = await host("192.168.1.20", { place: place("203.0.113.9") }, LONDON);
+		await home.say({ type: "list", game: { ...GAME, name: "Home" } }).told();
+		const its = (await list()).find((g) => g.name === "Home")!;
+		expect([its.ping, its.continent]).toEqual([undefined, undefined]);
+	});
+
+	it("has a game as it is by now, under the same name for it, till its host takes it out or goes", async () => {
+		const game = await listed();
+		const id = (await list())[0]!.id;
+		await game.say({ type: "list", game: { ...GAME, players: 4, password: true } }).quiet();
+		expect(await list()).toMatchObject([{ id, players: 4, password: true }]);
+		// Another code doesn't change it.
+		expect((await game.say({ type: "newcode" }).told()).type).toBe("hosting");
+		expect(await list()).toMatchObject([{ id }]);
+		await game.say({ type: "unlist" }).quiet();
+		expect(await list()).toEqual([]);
+		await game.say({ type: "list", game: GAME }).told();
+		expect((await list())[0]!.id).not.toBe(id);
+		game.ws.close(1000);
+		await expect.poll(async () => (await list()).length).toBe(0);
+	});
+
+	it("leaves out a host that isn't heard from, and outlasts the lobby's sleep", async () => {
+		await listed();
+		await evictDurableObject(lobby());
+		expect(await list()).toHaveLength(1);
+		await later(SILENT);
+		expect(await list()).toHaveLength(0);
+		ahead = 0;
+	});
+
+	it("brings one who picks a game to its host, as a code does", async () => {
+		const game = await listed();
+		const id = (await list())[0]!.id;
+		const from = address();
+		const guest = await open("/join", from);
+		const { token } = await guest.say({ type: "join", game: id }).told();
+		guest.say({ type: "player", player: PLAYER, key: KEY });
+		expect(await game.told()).toEqual({ type: "knock", token, player: PLAYER, key: KEY, seen: from });
+		game.say({ type: "answer", token, ok: true });
+		expect(await guest.told()).toEqual({ type: "welcome" });
+		guest.say({ type: "place", place: place(from) });
+		expect(await guest.told()).toMatchObject({ type: "host" });
+
+		await game.say({ type: "unlist" }).told();   // (the guest's place)
+		await game.quiet();
+		const late = await open("/join");
+		expect(await late.say({ type: "join", game: id }).told()).toEqual({ type: "refused", reason: "gone" });
+	});
+
+	it("has so many games of one address, and none by a name the service hides", async () => {
+		const from = address();
+		const games = [];
+		for (let i = 0; i < MOST_LISTED; ++i) games.push(await listed({}, PARIS, from));
+		const more = await host(from);
+		expect(await more.say({ type: "list", game: GAME }).told()).toEqual({ type: "unlisted", reason: "many" });
+		await games[0]!.say({ type: "unlist" }).quiet();
+		expect(await more.say({ type: "list", game: GAME }).told()).toEqual({ type: "listed" });
+		await runInDurableObject(lobby(), (it: LobbyObject) => void ((it as unknown as { env: { HIDE: string } }).env = { ...env, HIDE: "rude, Other " }));
+		const rude = await listed({ name: "Nice" });
+		expect(await rude.say({ type: "list", game: { ...GAME, name: "so RUDE" } }).told()).toEqual({ type: "unlisted", reason: "hidden" });
+		expect((await list()).map((g) => g.name)).not.toContain("Nice");
+		await evictDurableObject(lobby());
+	});
+
+	it("takes only what a game can be", async () => {
+		const says = (more: object) => fromHost(JSON.stringify({ type: "list", game: { ...GAME, ...more } }));
+		expect(says({ more: 1 })).toEqual({ type: "list", game: GAME });
+		expect(says({ kind: "melee", year: undefined })).not.toBeNull();
+		for (const name of ["Ünï 7", "Капитан", "x".repeat(MOST_NAME)]) expect(says({ name })).not.toBeNull();
+		for (const name of ["", " a", "a\nb", "a\u202eb", "a\u2028b", "\ud800", "x".repeat(MOST_NAME + 1), 7]) expect(says({ name })).toBeNull();
+		for (const more of [{ kind: "other" }, { year: -1 }, { players: 1.5 }, { players: "2" }, { seats: 100 }, { password: 1 }, { protocol: undefined }]) expect(says(more)).toBeNull();
+		// Not before the game is hosted, which is a code's to say.
+		expect(await (await open("/host")).say({ type: "list", game: GAME }).told()).toEqual({ type: "refused", reason: "bad" });
+	});
+
+	it("tells of the nearest, however many there are", async () => {
+		const all = [];
+		for (let i = 0; i <= MOST_TOLD; ++i) all.push(await listed({ name: `n${i}` }, { ...PARIS, clientTcpRtt: i * 10 }));
+		const games = await list();
+		expect(games).toHaveLength(MOST_TOLD);
+		expect(games.map((g) => g.name)).not.toContain(`n${MOST_TOLD}`);
+	});
+
+	it("estimates the way between two", () => {
+		const at = (lat: number, lon: number, rtt = 0) => ({ lat, lon, rtt });
+		expect(between(at(10, 20, 3), at(10, 20, 4))).toBe(7);
+		expect(between(at(0, 0), at(0, 180)) * KM_A_MS).toBeCloseTo(20015, 0);
+		expect(between(at(0, 179), at(0, -179)) * KM_A_MS).toBeCloseTo(222.4, 0);
 	});
 });
 

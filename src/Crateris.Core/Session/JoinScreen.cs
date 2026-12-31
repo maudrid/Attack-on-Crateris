@@ -22,6 +22,8 @@ public enum JoinWidget { Host, Port, Name, Connect, Cancel }
 /// <summary>Where the join screen is.</summary>
 public enum JoinState
 {
+    /// <summary>The list of open games (<see cref="JoinScreen.List"/>), where there's a lobby service to ask: the screen opens on it, and comes back to it.</summary>
+    List,
     /// <summary>The lines, the focus on one (Up and Down move it, Select acts on it).</summary>
     Lines,
     /// <summary>A text entry being typed in (<see cref="JoinScreen.Entry"/>).</summary>
@@ -34,7 +36,7 @@ public enum JoinState
     Connecting,
     /// <summary>The game's password being typed in a popup (<see cref="JoinScreen.Entry"/>): Select joins with it, Cancel goes back to the lines.</summary>
     Password,
-    /// <summary>The join refused or failed, said in a popup: Select or Cancel goes back to the main menu.</summary>
+    /// <summary>The join refused or failed, said in a popup: Select or Cancel goes back to the list, or without one to the main menu.</summary>
     Refused,
 }
 
@@ -48,15 +50,24 @@ public enum JoinPress
     Connect,
     /// <summary>Cancel while connecting or asked for the password: the guest's game is to end; the screen is back on its lines.</summary>
     GaveUp,
+    /// <summary>A refusal said, back on the list: whatever's left of the guest's game is to end.</summary>
+    Back,
     /// <summary>The screen is left (Cancel, or a refusal said): back to the main menu.</summary>
     Leave,
 }
 
 /// <summary>Where a join goes: the host's address and port, or the code of their game (the address then found by it), the player's name, and the game's password if they've typed it.</summary>
-public sealed record JoinTarget(string Address, int Port, string Name, JoinCode? Code = null, string? Password = null)
+public sealed record JoinTarget(string Address, int Port, string Name, JoinCode? Code = null, string? Password = null,
+    OpenGame? Listed = null, LobbyAddress? Service = null)
 {
-    /// <summary>The code, or the address and port as the messages say them (an IPv6 address in brackets).</summary>
-    public override string ToString() => Code?.ToString() ?? $"{Protocol.AddressText(Address)}:{Port}";
+    /// <summary>Whether the way there is a lobby service's to say.</summary>
+    public bool ByLobby => Code is not null || Listed is not null;
+
+    /// <summary>The game, as the status lines have it.</summary>
+    public string Game => Listed is not null ? ToString() : $"the game at {this}";
+
+    /// <summary>The code, or the address and port as the messages say them (an IPv6 address in brackets); a listed game by its host.</summary>
+    public override string ToString() => Listed is { } listed ? $"{listed.Game.Name}'s game" : Code?.ToString() ?? $"{Protocol.AddressText(Address)}:{Port}";
 }
 
 /// <summary>
@@ -125,8 +136,12 @@ public sealed class JoinScreen
     /// <param name="name">The Name line's text (the player's name).</param>
     /// <param name="joystick">The joystick alphabet for the text entries (text.joyalpha; none: Up and Down do nothing in them).</param>
     /// <param name="lobby">The lobby services the player's game uses (none given: the game's own alone).</param>
-    public JoinScreen(string address, string port, string name, JoystickAlphabet? joystick = null, LobbyUse? lobby = null)
+    /// <param name="list">The open games, shown first (none without a service to ask).</param>
+    public JoinScreen(string address, string port, string name, JoystickAlphabet? joystick = null, LobbyUse? lobby = null, GameList? list = null)
     {
+        List = list;
+        if (list is not null)
+            ToList();
         _lobby = lobby ?? new LobbyUse();
         _values[0] = Fit(address, HostMaxSize);
         _values[1] = Fit(port, MaxSize);
@@ -150,7 +165,20 @@ public sealed class JoinScreen
         return sb.ToString();
     }
 
+    /// <summary>The open games, or null without a lobby service to ask.</summary>
+    public GameList? List { get; }
+
+    /// <summary>Whether the list is what's shown, under a popup or with the name typed in it, and not the lines.</summary>
+    public bool Listing { get; private set; }
+
+    // What a popup is over, and comes back to.
+    private JoinState Home => Listing ? JoinState.List : JoinState.Lines;
+
     public JoinState State { get; private set; } = JoinState.Lines;
+
+    /// <summary>Each frame: the list taken and asked for (<see cref="GameList.Tick"/>). Whether it changed.</summary>
+    /// <param name="now">The time in seconds.</param>
+    public bool Tick(double now) => List?.Tick(now, Listing && State is JoinState.List or JoinState.Editing) == true && Listing;
 
     /// <summary>The line with the focus (the menu screen's first as it opens).</summary>
     public JoinWidget Focus { get; private set; } = JoinWidget.Host;
@@ -211,6 +239,7 @@ public sealed class JoinScreen
     /// </summary>
     public MenuPair SoundPair => State switch
     {
+        JoinState.List => MenuPair.List,
         JoinState.Lines or JoinState.Asking => MenuPair.Menu,
         JoinState.Editing or JoinState.Password => MenuPair.SelectOnly,
         _ => MenuPair.None,
@@ -223,14 +252,18 @@ public sealed class JoinScreen
     /// </summary>
     public JoinPress Press(TextKey? key, string? typed = null)
     {
+        if (key is not null || typed is not null)
+            List?.Heard();
         switch (State)
         {
+            case JoinState.List:
+                return PressList(List!, key);
             case JoinState.Editing:
                 return Type(key, typed);
             case JoinState.Problem:
                 if (key is not (TextKey.Select or TextKey.Cancel))
                     return JoinPress.None;
-                (State, Message) = (JoinState.Lines, null);
+                (State, Message) = (Home, null);
                 return JoinPress.Changed;
             case JoinState.Asking:
                 switch (key)
@@ -241,7 +274,7 @@ public sealed class JoinScreen
                     case TextKey.Select when YesLit:
                         return GoOn();
                     case TextKey.Select or TextKey.Cancel:
-                        (State, Message) = (JoinState.Lines, null);
+                        (State, Message) = (Home, null);
                         return JoinPress.Changed;
                 }
                 return JoinPress.None;
@@ -250,10 +283,17 @@ public sealed class JoinScreen
             case JoinState.Connecting:
                 if (key != TextKey.Cancel)
                     return JoinPress.None;
-                (State, Message) = (JoinState.Lines, null);
+                (State, Message) = (Home, null);
                 return JoinPress.GaveUp;
             case JoinState.Refused:
-                return key is TextKey.Select or TextKey.Cancel ? JoinPress.Leave : JoinPress.None;
+                if (key is not (TextKey.Select or TextKey.Cancel))
+                    return JoinPress.None;
+                if (List is null)
+                    return JoinPress.Leave;
+                Message = null;
+                ToList();
+                List.Refresh();   // (what was refused is likely gone, or full)
+                return JoinPress.Back;
         }
         switch (key)
         {
@@ -266,14 +306,14 @@ public sealed class JoinScreen
             case TextKey.Cancel:
                 // Widget_HandleEventMenuScreen's cancel: the focus to the last line, Cancel, which is selected.
                 Focus = JoinWidget.Cancel;
-                return JoinPress.Leave;
+                return LeaveLines();
             case TextKey.Select:
                 switch (Focus)
                 {
                     case JoinWidget.Connect:
                         return TryConnect();
                     case JoinWidget.Cancel:
-                        return JoinPress.Leave;
+                        return LeaveLines();
                     default:
                         // OnTextEntryEvent: typed in from the text's end; Cancel puts it back.
                         Entry = new TextEntry(_values[(int)Focus], Focus == JoinWidget.Host ? HostMaxSize : MaxSize, _joystick);
@@ -284,6 +324,62 @@ public sealed class JoinScreen
         return JoinPress.None;   // Left, Right and the rest: the menu screen has nothing for them
     }
 
+    // The lines left: back to the list they were opened from, or to the main menu.
+    private JoinPress LeaveLines()
+    {
+        if (List is null)
+            return JoinPress.Leave;
+        ToList();
+        return JoinPress.Changed;
+    }
+
+    private void ToList() => (State, Listing) = (JoinState.List, true);
+
+    private JoinPress PressList(GameList list, TextKey? key)
+    {
+        if (key is not { } pressed)
+            return JoinPress.None;
+        if (list.Move(pressed))
+            return JoinPress.Changed;
+        switch (pressed)
+        {
+            case TextKey.Cancel:
+                list.ToCancel();
+                return JoinPress.Leave;
+            case TextKey.Select:
+                switch (list.Focus)
+                {
+                    case ListLine.Code:
+                        (State, Listing, Focus) = (JoinState.Lines, false, JoinWidget.Host);
+                        return JoinPress.Changed;
+                    case ListLine.Name:
+                        Focus = JoinWidget.Name;
+                        Entry = new TextEntry(_values[(int)Focus], MaxSize, _joystick);
+                        State = JoinState.Editing;
+                        return JoinPress.Changed;
+                    case ListLine.Refresh:
+                        list.Refresh();
+                        return JoinPress.Changed;
+                    case ListLine.Cancel:
+                        return JoinPress.Leave;
+                    default:
+                        return Join(list.Lit!, list.Service);
+                }
+        }
+        return JoinPress.None;
+    }
+
+    // A game of the list: its password asked for first, if it has one.
+    private JoinPress Join(OpenGame game, LobbyAddress service) => GameList.WhyNot(game) is { } why ? Problem(why) : Named(name =>
+    {
+        Target = new JoinTarget("", 0, name, Listed: game, Service: service);
+        if (!game.Game.Password)
+            return GoOn();
+        (State, Message) = (JoinState.Connecting, null);
+        AskPassword($"{game.Game.Name}'s game has a password.");
+        return JoinPress.Changed;
+    });
+
     private JoinPress Type(TextKey? key, string? typed)
     {
         var step = Entry!.Step(typed, key);
@@ -291,7 +387,7 @@ public sealed class JoinScreen
             _values[(int)Focus] = Entry.Text;
         if ((step & (TextEntryStep.Done | TextEntryStep.Cancelled)) != 0)
         {
-            (State, Entry) = (JoinState.Lines, null);
+            (State, Entry) = (Home, null);
             return JoinPress.Changed;
         }
         return (step & TextEntryStep.Changed) != 0 ? JoinPress.Changed : JoinPress.None;
@@ -302,7 +398,7 @@ public sealed class JoinScreen
         var step = Entry!.Step(typed, key);
         if ((step & TextEntryStep.Cancelled) != 0)
         {
-            (State, Entry, Message) = (JoinState.Lines, null, null);
+            (State, Entry, Message) = (Home, null, null);
             return JoinPress.GaveUp;
         }
         if ((step & TextEntryStep.Done) == 0)
@@ -399,7 +495,7 @@ public sealed class JoinScreen
     }
 
     /// <summary>The connecting popup's words.</summary>
-    public static string ConnectingText(JoinTarget target) => $"Connecting to {target}...\n{CancelHint}";
+    public static string ConnectingText(JoinTarget target) => $"{(target.Listed is null ? "Connecting to" : "Joining")} {target}...\n{CancelHint}";
 
     /// <summary>
     /// The join refused or failed (a refusal's words, the host unreachable
@@ -417,6 +513,8 @@ public sealed class JoinScreen
     /// <summary>The screen as words, for the status lines and the log.</summary>
     public string Describe() => State switch
     {
+        JoinState.List => List!.Describe(Name),
+        JoinState.Editing when Listing => $"{NameLabel}: {Entry!.Text}_",
         JoinState.Asking => $"{Message}   {(YesLit ? $"> {YesLabel} <" : YesLabel)}   {(YesLit ? NoLabel : $"> {NoLabel} <")}",
         JoinState.Password => $"{Message} {PasswordLabel}: {(Entry!.Length > 0 ? "typed" : "")}",
         JoinState.Problem or JoinState.Connecting or JoinState.Refused => (Message ?? "").Replace('\n', ' '),

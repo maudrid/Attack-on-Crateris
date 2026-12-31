@@ -112,6 +112,18 @@ try {
 	assert.deepEqual(await guest.told(), { type: "host", place });
 	assert.deepEqual(await guest.closed(), { code: 1000, wasClean: true });
 
+	// In the list, and joined from there. (At home no one's place is told.)
+	const game = { name: "Zelnick", kind: "story", year: 2156, players: 2, seats: 4, password: false, protocol: 67 };
+	host.say({ type: "list", game });
+	assert.deepEqual(await host.told(), { type: "listed" });
+	const { games } = await fetch(`http://${base}/list`).then((r) => r.json());
+	assert.deepEqual(games, [{ id: games[0].id, ...game }]);
+	const picking = await open("/join");
+	picking.say({ type: "join", game: games[0].id });
+	assert.equal((await picking.told()).type, "token");
+	picking.ws.close(1000);
+	await picking.closed();
+
 	// A game that closes its connection is answered, with a code or without; and its host may take its code back.
 	const other = await open("/join");
 	other.ws.close(1000);

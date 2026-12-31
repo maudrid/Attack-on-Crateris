@@ -58,6 +58,11 @@ public sealed partial class HostSession : IHosted
     {
         World = world;
         _connections = new HostConnections(this, text => Logged?.Invoke(text));
+        _roster = new HostRoster(_connections, _chat)
+        {
+            Log = text => Logged?.Invoke(text), Leave = GuestLeft, About = peer => _watching.ContainsKey(peer) ? "watching the intro" : null,
+            AtPassword = "in the game menu, Settings, Hosting",
+        };
     }
 
     /// <summary>A host session over a world made otherwise (tests: a world set up as the endgame's helpers make it).</summary>
@@ -79,6 +84,11 @@ public sealed partial class HostSession : IHosted
 
     /// <summary>Guests in the game, by peer, those watching the intro before their first join among them.</summary>
     public int Guests => _peers.Count + _watching.Count;
+
+    public LobbyGame? Listed => World.GameOver ? null
+        : new LobbyGame(LobbyGame.NameOf(World.Host.Name), GameMode.Story, World.Clock.Year, Guests + 1, World.Settings.MaxPlayers, _connections.Door.Password is not null, Version);
+
+    public void Rename(string name) => World.Host.Name = name;
 
     /// <summary>The peers of the guests in the game, who are sent snapshots.</summary>
     public IEnumerable<long> GuestPeers => _peers.Keys;
@@ -862,7 +872,7 @@ public sealed partial class HostSession : IHosted
     /// </summary>
     public Protocol.Welcome? Hello(long peer, byte[] packet)
     {
-        if (_closing.Contains(peer))
+        if (_roster.Closing(peer))
             return null;   // put out by the host, its connection closing
         // A rejoin's hello answering an earlier load than the last one it was told of (stage 6a item 4): dropped,
         // its connection kept, as the hello answering the last load is on its way.
@@ -965,12 +975,12 @@ public sealed partial class HostSession : IHosted
         {
             _watching[peer] = playerId;
             _connections.Welcomed(peer);
-            Meet(peer, playerId, name);
+            _roster.Meet(peer, playerId, name);
         }
         else if (Protocol.Accepted(result))
         {
             Admit(peer, playerId, result);
-            Meet(peer, playerId, name);
+            _roster.Meet(peer, playerId, name);
         }
         return new Protocol.Welcome(result, answered, World.Settings.InputDelayFrames, message, Game);
     }
@@ -1591,8 +1601,7 @@ public sealed partial class HostSession : IHosted
     public void GuestLeft(long peer)
     {
         _rejoining.Remove(peer);
-        _closing.Remove(peer);
-        Parted(peer);
+        _roster.Parted(peer);
         _chat.Forget(peer);
         _snapshots.Forget(peer);
         _connections.Forget(peer);

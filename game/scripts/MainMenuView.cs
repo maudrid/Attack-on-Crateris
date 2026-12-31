@@ -36,6 +36,7 @@ public partial class MainMenuView : Node2D
     private int _step;              // the pulse's, held under a box (Flash_pause)
     private MainMenuDrawing? _drawing;
     private JoinScreenDrawing? _join;
+    private GameListDrawing? _list;
     private HostScreenDrawing? _host;
     private MainMenu? _menu;
 
@@ -72,6 +73,7 @@ public partial class MainMenuView : Node2D
         var strings = GameStrings.Load(content);
         var player = UqmFont.Load(content, "font.player");
         _join = new JoinScreenDrawing(player, starCon, i => strings[i]);
+        _list = new GameListDrawing(player, starCon);
         _host = new HostScreenDrawing(player, starCon);
     }
 
@@ -140,7 +142,7 @@ public partial class MainMenuView : Node2D
                     UqmText.Draw(this, d.Popup(text), Vector2.Zero, 1);
                 else if (menu.Box == MainMenuBox.Join && menu.Join is { } join && _join is { } j)
                 {
-                    UqmText.Draw(this, j.Dialog(join), Vector2.Zero, 1);
+                    UqmText.Draw(this, join.Listing ? _list!.Dialog(join) : j.Dialog(join), Vector2.Zero, 1);
                     if (join.State == JoinState.Password)
                         UqmText.Draw(this, j.PasswordBox(join), Vector2.Zero, 1);
                     else if (join.Message is { } said)

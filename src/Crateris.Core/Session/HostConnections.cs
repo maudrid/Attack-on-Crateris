@@ -16,7 +16,7 @@ namespace Crateris.Core.Session;
 /// for the connections that come to it: their hellos answered, and those to
 /// close.
 /// </summary>
-public interface IHosted
+public interface IHosted : ICommandHost
 {
     /// <summary>The protocol version hellos are checked against and welcomes sent with (<see cref="Protocol.Version"/>, but for testing: --hello-version).</summary>
     int Version { get; set; }
@@ -39,8 +39,17 @@ public interface IHosted
     /// <summary>The connections to close now, each once.</summary>
     IReadOnlyList<long> TakePeersToDrop();
 
+    /// <summary>The guests the host has put out since the last call, each to be told, and its connection then closed.</summary>
+    IReadOnlyList<PutOutGuest> TakePutOut();
+
     /// <summary>The connections, for what they're told of the network and the bans that hold for them.</summary>
     HostConnections Connections { get; }
+
+    /// <summary>The game as a lobby service's list has it, or null once no one can join it any more.</summary>
+    LobbyGame? Listed { get; }
+
+    /// <summary>The host's own player has chosen another name.</summary>
+    void Rename(string name);
 
     /// <summary>The peers of the guests in the game, who are sent what's written in the chat.</summary>
     IEnumerable<long> GuestPeers { get; }

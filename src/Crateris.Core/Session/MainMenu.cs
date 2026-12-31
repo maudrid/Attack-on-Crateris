@@ -421,7 +421,9 @@ public sealed class MainMenu
                         Close();
                         return MainMenuPress.Closed;
                     case MenuKey.Select when JoinLit:
-                        Join = new JoinScreen(JoinLines.Address, JoinLines.Port, JoinLines.Name, Joystick, Lobby());
+                        var lobby = Lobby();
+                        Join = new JoinScreen(JoinLines.Address, JoinLines.Port, JoinLines.Name, Joystick, lobby,
+                            lobby.Service is { } service && AskList is { } ask ? new GameList(service, ask) : null);
                         (Box, JoinLit) = (MainMenuBox.Join, false);
                         return MainMenuPress.Opened;
                     case MenuKey.Select:
@@ -571,6 +573,9 @@ public sealed class MainMenu
     /// <summary>The key pressed while a slot of Setup's controls waits for one (<see cref="SetupScreen.Bind"/>).</summary>
     public SetupPress BindSetup(string key) =>
         Phase == MainMenuPhase.Menu && Box == MainMenuBox.Setup && Setup is { } setup ? setup.Bind(key) : SetupPress.None;
+
+    /// <summary>Asks a lobby service for its open games, for the join screen's list (<see cref="LobbyList"/>); null: no list.</summary>
+    public Func<LobbyAddress, Task<IReadOnlyList<OpenGame>>>? AskList { get; set; }
 
     private void KeepJoinLines(JoinScreen join) => JoinLines = (join.Address, join.PortText, join.NameKept);
 

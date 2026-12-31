@@ -143,24 +143,31 @@ hosts a new game from the menu (a `select` closing the host screen, item 6), qui
 
 ## The join and host screens (item 6)
 
-**Join.** At the main menu choose New Game, then Join: the join screen opens over the menu, in the look of UQM's Super Melee network dialog. Its lines are "Code or address" (the game's code or its host's address), Port, Name, "Connect to remote host" and "Cancel"; the first two start as the last join's (kept in the settings, item 7; Port `--port` if given, else the settings' port, 24642 by default), Name as `--name` (or Setup's name, or your system's user name), and each opening after the first starts from what you last typed.
+**Join.** At the main menu choose New Game, then Join. With a lobby service set (Setup's Network page, or `--lobby ADDRESS`) the open games are listed first (*The open games*, below), and "Enter a code or an address" there goes on to the join screen; without one it opens at once. It opens over the menu, in the look of UQM's Super Melee network dialog. Its lines are "Code or address" (the game's code or its host's address), Port, Name, "Connect to remote host" and "Cancel"; the first two start as the last join's (kept in the settings, item 7; Port `--port` if given, else the settings' port, 24642 by default), Name as `--name` (or Setup's name, or your system's user name), and each opening after the first starts from what you last typed.
 
 - **Up and Down** move between the lines, wrapping. **Enter** on the first three types in it: the text gets a lit box and a cursor at its end; type, Backspace, Delete, Home, End, Left and Right edit; Enter keeps the text, Esc puts it back as it was. A line holds up to 48 bytes, the first one 217; a text too long for its box scrolls.
 - **A code** is six letters and numbers (`K7M 2QX`; small letters, a space or a `-` don't matter), with its lobby service after an `@` (`K7M 2QX@lobby.example.org`) unless that's the game's own, which there isn't one of yet. Port isn't used then. If the service is neither the game's nor the one in your Setup, the game asks before it contacts it. `docs/plans/online-lobby.md` says how it works, `server/lobby/README.md` how to run a service.
 - The first line also takes `ADDRESS` or `ADDRESS:PORT` (an IPv6 address bare, or `[ADDRESS]:PORT`); a port given there replaces the Port line's.
 - **Connect to remote host** checks what you typed (an address, a port from 1 to 65535, a name) and says a problem in a box (Enter or Esc back). Then "Connecting to ADDRESS:PORT..." shows with "Press Esc to cancel.": Esc gives it up, back on the lines. When the host welcomes you the screen closes at once and the game shows (your first join's intro, if it's your first time in that game).
-- A refusal or a failure is said in a box on the join screen: the game full (with the host's number of players), a version mismatch, the player already connected, the game over, a bad name, the host unreachable or gone. Enter or Esc goes back to the main menu.
-- **Cancel**, or Esc on the lines, goes back to the main menu.
+- A refusal or a failure is said in a box on the join screen: the game full (with the host's number of players), a version mismatch, the player already connected, the game over, a bad name, the host unreachable or gone. Enter or Esc goes back to the main menu, or to the list of open games.
+- **Cancel**, or Esc on the lines, goes back there too.
 
 A name longer than a line holds (`--name` takes up to 64 characters) shows cut, but joins whole unless you change the line. The name you type is yours from then on: Connect keeps it in the settings, with the address and port (item 7). `--join ADDRESS[:PORT]` still joins at once, skipping the menu.
 
+**The open games.** Each has its host's name, what's played (a story game with its year, or Super Melee), how many players there are, a rough ping and where the host is; `*` is a game with a password, a dimmed one is full or of another version, and says so when it's lit. The nearest come first, six to a page.
+
+- **Up, Down, Page Up and Page Down** move the light; **Enter** on a game joins it, asking for its password first. A refusal is said in a box, and then you're back at the list. **Your name** is what the others will see.
+- The list is asked for again every 15 seconds, at once with **Refresh**, and no more after two minutes without a key. If your lit game goes from it, the light goes to Refresh, so that you never join another by mistake.
+- With a service of your own its address is under the title. Run on your own computer (`server/lobby/README.md`) it doesn't know where anyone is, so pings and places are `?`.
+
 **Host.** Whenever you host from the main menu (New Game's Host, a save picked on Load Game, or Super Melee, the same for all) the host screen shows over black before the game: the game's code, if a lobby service is set (Setup's Network page, or `--lobby ADDRESS`; `--no-lobby` turns it off for a run); up to three of this computer's addresses that friends on your network join with (`ADDRESS:PORT`); and the address friends on the internet join with, once the router has opened the port (UPnP), or that no router answered, it refused, or its own address isn't on the internet. Under Play it says what else there is to know: the port to forward by hand, why there's no code, or that a code may no longer work. With `--no-upnp` it says UPnP is off.
 
+- **Advertise** (Up from Play twice, Left and Right for No or Yes) puts your game in the list of open games, once you choose Play: anyone can see it, and join it if it has no password. It needs a code. If you've never chosen a name you're asked for the one others will see. The lines under Play say what your two choices come to. Each hosting starts at No.
 - **Password** (Up from Play, Enter types in it): friends have to know it to join, by code or address. At least 8 characters; empty is none. It shows while its line is lit, as stars otherwise, and each hosting starts without one.
 - **Play** (Enter) lets friends in. The game has started underneath, but a friend who joins before Play sees "Waiting for the host to start..." and gets in by themselves after it. Alone, the world waits, as under the game menu, and a new game's intro plays once the screen closes. Esc only moves the light to Play.
 - **During the game** it opens again: in a story game from the game menu's Settings, **hosting** (the host's alone); in Super Melee with **Net...** over Quit. The button is "Back to the game" then, and Esc leaves the password as it was. A new password is for those who join from then on.
 
-`--host` skips the menu and the host screen; the status line says the same things as before. `--password WORD` sets its password.
+`--host` skips the menu and the host screen; the status line says the same things as before. `--password WORD` sets its password, and `--advertise` puts it in the list (with a name of yours: `--name`, or one kept in the settings). Both work with `--melee` too.
 
 **A game with a password** asks for it in a box on the join screen; a wrong one is said, the text kept. `--join` takes it from `--password WORD`.
 

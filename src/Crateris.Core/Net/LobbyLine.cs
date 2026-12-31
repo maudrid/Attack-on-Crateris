@@ -74,7 +74,11 @@ internal sealed class LobbyLine : IDisposable
     /// <summary>How long a WebSocket may take to open.</summary>
     public static readonly TimeSpan OpenTime = TimeSpan.FromSeconds(10);
 
-    private const int MostBytes = 8192;
+    /// <summary>How long it has to say its list.</summary>
+    public static readonly TimeSpan ListTime = TimeSpan.FromSeconds(5);
+
+    // The longest message or greeting, and the longest list: a hundred games of the longest names, and some.
+    private const int MostBytes = 8192, MostListBytes = 65536;
 
     private readonly ClientWebSocket _socket;
     private readonly HttpMessageInvoker _http;
@@ -120,34 +124,45 @@ internal sealed class LobbyLine : IDisposable
     /// <summary>Asks a service what it is; throws <see cref="LobbyException"/> if it isn't one this game can use.</summary>
     public static async Task<LobbyGreeting> Greet(LobbyAddress service, CancellationToken cancel)
     {
+        string text = await Get(service, service.Greeting, MostBytes, GreetTime, cancel).ConfigureAwait(false);
+        if (LobbySaid.Read(text) is not { } said || LobbySaid.Text(said, "service") != "crateris-lobby")
+            throw new LobbyException(LobbyTrouble.NotALobby, "That isn't a lobby service.");
+        if (LobbySaid.Number(said, "version") != Version || LobbySaid.Text(said, "stun") is not { Length: > 0 } stun)
+            throw new LobbyException(LobbyTrouble.OtherVersion, "That lobby service is for another version of the game.");
+        return new LobbyGreeting(stun);
+    }
+
+    /// <summary>The service's list, as it says it; throws <see cref="LobbyException"/> if it can't be had, the service being one for another version among it.</summary>
+    public static async Task<string> List(LobbyAddress service, CancellationToken cancel)
+    {
+        await Greet(service, cancel).ConfigureAwait(false);
+        return await Get(service, service.List, MostListBytes, ListTime, cancel).ConfigureAwait(false);
+    }
+
+    // A page of the service's: its text, or empty for one that's no answer of a lobby's (too long, or not there).
+    private static async Task<string> Get(LobbyAddress service, Uri page, int most, TimeSpan within, CancellationToken cancel)
+    {
         using var time = CancellationTokenSource.CreateLinkedTokenSource(cancel);
-        time.CancelAfter(GreetTime);
+        time.CancelAfter(within);
         try
         {
-            using var http = new HttpClient(Handler(service)) { MaxResponseContentBufferSize = MostBytes };
-            using var answer = await http.GetAsync(service.Greeting, HttpCompletionOption.ResponseHeadersRead, time.Token).ConfigureAwait(false);
+            using var http = new HttpClient(Handler(service)) { MaxResponseContentBufferSize = most };
+            using var answer = await http.GetAsync(page, HttpCompletionOption.ResponseHeadersRead, time.Token).ConfigureAwait(false);
             if (answer.StatusCode == HttpStatusCode.TooManyRequests)
                 throw TooMany();
             if ((int)answer.StatusCode >= 500)
                 throw LobbyException.NoAnswer();
-            string text = "";
-            if (answer.StatusCode == HttpStatusCode.OK)
+            if (answer.StatusCode != HttpStatusCode.OK)
+                return "";
+            try
             {
-                try
-                {
-                    await answer.Content.LoadIntoBufferAsync(MostBytes).WaitAsync(time.Token).ConfigureAwait(false);
-                    text = await answer.Content.ReadAsStringAsync(time.Token).ConfigureAwait(false);
-                }
-                catch (HttpRequestException)
-                {
-                    // (More than a greeting: a page of someone's.)
-                }
+                await answer.Content.LoadIntoBufferAsync(most).WaitAsync(time.Token).ConfigureAwait(false);
+                return await answer.Content.ReadAsStringAsync(time.Token).ConfigureAwait(false);
             }
-            if (LobbySaid.Read(text) is not { } said || LobbySaid.Text(said, "service") != "crateris-lobby")
-                throw new LobbyException(LobbyTrouble.NotALobby, "That isn't a lobby service.");
-            if (LobbySaid.Number(said, "version") != Version || LobbySaid.Text(said, "stun") is not { Length: > 0 } stun)
-                throw new LobbyException(LobbyTrouble.OtherVersion, "That lobby service is for another version of the game.");
-            return new LobbyGreeting(stun);
+            catch (HttpRequestException)
+            {
+                return "";   // (more than a lobby says: a page of someone's)
+            }
         }
         catch (Exception e) when (!cancel.IsCancellationRequested)
         {

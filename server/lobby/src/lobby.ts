@@ -10,7 +10,8 @@ import { DurableObject } from "cloudflare:workers";
 import { hash, newCode, random, readCode } from "./codes";
 import type { Env } from "./index";
 import { Limit, seenAt, tooMany, whose } from "./limits";
-import { addressOf, fromGuest, fromHost, isNear, type GuestSays, type HostSays, type Place } from "./messages";
+import { addressOf, fromGuest, fromHost, isNear, type Game, type GuestSays, type HostSays, type Place } from "./messages";
+import { between, whereabouts, type Whereabouts } from "./places";
 
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
@@ -33,9 +34,12 @@ export const MOST_TOGETHER = 3;
 export const MOST_OPEN = 16;
 /** How many new codes a minute the hosts at one address may have: each is written down, and the free plan has so many writes a day. */
 export const MOST_CODES = 10;
+/** How many games one address may have in the list, and how many the list tells of at once, the nearest. */
+export const MOST_LISTED = 4;
+export const MOST_TOLD = 100;
 
 // What's kept with each WebSocket, for as long as it's open: it outlasts the lobby's sleep.
-type Host = { is: "host"; from: string; since: number; code?: string; place?: Place; until?: number };
+type Host = { is: "host"; from: string; since: number; code?: string; place?: Place; until?: number; where?: Whereabouts; listed?: { id: string; game: Game } };
 type Guest = {
 	is: "guest";
 	from: string;
@@ -92,13 +96,16 @@ export class LobbyObject extends DurableObject<Env> {
 
 	override fetch(request: Request): Response {
 		const from = seenAt(request);
-		const kind = new URL(request.url).pathname === "/host" ? "host" : "guest";
+		const { pathname } = new URL(request.url);
+		if (pathname === "/list") return Response.json({ games: this.#list(whereabouts(request)) }, { headers: { "Cache-Control": "no-store" } });
+		const kind = pathname === "/host" ? "host" : "guest";
+		const where = kind === "host" ? whereabouts(request) : undefined; // (a guest's isn't kept)
 		const now = this.now();
 		if (this.ctx.getWebSockets(`${kind} ${whose(from)}`).filter(open).length >= MOST_OPEN) return tooMany();
 		const { 0: theirs, 1: ours } = new WebSocketPair();
 		this.ctx.acceptWebSocket(ours, [`${kind} ${whose(from)}`]);
 		const until = now + FIRST;
-		this.#keep(ours, kind === "host" ? { is: "host", from, since: now, until } : { is: "guest", from, until, step: "join" });
+		this.#keep(ours, kind === "host" ? { is: "host", from, since: now, until, ...(where && { where }) } : { is: "guest", from, until, step: "join" });
 		this.#wake();
 		return new Response(null, { status: 101, webSocket: theirs });
 	}
@@ -141,12 +148,43 @@ export class LobbyObject extends DurableObject<Env> {
 		this.#wake();
 	}
 
+	// ------------------------------------------------------------ the list
+
+	// The open games as one who's there sees them: the nearest first, by the estimate itself, so that a change in their
+	// own part of it moves every game's alike; then those it can't tell of, by name. No address, code or place is told.
+	#list(where: Whereabouts | undefined): object[] {
+		const games = [...this.#hosts]
+			.filter(([code]) => this.#there(code))
+			.map(([, ws]) => this.#who(ws) as Host)
+			.flatMap(({ listed, where: theirs }) => (listed ? [{ ...listed, continent: theirs?.continent, ping: where && theirs ? between(where, theirs) : Infinity }] : []));
+		return games
+			.sort((a, b) => (a.ping === b.ping ? (a.game.name < b.game.name ? -1 : 1) : a.ping - b.ping))
+			.slice(0, MOST_TOLD)
+			.map(({ id, game, continent, ping }) => ({ id, ...game, ...(continent && { continent }), ...(ping < Infinity && { ping: Math.max(10, Math.round(ping / 10) * 10) }) }));
+	}
+
+	// A host's game in the list, or as it is by now.
+	#listed(ws: WebSocket, who: Host, game: Game): void {
+		const hidden = this.env.HIDE.toLowerCase().split(",").map((name) => name.trim()).filter(Boolean);
+		const others = [...this.#hosts].filter(([code, other]) => other !== ws && this.#there(code)).map(([, other]) => this.#who(other) as Host);
+		const why = hidden.some((name) => game.name.toLowerCase().includes(name)) ? "hidden"
+			: others.filter((other) => other.listed && whose(other.from) === whose(who.from)).length >= MOST_LISTED ? "many" : null;
+		const { listed, ...rest } = who;
+		this.#keep(ws, why ? rest : { ...rest, listed: { id: listed?.id ?? random(8), game } });
+		if (why || !listed) this.#send(ws, why ? { type: "unlisted", reason: why } : { type: "listed" });
+	}
+
 	// ------------------------------------------------------------ a host
 
 	async #host(ws: WebSocket, who: Host, said: HostSays): Promise<void> {
 		if (said.type === "answer") return this.#answered(who, said);
 		if (said.type === "ask") return this.#asked(who, said);
-		if ((said.type === "host") === (who.code !== undefined)) return this.#refuse(ws, "bad");
+		if (said.type === "list" && who.code !== undefined) return this.#listed(ws, who, said.game);
+		if (said.type === "unlist" && who.code !== undefined) {
+			const { listed: _, ...rest } = who;
+			return this.#keep(ws, rest);
+		}
+		if (said.type === "list" || said.type === "unlist" || (said.type === "host") === (who.code !== undefined)) return this.#refuse(ws, "bad");
 		if (said.type === "host" && !this.#own(who.from, said.place)) return this.#refuse(ws, "elsewhere");
 		// (The code stays; no reason to put a game out of the lobby.)
 		if (said.type === "newcode" && !this.#codes.take(whose(who.from), this.now())) return this.#send(ws, { type: "kept", code: who.code });
@@ -221,9 +259,9 @@ export class LobbyObject extends DurableObject<Env> {
 	#guest(ws: WebSocket, who: Guest, said: GuestSays): void {
 		if (said.type !== who.step) return this.#refuse(ws, "bad");
 		if (said.type === "join") {
-			const code = readCode(said.code);
+			const code = "game" in said ? this.#codeOf(said.game) : readCode(said.code);
 			const host = code && this.#there(code);
-			if (!host) return this.#refuse(ws, "nocode");
+			if (!host) return this.#refuse(ws, "game" in said ? "gone" : "nocode");
 			const others = this.#waiting(code);
 			if (others.length >= MOST_WAITING || others.filter((g) => whose(g.from) === whose(who.from)).length >= MOST_TOGETHER) return this.#refuse(ws, "busy");
 			const token = random(16);
@@ -263,6 +301,11 @@ export class LobbyObject extends DurableObject<Env> {
 	// (With the lobby on the home network the public address can't be seen.)
 	#own(from: string, place: Place): boolean {
 		return isNear(from) || addressOf(place.address) === from;
+	}
+
+	// The code of a game that's in the list.
+	#codeOf(id: string): string | null {
+		return [...this.#hosts].find(([, ws]) => (this.#who(ws) as Host).listed?.id === id)?.[0] ?? null;
 	}
 
 	// The guests on their way in by a code.

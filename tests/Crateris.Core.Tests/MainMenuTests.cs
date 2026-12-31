@@ -281,7 +281,7 @@ public class MainMenuTests
         Assert.Equal(MainMenuPhase.Host, menu.Phase);   // it waits for the game, and then for its key
         menu.Hosting = new HostScreen(24642, null, new[] { "192.168.1.5" }, upnp: false);
         Assert.True(menu.TakesKeys);
-        Assert.Equal("Hosting your game / Code: no lobby service set / On your network: 192.168.1.5:24642 / On the internet: UPnP is off / Password: none / Play"
+        Assert.Equal("Hosting your game / Code: no lobby service set / On your network: 192.168.1.5:24642 / On the internet: UPnP is off / Advertise: no / Password: none / Play"
                      + " / Only friends with your address can join. / For friends on the internet, forward UDP port 24642 on your router by hand.", menu.Describe());
         Assert.Equal(MainMenuPress.None, menu.Press(MenuKey.Left));
         menu.Advance(MainMenu.IdleTicks * 2);
@@ -453,7 +453,7 @@ public class MainMenuTests
         Assert.Equal((MainMenuPhase.Host, 1.0), (menu.Phase, menu.Black));
         Assert.Equal(MainMenuPress.None, menu.Press(MenuKey.Select));   // no melee under it yet
         menu.Hosting = new HostScreen(24642, null, new[] { "192.168.1.5" }, upnp: false);
-        Assert.Equal("Hosting your game / Code: no lobby service set / On your network: 192.168.1.5:24642 / On the internet: UPnP is off / Password: none / Play / Only friends with your address can join. / For friends on the internet, forward UDP port 24642 on your router by hand.", menu.Describe());
+        Assert.Equal("Hosting your game / Code: no lobby service set / On your network: 192.168.1.5:24642 / On the internet: UPnP is off / Advertise: no / Password: none / Play / Only friends with your address can join. / For friends on the internet, forward UDP port 24642 on your router by hand.", menu.Describe());
         Assert.Equal(MainMenuPress.Closed, menu.Press(MenuKey.Select));
         Assert.Equal((MainMenuPhase.Done, MainMenuOutcome.Melee), (menu.Phase, menu.Outcome));
 

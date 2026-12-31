@@ -282,8 +282,10 @@ public partial class Main
     /// </summary>
     private void KeepJoin(JoinScreen join, JoinTarget target)
     {
-        var kept = _settings with { JoinAddress = join.Address };
-        if (target.Code is null)
+        var kept = _settings;
+        if (target.Listed is null)
+            kept = kept with { JoinAddress = join.Address };
+        if (!target.ByLobby)
             kept = kept with { JoinPort = target.Port };
         if (target.Name != _name)
             kept = kept with { Name = target.Name };

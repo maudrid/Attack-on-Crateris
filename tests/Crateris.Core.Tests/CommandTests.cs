@@ -134,7 +134,6 @@ public class CommandTests : IDisposable
         // The host's are named as such, to a guest.
         Assert.Equal(new[] { "Only the host can use /kick." }, ChatCommands.Guest.Run("/kick Ann").Lines);
         Assert.Equal(new[] { "Only the host can use /ban." }, ChatCommands.Guest.Run("/help ban").Lines);
-        Assert.Equal(new[] { "There are no commands in Super Melee yet." }, ChatCommands.None.Run("/help").Lines);
         Assert.All(host.Lines, l => Assert.Equal(l, ChatMessage.Clean(l)));
     }
 
@@ -203,10 +202,9 @@ public class CommandTests : IDisposable
         commands.Run("/ban Big 2h");
         commands.Run("/ban Big Bob 2h");
         Assert.Equal(new[] { "ban Big 120", "ban Big Bob 120" }, game.Done);
-        // A guest is offered only what they may use, and Super Melee nothing.
+        // A guest is offered only what they may use.
         Assert.Equal("help", Choices(ChatCommands.Guest.Look("/")));
         Assert.Equal(1, ChatCommands.Guest.Look("/kick ").Wrong);
-        Assert.Equal(("", null), (Choices(ChatCommands.None.Look("/")), ChatCommands.None.Look("/").Wrong));
     }
 
     private static PlayerChat Typing(ICommandHost game, string text)
@@ -665,13 +663,13 @@ public class CommandTests : IDisposable
     {
         var host = NewHost();
         Join(host, 1, "a", "Ann");
-        for (int i = 0; i < HostSession.MostGone + 20; ++i)
+        for (int i = 0; i < HostRoster.MostGone + 20; ++i)
         {   // a game that isn't ours, each time as someone new
             Join(host, 100 + i, $"x{i}", "X", intro: true);
             host.GuestLeft(100 + i);
         }
         var gone = host.Players(gone: true).Where(p => p.About == "has left").ToList();
-        Assert.Equal((HostSession.MostGone, $"x{HostSession.MostGone + 19}"), (gone.Count, gone[0].Id));   // the last to leave first
+        Assert.Equal((HostRoster.MostGone, $"x{HostRoster.MostGone + 19}"), (gone.Count, gone[0].Id));   // the last to leave first
         Assert.Equal(gone.Count, gone.Select(p => p.Name).Distinct().Count());
         // After a load in the session, someone else on the same connection: the one before has left.
         host.LoadInSession(host.SaveJson()!, Systems, TestContent.Shapes);

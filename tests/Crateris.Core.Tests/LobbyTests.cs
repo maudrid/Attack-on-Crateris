@@ -550,6 +550,107 @@ public class LobbyTests : IDisposable
         Assert.StartsWith("Friends can't join by this game's code any more. Your internet address has changed.", told[1]);
     }
 
+    private static readonly LobbyGame Mine = new("Zelnick", GameMode.Story, 2156, 1, 4, true, Protocol.Version);
+
+    [Fact]
+    public void AGameIsListedAndEachChangeSaid()
+    {
+        var (host, line) = Hosting(h => h.List(Mine));   // (wanted before there was a connection)
+        var told = new List<string>();
+        host.Told += told.Add;
+        var said = line.Hear()!.Value;
+        Assert.Equal("list", said.GetProperty("type").GetString());
+        Assert.Equal($$$"""{"name":"Zelnick","kind":"story","players":1,"seats":4,"password":true,"protocol":{{{Protocol.Version}}},"year":2156}""", said.GetProperty("game").GetRawText());
+        Assert.Equal(LobbyListing.Asked, host.Listing);
+        line.Say(new { type = "listed" });
+        Until(() => host.Listing == LobbyListing.Listed, "it's listed");
+        host.List(Mine with { });   // the same: nothing said
+        host.List(Mine with { Mode = GameMode.Melee, Players = 2 });
+        said = line.Hear()!.Value.GetProperty("game");
+        Assert.Equal(("melee", 2, false), (said.GetProperty("kind").GetString(), said.GetProperty("players").GetInt32(), said.TryGetProperty("year", out _)));
+        // A new code keeps it listed; a new connection asks again.
+        host.NewCode();
+        Assert.Equal("newcode", line.Hear()!.Value.GetProperty("type").GetString());
+        line.Say(new { type = "hosting", code = "BBBBBB", secret = Secret, seen = "203.0.113.9" });
+        Until(() => host.Code == "BBBBBB", "it has the new one");
+        line.Break();
+        var again = _service.Next();
+        again.Hear();
+        again.Say(new { type = "hosting", code = "BBBBBB", secret = Secret, seen = "203.0.113.9" });
+        Assert.Equal("list", again.Hear()!.Value.GetProperty("type").GetString());
+        // A no is told once.
+        again.Say(new { type = "unlisted", reason = "hidden" });
+        again.Say(new { type = "unlisted", reason = "hidden" });
+        Until(() => { host.Poll(); return host.Listing == LobbyListing.Hidden; }, "it's hidden");
+        host.List(null);
+        Assert.Equal("unlist", again.Hear()!.Value.GetProperty("type").GetString());
+        Assert.Equal(LobbyListing.No, host.Listing);
+        host.Poll();
+        Assert.Single(told, t => t == LobbyHost.NotListed(LobbyListing.Hidden));
+    }
+
+    [Fact]
+    public void TheListedNameIsOneTheServiceTakes()
+    {
+        Assert.Equal("Zel nick", LobbyGame.NameOf(" Zel\u200d \t nick\u202e "));
+        Assert.Equal("?", LobbyGame.NameOf("\u200d"));
+        Assert.Equal(LobbyGame.MostName, LobbyGame.NameOf(new string('x', 64)).Length);
+    }
+
+    [Fact]
+    public async Task TheListIsTakenForWhatItIs()
+    {
+        Assert.Empty(await LobbyList.Ask(_service.Address, default));
+        _service.List = """
+            {"games":[
+              {"id":"a","name":"Zelnick","kind":"story","year":2156,"players":2,"seats":4,"password":true,"protocol":67,"continent":"EU","ping":30},
+              {"id":"b","name":"Hayes\u202e","kind":"melee","players":4,"seats":4,"password":false,"protocol":1},
+              {"id":"a","name":"Twice","kind":"melee","players":1,"seats":4,"password":false,"protocol":67},
+              {"id":"c","name":"Odd","kind":"chess","players":1,"seats":4,"password":false,"protocol":67},
+              {"id":"d","kind":"melee"}, 7, null,
+              {"id":"e","name":"Far","kind":"melee","players":-5,"seats":1e9,"password":false,"protocol":"67","ping":-1}
+            ]}
+            """;
+        var games = await LobbyList.Ask(_service.Address, default);
+        Assert.Equal(new[] { "a", "b", "e" }, games.Select(g => g.Id));
+        Assert.Equal(new OpenGame("a", new LobbyGame("Zelnick", GameMode.Story, 2156, 2, 4, true, 67), "EU", 30), games[0]);
+        Assert.Equal((new LobbyGame("Hayes", GameMode.Melee, 0, 4, 4, false, 1), null, null), (games[1].Game, games[1].Continent, games[1].Ping));
+        Assert.Equal((true, false, false), (games[0].Joinable, games[0].Full, games[1].Joinable));
+        Assert.Equal((0, 0), (games[2].Game.Players, games[2].Ping));
+
+        foreach (string wrong in new[] { "[]", "not json", "{\"games\":7}", "{\"games\":[\"" + new string('x', 70_000) + "\"]}" })
+        {
+            _service.List = wrong;
+            Assert.Equal(LobbyTrouble.NoAnswer, (await Assert.ThrowsAsync<LobbyException>(() => LobbyList.Ask(_service.Address, default))).Trouble);
+        }
+        _service.Greeting = _service.Greeting.Replace("\"version\":1", "\"version\":2");
+        Assert.Equal(LobbyTrouble.OtherVersion, (await Assert.ThrowsAsync<LobbyException>(() => LobbyList.Ask(_service.Address, default))).Trouble);
+    }
+
+    [Fact]
+    public async Task AListedGameIsJoinedByItsId()
+    {
+        var joining = Task.Run(() => LobbyJoin.Ask(_service.Address, "dGhlIGdhbWU", "guest-1", Hellos.KeyOf("guest-1"), null, Own, default, listed: true));
+        var line = _service.Next();
+        var said = line.Hear()!.Value;
+        Assert.Equal(("dGhlIGdhbWU", false), (said.GetProperty("game").GetString(), said.TryGetProperty("code", out _)));
+        line.Say(new { type = "refused", reason = "gone" });
+        Assert.Equal("The game has closed.", (await Assert.ThrowsAsync<LobbyException>(() => joining)).Message);
+    }
+
+    [Fact]
+    public void WhatsHostedSaysWhatItIs()
+    {
+        var host = Story();
+        host.Connections.Door.Lock("correct horse");
+        Assert.Equal(new LobbyGame("Host", GameMode.Story, host.World.Clock.Year, 1, host.World.Settings.MaxPlayers, true, Protocol.Version), host.Listed);
+        host.Connections.Door.Lock("");
+        host.Greeted(1, new Protocol.Hello("bob", "Bob", false));
+        host.Rename("Zelnick");
+        Assert.Equal(("Zelnick", 2, false), (host.Listed!.Name, host.Listed.Players, host.Listed.Password));
+        Assert.Equal("Zelnick", host.World.Host.Name);
+    }
+
     [Fact]
     public async Task AServiceIsTriedAsItsTypedInSetup()
     {

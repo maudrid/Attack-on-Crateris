@@ -8,7 +8,8 @@
 
 import { LobbyObject } from "./lobby";
 import { seenAt, tooMany, whose } from "./limits";
-import { VERSION } from "./messages";
+import { isNear, VERSION } from "./messages";
+import { placed } from "./places";
 
 export { LobbyObject };
 
@@ -19,27 +20,36 @@ export interface Env {
 	/** How often one internet address may host or join: counted before the lobby is asked, so that a flood of tries uses up none of its own requests. */
 	HOST_LIMIT: RateLimit;
 	JOIN_LIMIT: RateLimit;
+	LIST_LIMIT: RateLimit;
+	/** Whether the list tells of each game's continent and about how far it is: "no" where Cloudflare doesn't say where players are. */
+	PLACES: string;
+	/** Names that aren't shown in the list, with commas between them: a game whose host's name has one in it isn't listed. */
+	HIDE: string;
 }
 
 /**
  * The service's address, answered without waking the lobby: `/` says what it
- * is (its greeting), `/host` and `/join` are the WebSockets of a host's game
- * and of a guest's. What's said on them: README.md, "What's said".
+ * is (its greeting), `/list` the open games, `/host` and `/join` are the
+ * WebSockets of a host's game and of a guest's. What's said on them:
+ * README.md, "What's said".
  */
 export default {
 	async fetch(request, env): Promise<Response> {
 		const { pathname } = new URL(request.url);
 		if (pathname === "/" && request.method === "GET")
 			return Response.json({ service: "crateris-lobby", version: VERSION, stun: env.STUN }, { headers: { "Cache-Control": "no-store" } });
-		if (pathname !== "/host" && pathname !== "/join")
+		const list = pathname === "/list" && request.method === "GET";
+		if (!list && pathname !== "/host" && pathname !== "/join")
 			return new Response("Not found", { status: 404 });
-		if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket")
+		if (!list && request.headers.get("Upgrade")?.toLowerCase() !== "websocket")
 			return new Response("A WebSocket is needed here", { status: 426, headers: { Upgrade: "websocket" } });
 		// The game never says an origin; a web page's visitors aren't to be made hosts or guests unawares.
 		if (request.headers.has("Origin"))
 			return new Response("Not from a web page", { status: 403 });
-		const from = whose(seenAt(request));
-		if (!(await (pathname === "/host" ? env.HOST_LIMIT : env.JOIN_LIMIT).limit({ key: from })).success) return tooMany();
-		return env.LOBBY.get(env.LOBBY.idFromName("lobby")).fetch(request);
+		const from = seenAt(request);
+		const limit = list ? env.LIST_LIMIT : pathname === "/host" ? env.HOST_LIMIT : env.JOIN_LIMIT;
+		if (!(await limit.limit({ key: whose(from) })).success) return tooMany();
+		// (Run on a home network, it's told one place for everyone, and a made-up one.)
+		return env.LOBBY.get(env.LOBBY.idFromName("lobby")).fetch(placed(request, env.PLACES !== "no" && !isNear(from)));
 	},
 } satisfies ExportedHandler<Env>;

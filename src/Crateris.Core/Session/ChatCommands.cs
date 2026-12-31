@@ -36,13 +36,16 @@ public interface ICommandHost
     IReadOnlyList<string> Unban(string id);
 
     /// <summary>The players whose ship someone asks for, with another key than the ship's.</summary>
-    IReadOnlyList<NamedPlayer> Asking { get; }
+    IReadOnlyList<NamedPlayer> Asking => Array.Empty<NamedPlayer>();
 
     /// <summary>The signs of those who ask for this player's ship (<see cref="Net.PlayerKey.SignOf"/>).</summary>
-    IReadOnlyList<string> Signs(string id);
+    IReadOnlyList<string> Signs(string id) => Array.Empty<string>();
 
     /// <summary>Lets whoever has this sign have the player's ship, or without one says which there are: what to answer.</summary>
-    IReadOnlyList<string> Allow(string id, string? sign);
+    IReadOnlyList<string> Allow(string id, string? sign) => Array.Empty<string>();
+
+    /// <summary>Whether the game keeps its players' ships (a melee doesn't).</summary>
+    bool KeepsShips => true;
 
     /// <summary>The bans, a line each.</summary>
     IReadOnlyList<string> BanLines { get; }
@@ -80,24 +83,18 @@ public sealed class ChatCommands
     /// <summary>A guest's: the host's commands are only refused.</summary>
     public static readonly ChatCommands Guest = new(null);
 
-    /// <summary>Super Melee's, which has none yet.</summary>
-    public static readonly ChatCommands None = new(null, "There are no commands in Super Melee yet.");
-
     private readonly ICommandHost? _host;
-    private readonly string? _none;
     private readonly IReadOnlyList<Command> _table;
 
     /// <param name="host">The game hosted, for the host's own chat; null for a guest's.</param>
-    public ChatCommands(ICommandHost? host) : this(host, null) { }
-
-    private ChatCommands(ICommandHost? host, string? none)
+    public ChatCommands(ICommandHost? host)
     {
-        (_host, _none) = (host, none);
+        _host = host;
         var here = new NameWord("NAME", () => _host!.Players(gone: false), (n, unclear) => _host!.Called(n, unclear), "No player called \"{0}\" is in the game.");
         var known = new NameWord("NAME", () => _host!.Players(gone: true), (n, unclear) => _host!.Called(n, unclear), "No player called \"{0}\" has been in the game.");
         var banned = new NameWord("NAME", () => _host!.Banned, (n, unclear) => _host!.Called(n, unclear), "No player called \"{0}\" is banned.");
         var asking = new NameWord("NAME", () => _host!.Asking, (n, unclear) => _host!.Called(n, unclear), "No player called \"{0}\" is asking for their ship.");
-        _table = new Command[]
+        var all = new Command[]
         {
             new("kick", "puts a player out of the game. They may join again at once.", "/kick Bob", false, new Word[] { here },
                 w => new(_host!.Kick((string)w[0]!))),
@@ -114,6 +111,7 @@ public sealed class ChatCommands
             new("help", "lists the commands, or says how one is written.", "/help, or /help COMMAND for one of them", true, new Word[] { new CommandWord(this) },
                 w => new(Help((string?)w[0]), StayOpen: true)),
         };
+        _table = all.Where(c => c.Name != "allow" || host?.KeepsShips != false).ToList();
     }
 
     /// <summary>Whether a text is a command's line, not a message.</summary>
@@ -124,7 +122,7 @@ public sealed class ChatCommands
 
     private bool Allowed(Command c) => _host is not null || c.ForGuests;
 
-    private IEnumerable<Command> Mine => _none is null ? _table.Where(Allowed) : Array.Empty<Command>();
+    private IEnumerable<Command> Mine => _table.Where(Allowed);
 
     private Command? Find(string name) => _table.FirstOrDefault(c => c.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
 
@@ -134,8 +132,6 @@ public sealed class ChatCommands
     /// <summary>Does a command's line (<see cref="Is"/>), and answers it.</summary>
     public CommandAnswer Run(string line)
     {
-        if (_none is not null)
-            return Say(_none);
         line = line.Trim();
         string name = line[1..].Split(' ')[0];
         if (Find(name) is not { } command)
@@ -187,7 +183,7 @@ public sealed class ChatCommands
     /// <summary>A line as it stands, its cursor at its end: what completes it, and what's wrong with it.</summary>
     public CommandLook Look(string line)
     {
-        if (!Is(line) || _none is not null)
+        if (!Is(line))
             return CommandLook.Nothing;
         int at = line.IndexOf(Mark) + 1;
         int end = line.IndexOf(' ', at);

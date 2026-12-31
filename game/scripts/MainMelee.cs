@@ -178,6 +178,8 @@ public partial class Main
     // What the frame has for the other computers, under the host screen too: a host's to each guest, a guest's to the host.
     private void SendMelee(MeleeSession melee)
     {
+        if (Hosting is { } hosting)
+            PutOutGuests(hosting);
         if (Hosting is not null || _connected)
             SendChats(melee.Chat);
         if (melee is MeleeHost host)

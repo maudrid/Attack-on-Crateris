@@ -36,17 +36,17 @@ public static class LobbyJoin
     // How long the service may take over a step (it gives the host 15 s, and says so when they're up).
     private static readonly TimeSpan StepTime = TimeSpan.FromSeconds(20);
 
-    /// <summary>Asks a service for the way to the host with this code. Throws <see cref="LobbyException"/>, in the player's words, if there's none.</summary>
+    /// <summary>Asks a service for the way to the host with this code, or (<paramref name="listed"/>) with this id in its list. Throws <see cref="LobbyException"/>, in the player's words, if there's none.</summary>
     /// <param name="key">The player's key.</param>
     /// <param name="password">The game's password as the player typed it, or null for none.</param>
     /// <param name="own">This computer's addresses.</param>
-    public static async Task<LobbyWay> Ask(LobbyAddress service, string code, string playerId, PlayerKey key, string? password, IReadOnlyList<string> own, CancellationToken cancel)
+    public static async Task<LobbyWay> Ask(LobbyAddress service, string code, string playerId, PlayerKey key, string? password, IReadOnlyList<string> own, CancellationToken cancel, bool listed = false)
     {
         var greeting = await LobbyLine.Greet(service, cancel).ConfigureAwait(false);
         using var line = await LobbyLine.Open(service, "join", cancel).ConfigureAwait(false);
         try
         {
-            string token = LobbySaid.Text(await Step(line, new { type = "join", code }, "token", cancel).ConfigureAwait(false), "token") ?? throw LobbyException.NoAnswer();
+            string token = LobbySaid.Text(await Step(line, listed ? new { type = "join", game = code } : new { type = "join", code }, "token", cancel).ConfigureAwait(false), "token") ?? throw LobbyException.NoAnswer();
             string who = LobbyKnock.Hash(token, playerId);
             var answer = await Step(line, new { type = "player", player = who, key = LobbyKnock.Hash(token, key.Public) }, "welcome", cancel, "ask").ConfigureAwait(false);
             if (LobbySaid.Text(answer, "type") == "ask")
@@ -112,7 +112,7 @@ public static class LobbyJoin
         LobbyRefusal.WrongPassword => Protocol.Describe(World.JoinResult.WrongPassword),
         LobbyRefusal.TooManyTries => Protocol.Describe(World.JoinResult.TooManyTries),
         "nocode" => "No game has that code.",
-        "gone" => "The host has gone.",
+        "gone" => "The game has closed.",
         "busy" => "Too many are joining that game just now. Try again in a moment.",
         "elsewhere" => "You reach the lobby service from another internet address than your game would come from (a VPN?). Join by the host's address instead.",
         "late" => "The host's game didn't answer.",

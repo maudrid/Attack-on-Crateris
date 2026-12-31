@@ -30,6 +30,21 @@ public enum LobbyState
     None,
 }
 
+/// <summary>Whether a hosted game is in its lobby service's list of open games.</summary>
+public enum LobbyListing
+{
+    /// <summary>It isn't to be.</summary>
+    No,
+    /// <summary>It's asked for, now or once the service is connected.</summary>
+    Asked,
+    /// <summary>It is.</summary>
+    Listed,
+    /// <summary>The service hides games of such a name.</summary>
+    Hidden,
+    /// <summary>Too many are listed from the same internet address.</summary>
+    Many,
+}
+
 /// <summary>Someone let in through a lobby service: the password they knew, or null if none was asked for.</summary>
 public sealed record LobbyIntroduction(GamePassword? Knows);
 
@@ -100,6 +115,8 @@ public sealed class LobbyHost : IDisposable
     private Channel<string>? _out;
     private CancellationTokenSource? _again;
     private double _nextKeep;
+    private LobbyGame? _game;            // the game as it's listed, or is to be; none: not listed
+    private LobbyListing _listing;
 
     /// <summary>Starts for a game to be hosted on this port, which must be free: throws <see cref="SocketException"/> if it's taken.</summary>
     /// <param name="own">This computer's addresses.</param>
@@ -193,6 +210,50 @@ public sealed class LobbyHost : IDisposable
             return true;
         }
     }
+
+    /// <summary>Whether the game is in the service's list.</summary>
+    public LobbyListing Listing { get { lock (_lock) return _listing; } }
+
+    /// <summary>The game as it now is, to be in the service's list, or null for one that isn't to be: the service is told of each change, on another connection again.</summary>
+    public void List(LobbyGame? game)
+    {
+        lock (_lock)
+        {
+            if (game == _game)
+                return;
+            _game = game;
+            if (game is null)
+                _listing = LobbyListing.No;
+            else if (_listing == LobbyListing.No)
+                _listing = LobbyListing.Asked;
+            if (_hosting)
+                _out?.Writer.TryWrite(game is null ? LobbySaid.Say(new { type = "unlist" }) : Listed(game));
+        }
+    }
+
+    private static string Listed(LobbyGame game) => LobbySaid.Say(new { type = "list", game = game.Said() });
+
+    // The service's answer, told to the host if it's a no they haven't been told yet.
+    private void Listed(LobbyListing listing)
+    {
+        lock (_lock)
+        {
+            if (_game is null || _listing == listing)
+                return;
+            _listing = listing;
+        }
+        _log.Enqueue($"The lobby: {(listing == LobbyListing.Listed ? "this game is in the list" : $"this game isn't listed ({listing})")}");
+        if (NotListed(listing) is { } why)
+            _told.Enqueue(why);
+    }
+
+    /// <summary>Why a game isn't listed, in the host's words; null for one that is or will be.</summary>
+    public static string? NotListed(LobbyListing listing) => listing switch
+    {
+        LobbyListing.Hidden => "The lobby service doesn't list a game with this name.",
+        LobbyListing.Many => "This game isn't listed: too many are already, from your internet address.",
+        _ => null,
+    };
 
     /// <summary>
     /// Whether this token was given to this player, with this key, as they were
@@ -311,7 +372,7 @@ public sealed class LobbyHost : IDisposable
                 break;
             case "guest" when token is not null && _guests.TryGetValue(token, out var guest) && guest.LetIn && guest.Ways.Count == 0 && said.TryGetProperty("place", out var at)
                               && LobbyPlace.Read(at) is { } place:
-                Logged?.Invoke("The lobby: someone is on their way in by the code");
+                Logged?.Invoke("The lobby: someone is on their way in");
                 guest.Ways = place.Local.Prepend(place.Address).ToList();
                 (guest.PunchUntil, guest.NextPunch, guest.Until) = (now + PunchFor, now, now + TokenFor);
                 break;
@@ -480,6 +541,8 @@ public sealed class LobbyHost : IDisposable
                         bool other;
                         lock (_lock)
                         {
+                            if (!_hosting && _game is { } game)
+                                sending.Writer.TryWrite(Listed(game));   // (each connection asks for it itself)
                             other = _code != mine;
                             if (other && _code is not null)
                                 _told.Enqueue($"This game's code is now {new JoinCode(mine, _service)}");
@@ -491,6 +554,12 @@ public sealed class LobbyHost : IDisposable
                                 again.Cancel();   // (opened meanwhile)
                         }
                         _log.Enqueue(other ? $"The lobby: this game's code is {JoinCode.Show(mine)}@{_service}" : "The lobby: connected again, the code as it was");
+                        break;
+                    case "listed":
+                        Listed(LobbyListing.Listed);
+                        break;
+                    case "unlisted":
+                        Listed(LobbySaid.Text(said, "reason") == "many" ? LobbyListing.Many : LobbyListing.Hidden);
                         break;
                     case "kept":
                         lock (_lock)

@@ -44,7 +44,7 @@ With two guests in (`--name Bob --id guest-2` for the second):
 4. **By address.** From another network the player's internet address is kept out as well, for 7 days at most, so a new id alone doesn't get them in. An address on your own network never is.
 5. **As a guest**, `/kick` says only the host can.
 
-The bans are in `bans.json`, beside the settings (`--settings FILE`: in that file's folder), and hold in Super Melee too, which has no commands of its own yet.
+The bans are in `bans.json`, beside the settings (`--settings FILE`: in that file's folder), and hold in Super Melee too, where the host has the same commands but `/allow` (no one's ships are kept there).
 
 ## In Super Melee
 

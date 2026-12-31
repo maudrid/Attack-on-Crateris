@@ -8,14 +8,19 @@
 	"preview_urls": false, // each would be another public address of the same lobby
 	"durable_objects": { "bindings": [{ "name": "LOBBY", "class_name": "LobbyObject" }] },
 	"migrations": [{ "tag": "v1", "new_sqlite_classes": ["LobbyObject"] }],
-	// How often one internet address may host, and try a code. (The ids are any numbers no other limit of the account has.)
+	// How often one internet address may host, try a code or join a game, and look at the list. (The ids are any numbers no other limit of the account has.)
 	"ratelimits": [
 		{ "name": "HOST_LIMIT", "namespace_id": "2464201", "simple": { "limit": 10, "period": 60 } },
-		{ "name": "JOIN_LIMIT", "namespace_id": "2464202", "simple": { "limit": 30, "period": 60 } }
+		{ "name": "JOIN_LIMIT", "namespace_id": "2464202", "simple": { "limit": 30, "period": 60 } },
+		{ "name": "LIST_LIMIT", "namespace_id": "2464203", "simple": { "limit": 30, "period": 60 } }
 	],
 	"vars": {
 		// The STUN server the players' games ask for their own public address.
-		"STUN": "stun.cloudflare.com:3478"
+		"STUN": "stun.cloudflare.com:3478",
+		// "no": the list tells neither the games' continents nor about how far they are.
+		"PLACES": "yes",
+		// Names not shown in the list, with commas between them ("one,another").
+		"HIDE": ""
 	},
 	// Nothing is logged of who plays with whom.
 	"observability": { "enabled": false }

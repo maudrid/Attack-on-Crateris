@@ -48,6 +48,8 @@ public partial class Main
     private ulong? _tryAgainAt;
     private ulong? _waitsSince;
     private Protocol.Hello? _hello;
+    private ulong? _pingAt;   // when the round trip to the host is looked at (in ms): a while after joining, as ENet has measured it by then
+    private const ulong PingAfter = 10_000;
     private int _answers;   // how many times the host has asked at this try, each a good part of a second's work
     private const int MostAnswers = 5;
     private readonly Dictionary<string, PlayerKey> _keys = new();
@@ -114,8 +116,10 @@ public partial class Main
         }
         foreach (var packet in lobby.Poll())
             (Multiplayer.MultiplayerPeer as ENetMultiplayerPeer)?.Host?.SocketSend(packet.Address, packet.Port, packet.Bytes);
-        if (_hostScreen is { } screen && screen.CodeIs(lobby.State, lobby.Code, lobby.Problem, lobby.MayNotWork))
-            Log($"The host screen's code: {screen.CodeText}");
+        TakeHostsName();
+        lobby.List(Hosting is { } hosted && hosted.Connections.Door is { Advertised: true, Open: true } ? hosted.Listed : null);
+        if (_hostScreen is { } screen && screen.CodeIs(lobby.State, lobby.Code, lobby.Problem, lobby.MayNotWork, lobby.Listing))
+            Log($"The host screen's code: {screen.CodeText}{(lobby.Listing == LobbyListing.No ? "" : $", in the list: {lobby.Listing}")}");
     }
 
     // The game over (a host's, a guest's, or a join given up): nothing of the lobby's goes on.
@@ -125,7 +129,7 @@ public partial class Main
         (_lobby, _serverWaits) = (null, null);
         _askingStop?.Cancel();
         (_asking, _askingStop, _way, _wayOver) = (null, null, null, false);
-        (_answering, _notIn, _tryAgainAt) = (null, null, null);
+        (_answering, _notIn, _tryAgainAt, _pingAt) = (null, null, null, null);
     }
 
     private static string NoGuests(Error err) => $"Could not open port ({err}): friends can't join.";
@@ -136,9 +140,14 @@ public partial class Main
         var menu = _menu is { Phase: MainMenuPhase.Host } up ? up : null;
         var door = hosted.Connections.Door;
         if (menu is null)
+        {
             door.Lock(_options.Password ?? "");
+            door.Advertised = _options.Advertise && !Nameless;
+            if (_options.Advertise && Nameless)
+                Log("--advertise: not without a name others may see (--name NAME, or Setup's)");
+        }
         _hostScreen = new HostScreen(port, err != Error.Ok ? err.ToString() : null, IP.GetLocalAddresses(), err == Error.Ok && UseUpnp, Lobby,
-            door, again: menu is null, _saveView.Joystick);
+            door, again: menu is null, _saveView.Joystick, Nameless);
         if (menu is not null)
         {
             menu.Hosting = _hostScreen;
@@ -146,6 +155,22 @@ public partial class Main
             Log($"The host screen: {menu.Describe()}");
         }
         return _hostScreen;
+    }
+
+    // Whether the player has never chosen a name: it's their computer's user name.
+    private bool Nameless => (_options.Name ?? _settings.Name) is null;
+
+    // A name chosen on the host screen, once it's left with it: the player's from now on, before the game is listed.
+    private void TakeHostsName()
+    {
+        if (_hostScreen?.TakeName() is not { } name)
+            return;
+        if (_joinLines is { } lines && lines.Name == _name)
+            _joinLines = lines with { Name = name };
+        _name = name;
+        Hosting?.Rename(name);
+        _settings = _settings with { Name = name };
+        KeepSettings("the name");
     }
 
     // A key going down on the host screen opened again: every key is its, a line typed in or not.
@@ -162,22 +187,26 @@ public partial class Main
 
     // ------------------------------------------------------------ a guest
 
-    // A join by code: its service asked for the way to the host.
-    private void AskTheWay(JoinCode code)
+    // A join by code, or from the list: its service asked for the way to the host.
+    private void AskTheWay(JoinTarget target)
     {
         (_waysTried, _wayRefusal) = (0, null);
-        var (known, problem) = Lobby.Take(code);   // (a code on the join screen's been there; --join's not)
-        if (known is not { Service: { } service })
+        string? problem = null;
+        JoinCode? known = null;
+        if (target.Code is { } code)
+            (known, problem) = Lobby.Take(code);   // (a code on the join screen's been there; --join's not)
+        if ((known?.Service ?? target.Service) is not { } service)
         {
             Fail(problem!);
             return;
         }
+        var (which, listed) = known is not null ? (known.Code, false) : (target.Listed!.Id, true);
         _wayService = service.ToString();
         _askingStop = new CancellationTokenSource();
         var (id, key, password, own, stop) = (_playerId, KeyOf(_playerId), _joinTarget!.Password, IP.GetLocalAddresses(), _askingStop.Token);
-        _asking = Task.Run(() => LobbyJoin.Ask(service, code.Code, id, key, password, own, stop));
+        _asking = Task.Run(() => LobbyJoin.Ask(service, which, id, key, password, own, stop, listed));
         if (_waitsSince is null)
-            SetStatus($"Looking for the game with the code {code}...");
+            SetStatus(listed ? $"Joining {target}..." : $"Looking for the game with the code {target.Code}...");
     }
 
     // The join by code, each frame: the ways tried in turn, each its time, from the port the host's router was opened for.
@@ -262,6 +291,13 @@ public partial class Main
     /// </summary>
     private void FollowJoin()
     {
+        if (_pingAt is { } ping && Time.GetTicksMsec() >= ping)
+        {
+            _pingAt = null;
+            if (_connected && Multiplayer.MultiplayerPeer is ENetMultiplayerPeer enet && enet.GetPeer(1) is { } host)
+                Log($"The round trip to the host: {host.GetStatistic(ENetPacketPeer.PeerStatistic.RoundTripTime):0} ms"
+                    + (_joinTarget?.Listed is not { } listed ? "" : listed.Ping is { } said ? $" (the list said about {said})" : " (the list couldn't tell)"));
+        }
         if (_answering is { Answer.IsCompleted: true } done)
         {
             _answering = null;
@@ -285,7 +321,7 @@ public partial class Main
                     SetStatus(message);
                 _waitsSince ??= now;
                 _menu?.JoinWaits(message);
-                _tryAgainAt = now + (_joinTarget!.Code is null ? 5_000ul : now - _waitsSince < 60_000 ? 10_000ul : 30_000ul);
+                _tryAgainAt = now + (!_joinTarget!.ByLobby ? 5_000ul : now - _waitsSince < 60_000 ? 10_000ul : 30_000ul);
             }
             else if (_menu?.JoinNeedsPassword(message) == true)
             {
@@ -317,6 +353,6 @@ public partial class Main
 
     /// <summary>The report's account of the lobby.</summary>
     private object? LobbyReport() => _lobby is { } l
-        ? new { state = l.State.ToString(), code = l.Code, problem = l.Problem, may_not_work = l.MayNotWork }
-        : _joinTarget?.Code is not null ? new { tries = _waysTried } : null;
+        ? new { state = l.State.ToString(), code = l.Code, problem = l.Problem, may_not_work = l.MayNotWork, listing = l.Listing.ToString() }
+        : _joinTarget?.ByLobby == true ? new { tries = _waysTried } : null;
 }

@@ -42,6 +42,9 @@ internal sealed class LobbyStandIn : IDisposable
     public LobbyAddress Address { get; }
     public string Greeting { get; set; }
     public int GreetingStatus { get; set; } = 200;
+    /// <summary>What <c>GET /list</c> answers, and how often it was asked for.</summary>
+    public string List { get; set; } = "{\"games\":[]}";
+    public int ListAsked { get; private set; }
     /// <summary>How a WebSocket is answered instead of taken: 429.</summary>
     public int? Turned { get; set; }
     /// <summary>The questions not answered first.</summary>
@@ -88,7 +91,9 @@ internal sealed class LobbyStandIn : IDisposable
                 _callers.Add(new LobbyCaller(client, WebSocket.CreateFromStream(stream, true, null, TimeSpan.Zero), lines[0].Split(' ')[1]));
                 return;
             }
-            var body = Encoding.UTF8.GetBytes(Greeting);
+            bool list = lines[0].Split(' ')[1] == "/list";
+            ListAsked += list ? 1 : 0;
+            var body = Encoding.UTF8.GetBytes(list ? List : Greeting);
             stream.Write(Encoding.ASCII.GetBytes($"HTTP/1.1 {(key is null ? GreetingStatus : Turned)} So\r\nContent-Length: {body.Length}\r\nConnection: close\r\n\r\n"));
             stream.Write(body);
             client.Close();

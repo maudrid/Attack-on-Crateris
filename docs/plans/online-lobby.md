@@ -1,6 +1,6 @@
 # Online lobby: join codes, then a list of open games
 
-**Status:** being built. Kick and ban (item 0), the service with codes only (item 2), the game's side of it (item 3), codes on the game's screens (item 4) and the password with the players' keys (item 5) are built, and the trial (item 1) is done and works. On 2026-12-30 the owner asked for the whole of it ("finish the whole feature"): the items go on without a stop between them, the questions still open answered as recommended; only putting the service on Cloudflare still waits for their yes and their sign-in. The owner chose on 2026-12-30: codes through a Cloudflare Durable Object, the game staying on ENet; and asked for a list of open games from the same service, with two choices for the host: advertise the game or not, protect it with a password or not; and for the host to kick or ban a player, with `/kick` and `/ban` in the chat, a ban for good or for a time. They have a Cloudflare account for it. The same day they added: the service's address can be set by the player, the list shows a ping, and advertising doesn't wait for the UQM community or a lawyer.
+**Status:** being built. Kick and ban (item 0), the service with codes only (item 2), the game's side of it (item 3), codes on the game's screens (item 4), the password with the players' keys (item 5), and advertising with the list (item 6) are built, and the trial (item 1) is done and works. On 2026-12-30 the owner asked for the whole of it ("finish the whole feature"): the items go on without a stop between them, the questions still open answered as recommended; only putting the service on Cloudflare still waits for their yes and their sign-in. The owner chose on 2026-12-30: codes through a Cloudflare Durable Object, the game staying on ENet; and asked for a list of open games from the same service, with two choices for the host: advertise the game or not, protect it with a password or not; and for the host to kick or ban a player, with `/kick` and `/ban` in the chat, a ban for good or for a time. They have a Cloudflare account for it. The same day they added: the service's address can be set by the player, the list shows a ping, and advertising doesn't wait for the UQM community or a lawyer.
 
 ## Goal
 
@@ -12,7 +12,7 @@ Joining by address stays, and needs no service.
 
 ## The host's two choices
 
-Made on the host screen ("The screens"), which shows whenever a game is hosted from the main menu: New Game's Host, a save picked on Load Game, and Super Melee (only the password there, until its chat has the commands to kick and ban with: see "Kick and ban").
+Made on the host screen ("The screens"), which shows whenever a game is hosted from the main menu: New Game's Host, a save picked on Load Game, and Super Melee.
 
 | | No password | Password |
 | --- | --- | --- |
@@ -138,7 +138,7 @@ Typed by the host in the chat line (T; `docs/plans/chat.md`):
 - **By code or from the list,** a banned player is refused before the host's address is given to them ("How it works", step 3).
 - **T opens the line for a host who's alone** too, for the commands: today it says there's no one to write to, and Enter on an ordinary message then says that instead. So does a host whose only guest is still watching the intro, whom `/kick` and `/ban` can name though they aren't in the chat yet.
 - **Where T doesn't open the chat** (the save screen, "Really Quit?", the intro, the lander's report and so on) there are no commands either.
-- **Super Melee** has chat since 2026-12-30 (`chat.md`'s item 3), but not the commands; until it has them a Super Melee can't be advertised, as the host couldn't put a stranger out.
+- **Super Melee** has chat since 2026-12-30 (`chat.md`'s item 3), and since item 6 its host has the commands too, but `/allow`, as no one's ships are kept there.
 
 **Later commands (the owner, 2026-12-30): `/set SETTING VALUES`**, the host changing a setting of the game from the chat. Not part of item 0, but item 0 is built for it: each command is an entry in one table (its name, who may use it, what each of its words may be, what it does), and the completing, `/help`, the answers and the refusals work from that table, so a command added later has them all.
 
@@ -226,7 +226,6 @@ Codes first (items 1 to 4), then the list (5 and 6), then `/set` and the documen
    - What's said on the WebSockets, for item 3's game side: `server/lobby/README.md`, "What's said"; what's taken of it: `src/messages.ts`. The lobby itself: `src/lobby.ts`; the way in, with the limits before it: `src/index.ts`, `wrangler.jsonc`.
    - Tests: `npm test` there, in half a minute and without Cloudflare: inside its runtime, and the service under `wrangler dev` with a host and guests over real sockets.
    - Read so: a code is 6 of 28 letters and digits, no vowels and none that looks like another; a host's refusal is a word of the game's own ("banned", "starting"), passed on as it is; a game's public address has to be the one the service sees it at, so that no one can turn others' games on a stranger's address (a player whose games' traffic leaves by another address than their web traffic, as with some VPNs, can't use codes); the host's game is told the guest's address with the question whether to let them in, so an address ban holds before the host's is given out; the places on the home network are told only to two seen at one address, or both on the service's own home network; a web page can't use it (an `Origin` is refused); addresses are IPv4 (another form can be added beside).
-   - Left for item 6, where they're first used: players' places and pings, and the setting that turns them off.
 
 3. **The game's side, without screens (M).** Built (2026-12-31). A STUN client, a lobby client for whatever service address it's given (http only close to home; the one form of an address), the greeting before STUN for host and guest, the order addresses are tried in; and in the game itself, from the command line: `--lobby ADDRESS` for a host, `--join CODE@ADDRESS` for a guest. Where:
    - `src/Crateris.Core/Net/`: `LobbyAddress.cs` (an address, a code), `Stun.cs`, `LobbyLine.cs` (the greeting and the WebSocket), `LobbyHost.cs`, `LobbyJoin.cs`, `LobbyMessages.cs`, `NetPlaces.cs`. In the game: `game/scripts/MainLobby.cs`. The bans and the tokens at the host: `HostConnections.Judge` and `RefuseToken`. Protocol 67: the hello's token.
@@ -245,7 +244,10 @@ Codes first (items 1 to 4), then the list (5 and 6), then `/set` and the documen
    - **Loading a save:** a connection that has proved itself once isn't asked again.
    - Tests: `DoorTests`, `HostScreenTests`, `JoinScreenTests`, `JoinScreenDrawingTests`, `LobbyTests`; `tools/test_codes.py`'s `password`, `before-play` (all from the menus) and `another-key`.
    - Read so: a password is 8 characters to 64 bytes; it's logged only as "set" or "none"; a ship's key is asked about in a story game alone, as Super Melee keeps no one's ship.
-6. **Advertising and the list (M).** The service's setting that turns places and ping off; the host screen's Advertise line, for a Super Melee only once its chat has the commands (question 6); the service's list, with the ping estimated; the Join a game screen with the list, before today's join screen; the real ping logged beside the estimate.
+6. **Advertising and the list (M).** Built (2026-12-31, protocol 67 still, the service's version 1). The host screen's Advertise line, with the name asked for; `--advertise` for `--host` and `--melee`; the service's list with the estimated ping and the continent (`PLACES`, `HIDE` and `LIST_LIMIT` in its settings); the list of open games before the join screen; the commands in Super Melee's chat; the real round trip logged beside the estimate, 10 seconds after joining. Where:
+   - `src/Crateris.Core/Net/LobbyList.cs` (a listed game, and asking for the list), `LobbyHost.cs` (`List`, `Listing`), `Session/GameList.cs` (the list's lines, keys and words; when it's asked for) in `JoinScreen.cs` (`JoinState.List`), `Session/HostRoster.cs` (who's known, kicked and banned, for both kinds of host), `HostScreen.cs`; `GameListDrawing.cs`; in the game `MainLobby.cs` and `MainMenuFlow.cs`.
+   - Read so: without a service to ask, Join opens the join screen as before. The game lit going from the list, the light goes to Refresh, never on to another game. A name is one the player chose if it's typed, in Setup, or from `--name`; the system's user name isn't. A melee's host has every command but `/allow`.
+   - Tests: `GameListTests`, `HostScreenTests`, `LobbyTests`, `MeleeGuestTests`, `CommandTests`, the service's own; `tools/test_codes.py`'s `list` (advertised, joined from the menu with a password, gone with its host).
 7. **`/set` (S to M).** After item 6; which settings, the owner says then.
 8. **Documents (S).** `docs/how-to-try/online.md`, the design's network rows, the README, the release notes.
 

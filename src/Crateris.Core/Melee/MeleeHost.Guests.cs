@@ -68,18 +68,22 @@ public sealed partial class MeleeHost
     /// <summary>The host's player id: nobody else joins with it.</summary>
     public string HostId { get; init; } = "";
 
-    private readonly string _hostName = "The host";
+    private string _hostName = "The host";
 
     /// <summary>The host's name, as the guests see it.</summary>
     public string HostName
     {
         get => _hostName;
-        init
-        {
-            _hostName = value;
-            _table = _table with { Players = _table.Players.Select(p => p.Number == MeleeTable.Host ? p with { Name = value } : p).ToArray() };
-        }
+        init => Rename(value);
     }
+
+    public void Rename(string name)
+    {
+        _hostName = name;
+        _table = _table with { Players = _table.Players.Select(p => p.Number == MeleeTable.Host ? p with { Name = name } : p).ToArray() };
+    }
+
+    public LobbyGame? Listed => new(LobbyGame.NameOf(HostName), GameMode.Melee, 0, _guests.Count + 1, MaxPlayers, _connections.Door.Password is not null, Version);
 
     /// <summary>The name of a second player at the host's keyboard, or null (<see cref="MeleePlayer.Second"/>).</summary>
     public string? SecondName
@@ -299,6 +303,20 @@ public sealed partial class MeleeHost
 
     public HostConnections Connections => _connections;
 
+    // The host's commands (docs/plans/online-lobby.md, "Kick and ban").
+    private readonly HostRoster _roster;
+
+    public bool KeepsShips => false;
+    public IReadOnlyList<NamedPlayer> Players(bool gone) => _roster.Players(gone);
+    public IReadOnlyList<NamedPlayer> Banned => _roster.Banned;
+    public IReadOnlyList<string>? Called(string name, bool unclear) => _roster.Whose(name, unclear);
+    public string? BansProblem => _roster.BansProblem;
+    public IReadOnlyList<string> BanLines => _roster.BanLines;
+    public IReadOnlyList<string> Kick(string id) => _roster.Kick(id);
+    public IReadOnlyList<string> Ban(string id, TimeSpan? time) => _roster.Ban(id, time);
+    public IReadOnlyList<string> Unban(string id) => _roster.Unban(id);
+    public IReadOnlyList<PutOutGuest> TakePutOut() => _roster.TakePutOut();
+
     /// <summary>
     /// A guest says hello: into the melee, watching (rule 25), whatever
     /// phase it's in; or refused, for its version, its id or name, a ban, a player
@@ -307,6 +325,8 @@ public sealed partial class MeleeHost
     /// </summary>
     public Protocol.Welcome? Hello(long peer, byte[] packet)
     {
+        if (_roster.Closing(peer))
+            return null;   // put out by the host, its connection closing
         if (Protocol.HandshakeVersion(packet) is int version)
         {
             if (InGame(peer))
@@ -343,6 +363,7 @@ public sealed partial class MeleeHost
         var guest = new Guest(_nextNumber++, id, name) { Others = _revision };
         _guests[peer] = guest;
         _connections.Admit(peer, id);
+        _roster.Meet(peer, id, name);
         var player = new MeleePlayer(guest.Number, name);
         _table = _table with { Players = _table.Players.Append(player).ToArray() };
         Log($"{name} ({id}): in the melee as player {guest.Number}");
@@ -377,6 +398,7 @@ public sealed partial class MeleeHost
     /// </summary>
     public void GuestLeft(long peer)
     {
+        _roster.Parted(peer);
         _connections.Players.Remove(peer);
         _connections.Forget(peer);
         _chat.Forget(peer);

@@ -7,6 +7,9 @@
 // (at your option) any later version.
 
 using System;
+using Crateris.Core.Net;
+using System.Threading.Tasks;
+using System.Threading;
 using System.Collections.Generic;
 using System.Linq;
 using Crateris.Core.Session;
@@ -88,6 +91,7 @@ public partial class Main
         menu.JoinLines = _joinLines ?? (_settings.JoinAddress, JoinLinePort, _name);
         menu.Joystick = _saveView.Joystick;
         menu.Lobby = () => Lobby;
+        menu.AskList = service => Task.Run(() => LobbyList.Ask(service, CancellationToken.None));
         menu.NewSetup = NewSetupScreen;   // Setup (stage 6a item 7)
         _menu = menu;
         ++_menuVisits;
@@ -110,6 +114,8 @@ public partial class Main
         // The join screen's game welcomed by the host (stage 6a item 6): the menu done at once, the game showing.
         if (_connected && GuestGame && menu.JoinAccepted())
             Log($"The join screen: welcomed: {_welcome?.Message}");
+        if (menu.Join is { } listing && listing.Tick(Time.GetTicksMsec() / 1000.0) && listing.State == JoinState.List)
+            Log($"The join screen: {listing.Describe()}");
         if (menu.Phase != MainMenuPhase.Done)
         {
             MenuScriptStep(menu);
@@ -275,8 +281,9 @@ public partial class Main
                 Log("The join screen: the connection given up");
                 EndGame(null, 0);
                 break;
+            case JoinPress.Back:
             case JoinPress.Leave:
-                Log("The join screen closed: back to the main menu");
+                Log(did == JoinPress.Back ? "The join screen: back to the list" : "The join screen closed: back to the main menu");
                 if (Hosting is not null || GuestGame)
                     EndGame(null, _failure is null ? 0 : 1);
                 break;
@@ -638,7 +645,7 @@ public partial class Main
         script_left = _options.MenuScript is { } script ? script.Steps.Count - _menuStep : 0,
         // The join screen (stage 6a item 6): as it stands, if it's up, and the last refusal or failure it said.
         join = _menu?.Join is { } j
-            ? new { state = j.State.ToString(), focus = j.Focus.ToString(), address = j.Address, port = j.PortText, name = j.Name, said = j.Message }
+            ? new { state = j.State.ToString(), focus = j.Focus.ToString(), address = j.Address, port = j.PortText, name = j.Name, said = j.Message, games = j.List?.Games.Count }
             : null,
         join_said = _joinSaid,
         // The host screens shown, and the one up.

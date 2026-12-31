@@ -1335,7 +1335,7 @@ public partial class Main : Node2D
     }
 
     // The guests the host has put out (/kick, /ban): each told, and its connection closed once that has got there.
-    private void PutOutGuests(HostSession host)
+    private void PutOutGuests(IHosted host)
     {
         foreach (var (peer, banned, until) in host.TakePutOut())
         {
@@ -1459,9 +1459,9 @@ public partial class Main : Node2D
     {
         var target = _joinTarget!;
         _answers = 0;
-        if (target.Code is { } code)
+        if (target.ByLobby)
         {
-            AskTheWay(code);
+            AskTheWay(target);
             return;
         }
         var peer = new ENetMultiplayerPeer();
@@ -1577,7 +1577,8 @@ public partial class Main : Node2D
         _way = null;   // (there: a code's other ways aren't tried)
         if (welcome.Mode == GameMode.Melee)
         {   // Super Melee (stage 6d item 8), not a story
-            (_welcome, _inputDelay, _connected, _status) = (welcome, welcome.InputDelayFrames, true, $"Playing in the game at {_joinTarget}.");
+            (_welcome, _inputDelay, _connected, _status) = (welcome, welcome.InputDelayFrames, true, $"Playing in {_joinTarget!.Game}.");
+            _pingAt = Time.GetTicksMsec() + PingAfter;
             JoinMelee(welcome);
             return;
         }
@@ -1590,7 +1591,8 @@ public partial class Main : Node2D
         _inputDelay = _welcome.InputDelayFrames;
         _connected = true;
         _introJoinAsked = false;
-        _status = $"Playing in the game at {_joinTarget}.";
+        _status = $"Playing in {_joinTarget!.Game}.";
+        _pingAt = Time.GetTicksMsec() + PingAfter;
         // The rejoin after the host's load (stage 6a item 4) says so with what came of it.
         _player?.Notify(_rejoiningLoad ? $"{Protocol.LoadedNotice} {_welcome.Message}" : _welcome.Message);
         _rejoiningLoad = false;

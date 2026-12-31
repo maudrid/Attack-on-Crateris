@@ -21,7 +21,23 @@ export interface Place {
 	local: string[];
 }
 
+/** What a listed game says of itself. */
+export interface Game {
+	/** The host's name. */
+	name: string;
+	kind: "story" | "melee";
+	/** The year in a story game. */
+	year?: number;
+	players: number;
+	seats: number;
+	password: boolean;
+	/** The version of what the games say to each other: another's can't be joined. */
+	protocol: number;
+}
+
 export type HostSays =
+	| { type: "list"; game: Game }
+	| { type: "unlist" }
 	| { type: "host"; place: Place; code?: string; secret?: string }
 	| { type: "newcode" }
 	| { type: "ask"; token: string; number: string; salt: string; service: string }
@@ -29,6 +45,7 @@ export type HostSays =
 
 export type GuestSays =
 	| { type: "join"; code: string }
+	| { type: "join"; game: string }
 	| { type: "player"; player: string; key: string }
 	| { type: "proof"; proof: string }
 	| { type: "place"; place: Place };
@@ -48,6 +65,7 @@ function read(text: string | ArrayBuffer): Said | null {
 const matches = (value: unknown, form: RegExp): value is string => typeof value === "string" && form.test(value);
 
 const TOKEN = /^[\w-]{22}$/;
+const LISTED = /^[\w-]{11}$/;
 const HASH = /^[0-9a-f]{64}$/;
 
 /** Whether an address is of a home network, or this computer's own. */
@@ -84,6 +102,21 @@ function place(value: unknown): Place | null {
 	return { address: at, ...(router !== undefined && { router: router as number }), local: near as string[] };
 }
 
+const isCount = (n: unknown, most: number): n is number => Number.isInteger(n) && (n as number) >= 0 && (n as number) <= most;
+
+/** The longest name shown in the list, in characters. */
+export const MOST_NAME = 32;
+
+function game(value: unknown): Game | null {
+	if (typeof value !== "object" || value === null) return null;
+	const { name, kind, year, players, seats, password, protocol } = value as Said;
+	// (Letters, marks, numbers, signs and plain spaces; nothing that isn't seen.)
+	if (!matches(name, /^[^\p{C}\p{Zl}\p{Zp}]+$/u) || [...name].length > MOST_NAME || name.trim() !== name) return null;
+	if ((kind !== "story" && kind !== "melee") || !(year === undefined || isCount(year, 9999)) || typeof password !== "boolean") return null;
+	if (!isCount(players, 99) || !isCount(seats, 99) || !isCount(protocol, 999999)) return null;
+	return { name, kind, ...(year !== undefined && { year }), players, seats, password, protocol };
+}
+
 /** A host's message, or null for what isn't one. */
 export function fromHost(text: string | ArrayBuffer): HostSays | null {
 	const said = read(text);
@@ -96,6 +129,12 @@ export function fromHost(text: string | ArrayBuffer): HostSays | null {
 		}
 		case "newcode":
 			return { type: "newcode" };
+		case "list": {
+			const listed = game(said.game);
+			return listed && { type: "list", game: listed };
+		}
+		case "unlist":
+			return { type: "unlist" };
 		case "ask": {
 			const { token, number, salt, service } = said;
 			return matches(token, TOKEN) && matches(number, /^[0-9a-f]{32}$/) && matches(salt, /^[0-9a-f]{32}$/) && matches(service, /^[!-~]{1,300}$/)
@@ -119,6 +158,7 @@ export function fromGuest(text: string | ArrayBuffer): GuestSays | null {
 	const said = read(text);
 	switch (said?.type) {
 		case "join":
+			if (matches(said.game, LISTED)) return { type: "join", game: said.game };
 			return typeof said.code === "string" ? { type: "join", code: said.code } : null;
 		case "player":
 			return matches(said.player, HASH) && matches(said.key, HASH) ? { type: "player", player: said.player, key: said.key } : null;

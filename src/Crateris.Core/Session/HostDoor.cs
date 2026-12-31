@@ -29,6 +29,9 @@ public sealed class HostDoor
     /// <summary>Whether players may join yet: not while the host screen is up for the first time.</summary>
     public bool Open { get; set; } = true;
 
+    /// <summary>Whether the game is to be in its lobby service's list of open games, once players may join.</summary>
+    public bool Advertised { get; set; }
+
     /// <summary>The password, or null for none.</summary>
     public GamePassword? Password { get; private set; }
 

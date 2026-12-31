@@ -217,6 +217,30 @@ def case_screens(lab):
 
 
 @case()
+def case_list(lab):
+    # A game advertised, seen in the join screen's list and joined from there, its password asked for first; then gone from the list.
+    os.makedirs(lab.path("guest"))
+    os.makedirs(lab.path("late"))
+    for name in ("guest", "late"):
+        with open(lab.path(name + "/settings.json"), "w") as f:
+            json.dump({"lobby": LOBBY}, f)
+    host, _ = lab.host(3600, "--advertise", "--password", WORD)
+    guest = lab.game("guest", "h2", "--menu-script", f"key,select,right,select,wait:240,down,down,select,type:{WORD},select", "--name", "Guest", "--id", "guest-1", "--quit-after", "900")
+    guest.wait(timeout=90)
+    said = lab.report("guest")
+    listed = [l for l in said["log"] if re.search(r"The join screen: Join a game .*Host Story, 2155 1 of \d+ \S+ \S.* \*", l)]
+    lab.check(bool(listed), f"the guest sees the game in the list ({listed[:1] or [l for l in said['log'] if 'The join screen' in l][:4]})")
+    lab.check(any("The join screen: Host's game has a password." in l for l in said["log"]), "is asked for its password before it's joined")
+    lab.check(said["welcome"] == "Joined" and said["status"] == "Playing in Host's game.", f"and is in it ({said['welcome']}, {said['status']})")
+    lab.check(any("The round trip to the host: " in l for l in said["log"]), f"how far the host really is is logged ({[l for l in said['log'] if 'round trip' in l]})")
+    lab.stop(host)
+    time.sleep(2)
+    late = lab.game("late", "h2", "--menu-script", "key,select,right,select,wait:300,cancel", "--name", "Late", "--id", "guest-2", "--quit-after", "600")
+    late.wait(timeout=60)
+    lab.check(any("No open games right now." in l for l in lab.report("late")["log"]), "once its host has gone it's in the list no more")
+
+
+@case()
 def case_password(lab):
     # By code through the service and by address straight to the host, each without the password, with a wrong one and with it.
     _, code = lab.host(2400, "--password", WORD)
@@ -241,7 +265,7 @@ def case_before_play(lab):
     lab.game("host", "h1", "--menu-script", f"key,select,select,up,select,type:{WORD},select,wait:480,down,select", "--name", "Host", "--id", "host", "--saves", lab.path("saves"),
              "--quit-after", "3000", "--script", "none:2000")
     code = lab.said("host", r"The host screen's code: (\w{3} \w{3})@")
-    guest = lab.game("guest", "h2", "--menu-script", f"key,select,right,select,select,type:{code[1]}@{LOBBY},select,up,up,select,type:wrong horse,select,home,delete,delete,delete,delete,delete,type:correct,select",
+    guest = lab.game("guest", "h2", "--menu-script", f"key,select,right,select,select,select,type:{code[1]}@{LOBBY},select,up,up,select,type:wrong horse,select,home,delete,delete,delete,delete,delete,type:correct,select",
                      "--name", "Guest", "--id", "guest-1", "--quit-after", "1500")
     guest.wait(timeout=90)
     said = lab.report("guest")

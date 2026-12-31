@@ -189,6 +189,37 @@ public class JoinScreenDrawingTests
     }
 
     [ContentFact]
+    public void AdvertiseAndTheNameAskedForAreLinesOfTheHostScreen()
+    {
+        var d = TestContent.With(p => new HostScreenDrawing(UqmFont.Load(p, "font.player"), UqmFont.Load(p, "font.starcon")));
+        var s = new HostScreen(24642, null, new[] { "192.168.1.5", "10.0.0.7", "2001:db8:1234:5678:9abc:def0:1234:5678" }, upnp: true,
+            new LobbyUse(LobbyAddress.TryParse("lobby.example.org")), nameless: true);
+        s.CodeIs(LobbyState.Open, "K7M2QX", null, true);
+        s.UpnpAnswered(UpnpState.Opened, "100.64.0.1");
+        string[] Said() => d.Dialog(s).Texts.Select(Words).ToArray();
+        void Inside()
+        {
+            var drawn = d.Dialog(s);
+            int top = drawn.Rects.Max(r => r.Height == drawn.Rects.Max(o => o.Height) ? r.Y : 0), bottom = drawn.Rects.Max(r => r.Y + r.Height);
+            Assert.True(top >= 0 && bottom <= 240, $"{top} to {bottom}");
+            Assert.All(drawn.Texts, t => Assert.True(t.Layout.X + t.Layout.Width <= (UqmCanvas.ScreenWidth + HostScreenDrawing.Width) / 2 - 5
+                                                     && t.Layout.Y + t.Layout.Height <= bottom, $"{Words(t)}: {t.Layout}"));
+        }
+        Assert.Contains("[No]  Yes", Said());
+        Assert.DoesNotContain(HostScreen.NameLabel, Said());
+        s.Press(TextKey.Down);
+        s.Press(TextKey.Right);
+        Assert.Contains("No  [Yes]", Said());
+        Assert.Contains(HostScreen.NameLabel, Said());
+        Inside();
+        s.Press(null, new string('w', 32));
+        Inside();
+        s.Press(TextKey.Select);
+        Assert.Contains(Said(), t => t.StartsWith("www", StringComparison.Ordinal));
+        Inside();
+    }
+
+    [ContentFact]
     public void TheGamesPasswordHasItsOwnBox()
     {
         var d = TestContent.With(p => new JoinScreenDrawing(UqmFont.Load(p, "font.player"), UqmFont.Load(p, "font.starcon")));

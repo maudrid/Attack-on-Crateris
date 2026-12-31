@@ -14,8 +14,8 @@ namespace Crateris.Core.Melee;
 // The chat between a melee's players (docs/plans/chat.md, item 3), this computer's side: a story game's own (PlayerChat).
 public abstract partial class MeleeSession
 {
-    /// <summary>The chat at this computer: one line for all who play at it; no commands yet.</summary>
-    public PlayerChat Chat { get; } = new() { Commands = ChatCommands.None };
+    /// <summary>The chat at this computer: one line for all who play at it, with the commands of a story game's (but for a ship's, as a melee keeps none).</summary>
+    public PlayerChat Chat { get; } = new();
 
     /// <summary>
     /// Whether T is the chat's: anywhere in the melee, the host's pause and
@@ -27,27 +27,26 @@ public abstract partial class MeleeSession
         && (Paused || !(_exitKey || Pick is { QuitDue: true }))
         && !(Phase == MeleePhase.Setup && Setup.State == MeleeSetupState.Name);
 
-    /// <summary>T: the chat's line opens (<see cref="ChatHasKey"/>), and has the keys till it closes. Refused in words with no one else in the melee.</summary>
+    /// <summary>T: the chat's line opens (<see cref="ChatHasKey"/>), and has the keys till it closes; for a host who's alone too, for the commands (a message's Enter then says there's no one to write to).</summary>
     public void OpenChat()
     {
-        if (!ChatHasKey)
-            return;
-        if (Hosted)
+        if (ChatHasKey)
             Chat.Open();
-        else
-            RefuseChat(PlayerChat.Alone);
     }
 
     /// <summary>A key for the chat's line, and the characters typed with it (<see cref="PlayerChat.Press"/>).</summary>
     public void PressChat(TextKey? key, string? typed)
     {
-        switch (Chat.Press(key, typed))
+        switch (Chat.Press(key, typed, alone: !Hosted))
         {
             case PlayerChat.Pressed.Refused:
                 FailureSound();
                 break;
             case PlayerChat.Pressed.TooFast:
                 RefuseChat(PlayerChat.TooSoon);
+                break;
+            case PlayerChat.Pressed.NoOne:
+                RefuseChat(PlayerChat.Alone);
                 break;
         }
     }

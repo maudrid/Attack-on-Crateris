@@ -47,6 +47,8 @@ public sealed partial class MeleeHost : MeleeSession, IHosted
         _kit = kit;
         _seed = seed ?? (() => unchecked((uint)Environment.TickCount64));
         _connections = new HostConnections(this, Log);
+        _roster = new HostRoster(_connections, _chat) { Log = Log, Leave = GuestLeft, AtPassword = "with Net... on the setup screen" };
+        Chat.Commands = new ChatCommands(this);
         OpenTable();
     }
 

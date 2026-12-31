@@ -80,6 +80,9 @@ public sealed record LobbyAddress
     /// <summary>One of its WebSockets ("host", "join").</summary>
     internal Uri Socket(string which) => new($"{(Plain ? "ws" : "wss")}://{Where}/{which}");
 
+    /// <summary>Its list of open games.</summary>
+    internal Uri List => new($"{(Plain ? "http" : "https")}://{Where}/list");
+
     private string Where => $"{Name}{(Port is { } p ? $":{p}" : "")}{Path}";
 }
 

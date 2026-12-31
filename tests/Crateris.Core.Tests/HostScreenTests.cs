@@ -49,7 +49,7 @@ public class HostScreenTests
         Assert.Equal(new[]
         {
             "Hosting your game", "Code: no lobby service set", "On your network: 192.168.1.5:24642, [2001:db8::5]:24642",
-            "On the internet: asking the router...", "Password: none", "Play", JustAddress,
+            "On the internet: asking the router...", "Advertise: no", "Password: none", "Play", JustAddress,
         }, s.Lines());
         s.UpnpAnswered(UpnpState.Opened, "203.0.113.9");
         Assert.Equal((UpnpState.Opened, "203.0.113.9"), (s.Upnp, s.ExternalAddress));
@@ -75,7 +75,7 @@ public class HostScreenTests
         Assert.Equal(UpnpState.Off, off.Upnp);
         off.UpnpAnswered(UpnpState.Opened, "1.2.3.4");   // not asked: nothing
         Assert.Equal(UpnpState.Off, off.Upnp);
-        Assert.Equal(new[] { "Hosting your game", "Code: no lobby service set", "On your network: no address found", "On the internet: UPnP is off", "Password: none", "Play", JustAddress,
+        Assert.Equal(new[] { "Hosting your game", "Code: no lobby service set", "On your network: no address found", "On the internet: UPnP is off", "Advertise: no", "Password: none", "Play", JustAddress,
             "For friends on the internet, forward UDP port 7 on your router by hand." }, off.Lines());
         var asking = new HostScreen(7, null, Array.Empty<string>(), upnp: true);
         asking.UpnpAnswered(UpnpState.Asking);   // not an answer
@@ -95,7 +95,7 @@ public class HostScreenTests
         Assert.Equal(said, HostScreen.UpnpText(7, UpnpState.Opened, external));
         var s = new HostScreen(7, null, Array.Empty<string>(), upnp: true, Own);
         s.UpnpAnswered(UpnpState.Opened, external);
-        Assert.Equal(new[] { "On the internet: not by address", "Password: none", "Play", CodeOrAddress, $"{said} Friends there need the code, or Tailscale or ZeroTier." }, s.Lines().Skip(3));
+        Assert.Equal(new[] { "On the internet: not by address", "Advertise: no", "Password: none", "Play", CodeOrAddress, $"{said} Friends there need the code, or Tailscale or ZeroTier." }, s.Lines().Skip(3));
         s.CodeIs(LobbyState.None, null, "Why not.", false);
         Assert.Equal(new[] { JustAddress, "Why not.", $"{said} Friends there need Tailscale or ZeroTier." }, s.Notes());
     }
@@ -168,7 +168,7 @@ public class HostScreenTests
         var door = new HostDoor();
         var s = new HostScreen(7, null, Array.Empty<string>(), upnp: false, Own, door);
         Assert.Equal((true, false, HostWidget.Play, false), (s.Up, s.Again, s.Focus, door.Open));
-        Assert.Equal(HostPress.Changed, s.Press(TextKey.Down));   // round the two
+        Assert.Equal(HostPress.Changed, s.Press(TextKey.Up));
         Assert.Equal((HostWidget.Password, "none"), (s.Focus, s.PasswordText));
         s.Press(TextKey.Select);
         Assert.Equal(HostScreen.PasswordHint, Assert.Single(s.Notes()));
@@ -259,5 +259,119 @@ public class HostScreenTests
         s.Press(TextKey.Down);
         s.Press(TextKey.Select);
         Assert.Null(door.Password);
+    }
+
+    private const string AnyoneJoins = "Anyone can see and join your game, and those who do can learn your internet address.",
+        AnyoneSees = "Anyone can see your game. Only those who know the password can join.";
+
+    [Fact]
+    public void AdvertiseIsAskedForWithAWordOnWhatItComesToAndHoldsWithPlay()
+    {
+        var door = new HostDoor();
+        var s = new HostScreen(7, null, Array.Empty<string>(), upnp: false, Own, door);
+        Assert.Equal(new[] { HostWidget.Advertise, HostWidget.Password, HostWidget.Play }, s.Widgets);
+        s.Press(TextKey.Down);   // round to the first
+        Assert.Equal((HostWidget.Advertise, CodeOrAddress), (s.Focus, s.Notes()[0]));
+        foreach (var key in new[] { TextKey.Left, TextKey.Right, TextKey.Select })
+        {
+            bool was = s.Advertise;
+            Assert.Equal(HostPress.Changed, s.Press(key));
+            Assert.Equal(!was, s.Advertise);
+        }
+        Assert.Equal(AnyoneJoins, s.Notes()[0]);
+        Assert.Contains("Advertise: yes", s.Lines());
+        s.Press(TextKey.Down);
+        s.Press(TextKey.Select);
+        s.Press(null, "correct horse");
+        s.Press(TextKey.Select);
+        Assert.Equal(AnyoneSees, s.Notes()[0]);
+        Assert.False(door.Advertised);
+        s.Press(TextKey.Down);
+        Assert.Equal(HostPress.Leave, s.Press(TextKey.Select));
+        Assert.Equal((true, true, "correct horse"), (door.Advertised, door.Open, door.Password?.Word));
+        Assert.Null(s.TakeName());
+
+        // Opened again: as it holds, Esc leaving it so; and the service's no.
+        s.Reopen();
+        s.Press(TextKey.Down);
+        s.Press(TextKey.Left);
+        Assert.False(s.Advertise);
+        s.Press(TextKey.Cancel);
+        Assert.True(door.Advertised);
+        s.Reopen();
+        Assert.True(s.Advertise);
+        Assert.True(s.CodeIs(LobbyState.Open, "K7M2QX", null, false, LobbyListing.Hidden));
+        Assert.False(s.CodeIs(LobbyState.Open, "K7M2QX", null, false, LobbyListing.Hidden));
+        Assert.Equal(new[] { AnyoneSees, LobbyHost.NotListed(LobbyListing.Hidden)! }, s.Notes().Take(2));
+        s.Press(TextKey.Down);
+        s.Press(TextKey.Right);
+        s.Press(TextKey.Up);
+        s.Press(TextKey.Select);
+        Assert.False(door.Advertised);
+    }
+
+    [Fact]
+    public void WithoutACodeAGameIsntAdvertised()
+    {
+        foreach (var lobby in new[] { new LobbyUse(), new LobbyUse(Own.Own, LobbyUse.OffInSetup), new LobbyUse(LobbyAddress.TryParse("http://localhost:8787")), Own })
+        {
+            var s = new HostScreen(7, null, Array.Empty<string>(), upnp: true, lobby);
+            s.CodeIs(LobbyState.None, null, "The lobby service doesn't answer.", false);
+            s.Press(TextKey.Down);
+            var heard = new List<MenuSound>();
+            Assert.Equal(HostPress.Changed, s.Press(TextKey.Select, null, heard.Add));
+            Assert.Equal(new[] { MenuSound.Success, MenuSound.Failure }, heard);
+            Assert.Equal((false, "Your game can't be advertised without a code."), (s.Advertise, s.Notes()[0]));
+            s.Press(TextKey.Up);
+            Assert.Equal(JustAddress, s.Notes()[0]);
+        }
+    }
+
+    [Fact]
+    public void WhoeverNeverChoseANameIsAskedForOneFirst()
+    {
+        var door = new HostDoor();
+        var s = new HostScreen(7, null, Array.Empty<string>(), upnp: false, Own, door, nameless: true);
+        Assert.DoesNotContain(HostWidget.Name, s.Widgets);
+        s.Press(TextKey.Down);
+        s.Press(TextKey.Right);
+        Assert.Equal((HostWidget.Name, "", HostScreen.NameHint), (s.Focus, s.Entry!.Text, Assert.Single(s.Notes())));
+        // No name, no game in the list.
+        s.Press(TextKey.Select, "  ");
+        Assert.NotNull(s.Entry);
+        Assert.StartsWith("Type a name.", Assert.Single(s.Notes()));
+        s.Press(TextKey.Cancel);
+        Assert.Equal((false, HostWidget.Advertise, null), (s.Advertise, s.Focus, s.Entry));
+        s.Press(TextKey.Right);
+        s.Press(null, " Zel  nick\u200b ");
+        s.Press(TextKey.Select);
+        Assert.Equal(("Zel nick", true), (s.Name, s.Advertise));
+        // Typed again and given up: as it was.
+        s.Press(TextKey.Select);
+        s.Press(TextKey.Cancel, "x");
+        Assert.Equal(("Zel nick", true), (s.Name, s.Advertise));
+        Assert.Contains("Advertise: yes, as Zel nick", s.Lines());
+        Assert.Null(s.TakeName());
+        s.Press(TextKey.Cancel);
+        s.Press(TextKey.Select);
+        Assert.Equal(("Zel nick", null), (s.TakeName(), s.TakeName()));
+        // It's theirs: not asked for again.
+        s.Reopen();
+        Assert.DoesNotContain(HostWidget.Name, s.Widgets);
+    }
+
+    [Fact]
+    public void ANameChosenWithAdvertiseTurnedOffAgainIsntTaken()
+    {
+        var s = new HostScreen(7, null, Array.Empty<string>(), upnp: false, Own, nameless: true);
+        s.Press(TextKey.Down);
+        s.Press(TextKey.Right);
+        s.Press(TextKey.Select, "Zelnick");
+        s.Press(TextKey.Up);
+        s.Press(TextKey.Left);
+        Assert.False(s.Advertise);
+        s.Press(TextKey.Cancel);
+        s.Press(TextKey.Select);
+        Assert.Null(s.TakeName());
     }
 }

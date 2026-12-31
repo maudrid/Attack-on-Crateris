@@ -83,12 +83,14 @@ public sealed partial class MeleeGuestTests
     public void TIsTheChatsAnywhereInAMeleeButInATeamsNameAndUnderReallyQuit()
     {
         var t = new Table();
-        // Nobody else in it: said, once however often it's asked, and no line.
+        // Nobody else in it: the line opens, for the commands, and a message's Enter is told so, its text kept.
         Assert.True(t.Host.ChatHasKey);
         t.Host.OpenChat();
-        t.Host.OpenChat();
-        Assert.Null(t.Host.Chat.Entry);
+        t.Host.PressChat(null, "hello?");
+        t.Host.PressChat(TextKey.Select, null);
+        Assert.Equal("hello?", t.Host.Chat.Entry?.Text);
         Assert.Equal(PlayerChat.Alone, t.Host.Line);
+        t.Host.PressChat(TextKey.Cancel, null);
         var ann = t.Join("Ann");
         Assert.False(ann.Melee.ChatHasKey);   // black: nothing's known of the melee yet
         ann.Melee.OpenChat();
@@ -178,7 +180,10 @@ public sealed partial class MeleeGuestTests
         t.Leave(ann);
         t.Host.Heard.Take();
         t.Host.OpenChat();
+        t.Host.PressChat(null, "gone?");
+        t.Host.PressChat(TextKey.Select, null);
         Assert.StartsWith(PlayerChat.Alone, t.Host.Line!.Split('\n')[^1]);
+        t.Host.PressChat(TextKey.Cancel, null);
         Assert.Empty(t.Host.Heard.Take());   // else it would sound as the pause ends
         Assert.NotEmpty(t.Host.Chat.Shown);
         t.Run(24 * 11);
@@ -283,18 +288,44 @@ public sealed partial class MeleeGuestTests
     }
 
     [Fact]
-    public void ABannedPlayerIsKeptOutOfAMeleeTooWhichHasNoCommandsYet()
+    public void TheHostKicksAndBansInAMeleeInABattleToo()
     {
         var (t, ann) = InPick();
-        t.Host.Connections.Bans.Add("bob", "Bob", null, null, out _);
-        var refused = t.Hello(300, "bob", "Bob");
-        Assert.Equal((JoinResult.Banned, GameMode.Melee), (refused.Result, refused.Mode));
-        Assert.False(t.Host.InGame(300));
-        // A command's line isn't sent, but answered: there are none.
+        var bob = t.Join("Bob");
+        t.Settle();
+        Assert.Equal(new LobbyGame("Hal", GameMode.Melee, 0, 3, t.Host.MaxPlayers, false, Protocol.Version), t.Host.Listed);
+        Assert.DoesNotContain(new ChatCommands(t.Host).Run("/help").Lines, l => l.StartsWith("/allow"));   // (no one's ship is kept)
         Write(ann.Melee, "/kick Hal");
-        Write(t.Host, "/help");
-        Assert.Equal(0, Relay(t));
-        foreach (var melee in new MeleeSession[] { ann.Melee, t.Host })
-            Assert.Equal(new[] { ChatMessage.Notice("There are no commands in Super Melee yet.") }, melee.Chat.TakeAnswers());
+        Assert.Equal(new[] { ChatMessage.Notice("Only the host can use /kick.") }, ann.Melee.Chat.TakeAnswers());
+
+        // Ann, who has the top side: out as one who left, her side the computer's, and everyone's told.
+        t.Play("fire,until:battle,none:20", "right,fire,until:battle,none:20");
+        Write(t.Host, "/kick ann");
+        ann.Gone = true;
+        Assert.Equal(1, Relay(t));
+        Assert.Equal(new[] { ": Ann was removed by the host." }, Read(bob.Melee));
+        Assert.Equal(new[] { new PutOutGuest(ann.Peer, false, null) }, t.Host.TakePutOut());
+        Assert.False(t.Host.InGame(ann.Peer));
+        Assert.True(t.Host.Battle!.Sides[Top].Computer);
+        // Nothing more is taken from her connection; closed, she may come back on another.
+        Assert.Null(t.Host.Greeted(ann.Peer, new Protocol.Hello("ann", "Ann", false)));
+        t.Host.GuestLeft(ann.Peer);
+        Assert.Equal(JoinResult.Joined, t.Hello(300, "ann", "Ann").Result);
+
+        // Bob for good, and once he has left Ann too.
+        Write(t.Host, "/ban Bob");
+        bob.Gone = true;
+        Assert.Equal(new[] { new PutOutGuest(bob.Peer, true, null) }, t.Host.TakePutOut());
+        t.Host.GuestLeft(bob.Peer);
+        t.Host.GuestLeft(300);
+        Write(t.Host, "/ban Ann 2h");
+        foreach (var (id, name) in new[] { ("bob", "Bob"), ("ann", "Ann") })
+        {
+            var refused = t.Hello(400, id, name);
+            Assert.Equal((JoinResult.Banned, GameMode.Melee), (refused.Result, refused.Mode));
+        }
+        Assert.Equal(2, t.Host.BanLines.Count);
+        Write(t.Host, "/unban Bob");
+        Assert.Equal(JoinResult.Joined, t.Hello(500, "bob", "Bob").Result);
     }
 }

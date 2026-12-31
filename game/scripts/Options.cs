@@ -26,6 +26,7 @@ namespace Crateris.Game;
 /// is 1 to 65535)
 /// Both take --content PATH: the UQM content package (or its folder), if
 /// not the game's own downloaded copy.
+/// --advertise puts what --host or --melee hosts in the lobby service's list.
 /// --password WORD is the password of what --host or --melee hosts, or what --join answers one with.
 /// --name, --id, --port, --no-upnp, --lobby ADDRESS and --no-lobby hold for the run over the player's settings (stage 6a item 7: the name, the id,
 /// the port, UPnP and the lobby service Setup keeps in user://settings.json), which they don't change; --settings FILE (testing) reads and
@@ -230,6 +231,9 @@ public sealed class Options
     /// <summary>--password WORD: the password of what --host or --melee hosts, or the one --join answers with.</summary>
     public string? Password { get; private set; }
 
+    /// <summary>--advertise: what --host or --melee hosts is in the lobby service's list of open games.</summary>
+    public bool Advertise { get; private set; }
+
     /// <summary>--no-lobby: online codes and games off for this run.</summary>
     public bool NoLobby { get; private set; }
 
@@ -404,7 +408,7 @@ public sealed class Options
     /// --guests-in-orbit, --guests-in-battle, --quit-after-join,
     /// --bad-save-new-game) or --hello-version, all of which start the game
     /// at once as before. The run's own options (--content, --name, --id,
-    /// --port, --saves, --settings, --no-upnp, --lobby, --no-lobby, --password, --skip-intro, --seconds-per-day, --script,
+    /// --port, --saves, --settings, --no-upnp, --lobby, --no-lobby, --password, --advertise, --skip-intro, --seconds-per-day, --script,
     /// --save-screen-keys, --report, --quit-after, --screenshot, --debug-text, --show-about,
     /// --first-run-tick, --first-run-use, --credits-speed, --menu-script,
     /// --melee-setup, --melee-script, --melee-script2)
@@ -473,6 +477,7 @@ public sealed class Options
                 case "--password":
                     o.Password = Next().Trim();
                     break;
+                case "--advertise": o.Advertise = true; break;
                 case "--no-lobby": (o.NoLobby, o.Lobby) = (true, null); break;
                 case "--debug-text": o.DebugText = true; break;
                 case "--skip-intro": o.SkipIntro = true; break;
@@ -593,6 +598,8 @@ public sealed class Options
         if (o.Password is { } password && (o.ShowsMenu ? "it goes with --host, --melee or --join: the main menu's screens ask for one"
                 : !o.Join ? GamePassword.Problem(password) : null) is { } wrong)
             throw new ArgumentException($"--password: {wrong}");
+        if (o.Advertise && (o.ShowsMenu || o.Join))
+            throw new ArgumentException("--advertise goes with --host or --melee: the main menu's host screen has a line for it");
         if (o.Melee && (o.NamesStory || o.Script != null || o.SaveScreen != null))
             throw new ArgumentException("--melee is a game of its own: not with --host, --join, --load, --save, --script or the host's game's options");
         if (!o.Melee && !o.Join && !o.ShowsMenu && (o.MeleeSetupPath != null || o.MeleeScript != null || o.MeleeScript2 != null))

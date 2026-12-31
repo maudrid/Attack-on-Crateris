@@ -11,148 +11,27 @@ using Crateris.Core.World;
 
 namespace Crateris.Core.Session;
 
-/// <summary>A guest the host has put out, to be told so before its connection closes: for good or until <paramref name="Until"/> if <paramref name="Banned"/>.</summary>
-public sealed record PutOutGuest(long Peer, bool Banned, DateTimeOffset? Until);
-
 /// <summary>
-/// What the host's commands do to a story game (docs/plans/online-lobby.md,
-/// "Kick and ban"): players put out and kept out. A player put out leaves as
-/// one whose connection closed: out of a battle, their ship waiting for them.
+/// The host's commands in a story game (docs/plans/online-lobby.md, "Kick
+/// and ban"): players put out and kept out (<see cref="HostRoster"/>), out of
+/// a battle and their ship waiting for them; and ships let to who asks for them.
 /// </summary>
 public sealed partial class HostSession : ICommandHost
 {
-    // Everyone who has been in the game since hosting began, by when they first came, a save loaded in the session or
-    // not: the name and the address they had last, and their connection while they have one.
-    private sealed class Known(string id)
-    {
-        public string Id { get; } = id;
-        public string Name { get; set; } = "";
-        public string? Address { get; set; }
-        public string? Key { get; set; }
-        public long? Peer { get; set; }
-    }
-
-    /// <summary>How many of those who have left a command can still name: the latest.</summary>
-    public const int MostGone = 100;
-
-    private readonly List<Known> _known = new();   // those who've left among them by when they last did
-    private readonly PlayerNames _names = new();   // theirs, and those of the players banned
-    private readonly List<PutOutGuest> _putOut = new();
-    private readonly HashSet<long> _closing = new();   // the connections of those put out, till they've closed
+    private readonly HostRoster _roster;
 
     /// <inheritdoc/>
     public HostConnections Connections => _connections;
 
-    private Bans Bans => _connections.Bans;
-
-    // A player's in the game, or watching the intro first, on this connection.
-    private void Meet(long peer, string id, string name)
-    {
-        Parted(peer);   // (whoever a game that isn't ours said it was before, on the same connection)
-        name = ChatMessage.NameOf(name);
-        var known = _known.Find(k => k.Id == id);
-        if (known is null)
-            _known.Add(known = new Known(id));
-        known.Address = _connections.AddressOf(peer) ?? known.Address;
-        known.Key = _connections.KeyOf(peer) ?? known.Key;
-        known.Peer = peer;
-        known.Name = name;
-        _names.Name(id, name);
-    }
-
-    // The connection isn't a player's any more; the longest gone is forgotten past so many.
-    private void Parted(long peer)
-    {
-        if (_known.Find(k => k.Peer == peer) is not { } known)
-            return;
-        known.Peer = null;
-        _known.Remove(known);
-        _known.Add(known);
-        if (_known.Count(k => k.Peer is null) <= MostGone)
-            return;
-        var oldest = _known.First(k => k.Peer is null);
-        _known.Remove(oldest);
-        if (Bans.All.All(b => b.Id != oldest.Id))
-            _names.Forget(oldest.Id);
-    }
-
-    public IReadOnlyList<NamedPlayer> Players(bool gone) =>
-        _known.Where(k => k.Peer is not null).Concat(gone ? _known.Where(k => k.Peer is null).Reverse() : Array.Empty<Known>())
-            .Select(k => new NamedPlayer(_names.Name(k.Id, k.Name), k.Id, k.Peer is not { } peer ? "has left"
-                : _watching.ContainsKey(peer) ? "watching the intro" : null)).ToList();
-
-    public IReadOnlyList<NamedPlayer> Banned
-    {
-        get
-        {
-            var all = Bans.All;
-            foreach (var ban in all)
-                NameOf(ban);   // (all named first: a second of a name gives the first a number)
-            return all.Select(b => new NamedPlayer(NameOf(b), b.Id, Lasting(b))).ToList();
-        }
-    }
-
-    // As the player's called if they've been in the game, or else by the name they were banned under.
-    private string NameOf(Ban ban) => _names.Called(ban.Id) ?? _names.Name(ban.Id, ChatMessage.NameOf(ban.Name));
-
-    public IReadOnlyList<string>? Called(string name, bool unclear) => _names.Whose(name, unclear);
-
-    public string? BansProblem => Bans.Problem is null ? null : $"{Bans.FileName} couldn't be read, so no one banned before is kept out. The log says why.";
-
-    private static string Lasting(Ban ban) => ban.Until is { } until ? $"until {Bans.When(until)}" : "for good";
-
-    public IReadOnlyList<string> BanLines => Banned.Select(b => $"{b.Name}: {b.About}").ToList();
-
-    public IReadOnlyList<string> Kick(string id)
-    {
-        if (_known.Find(k => k.Id == id) is not { Peer: { } peer } known)
-            return new[] { "They have left the game already." };
-        PutOut(known, peer, null);
-        return Array.Empty<string>();   // (everyone's told, the host too)
-    }
-
-    public IReadOnlyList<string> Ban(string id, TimeSpan? time)
-    {
-        if (_known.Find(k => k.Id == id) is not { } known)
-            return new[] { "They haven't been in the game." };
-        string? address = BanAddress.Bannable(known.Address, _connections.OwnAddresses());
-        var ban = Bans.Add(id, known.Name, time, address, out string? error, known.Key);
-        Logged?.Invoke($"{id} banned {Lasting(ban)}{(address is null ? "" : ", their address too")}");
-        if (known.Peer is { } peer)
-            PutOut(known, peer, ban);
-        var said = new List<string>
-        {
-            $"{_names.Name(id, known.Name)} is banned {Lasting(ban)}.",
-            address is not null ? "Their internet address is kept out too, for 7 days at most. As someone new, from another address, they could still join."
-                : "Their address isn't kept out, as it's on your own network or not known. As someone new they could still join.",
-        };
-        if (_connections.ChangeCode())
-            said.Add("The game's code changes too, so they can't use it again: the new one follows.");
-        if (_connections.Door.Password is not null)
-            said.Add("They know the password: set another in the game menu, Settings, Hosting.");
-        AddUnsaved(said, error);
-        return said;
-    }
-
-    public IReadOnlyList<string> Unban(string id)
-    {
-        var ban = Bans.All.FirstOrDefault(b => b.Id == id);
-        if (!Bans.Remove(id, out string? error) || ban is null)
-            return new[] { "They aren't banned any more." };
-        string name = NameOf(ban);
-        if (!_known.Any(k => k.Id == id))
-            _names.Forget(id);
-        Logged?.Invoke($"{id} unbanned");
-        // Their address may still be kept out with another player.
-        var said = new List<string>
-        {
-            Bans.Holding(ban.Address) is { } other
-                ? $"{name} isn't banned any more, but their internet address still is, with {NameOf(other)}'s ban, until {Bans.When(other.AddressUntil!.Value)}."
-                : $"{name} may join again.",
-        };
-        AddUnsaved(said, error);
-        return said;
-    }
+    public IReadOnlyList<NamedPlayer> Players(bool gone) => _roster.Players(gone);
+    public IReadOnlyList<NamedPlayer> Banned => _roster.Banned;
+    public IReadOnlyList<string>? Called(string name, bool unclear) => _roster.Whose(name, unclear);
+    public string? BansProblem => _roster.BansProblem;
+    public IReadOnlyList<string> BanLines => _roster.BanLines;
+    public IReadOnlyList<string> Kick(string id) => _roster.Kick(id);
+    public IReadOnlyList<string> Ban(string id, TimeSpan? time) => _roster.Ban(id, time);
+    public IReadOnlyList<string> Unban(string id) => _roster.Unban(id);
+    public IReadOnlyList<PutOutGuest> TakePutOut() => _roster.TakePutOut();
 
     // ------------------------------------------------------------ ships asked for
 
@@ -199,7 +78,7 @@ public sealed partial class HostSession : ICommandHost
         if (asker is null && others < MostAsking)
             _askers.Add(asker = new Asker { Id = id, Sign = sign });
         Logged?.Invoke($"Peer {peer}: {id}'s ship waits, but {(player.Key is null ? "has no key yet" : "has another key")}: the host's asked about {sign}");
-        string name = _names.Name(id, ChatMessage.NameOf(player.Name));
+        string name = _roster.Name(id, player.Name);
         if (asker is null)
         {
             if (now - _crowds.GetValueOrDefault(id, double.NegativeInfinity) >= ToldEvery)
@@ -235,7 +114,7 @@ public sealed partial class HostSession : ICommandHost
 
     private IEnumerable<Asker> AskingNow => _askers.Where(a => _connections.Clock() - a.Heard < AsksFor);
 
-    private string OwnerOf(string id) => _names.Name(id, ChatMessage.NameOf(World.Find(id)?.Name ?? id));
+    private string OwnerOf(string id) => _roster.Name(id, World.Find(id)?.Name ?? id);
 
     public IReadOnlyList<NamedPlayer> Asking => AskingNow.GroupBy(a => a.Id)
         .Select(ship => new NamedPlayer(OwnerOf(ship.Key), ship.Key, ship.Count() == 1 ? "asks for their ship" : $"{ship.Count()} ask for their ship")).ToList();
@@ -259,29 +138,5 @@ public sealed partial class HostSession : ICommandHost
         Logged?.Invoke($"{id}'s ship let to {sign}");
         return new[] { _askers.RemoveAll(a => a.Id == id && a.Sign == sign) > 0 ? $"{name} may have their ship. They're in in a moment."
             : $"No one with the sign {sign} asks for {name}'s ship just now. They may have it when they do." };
-    }
-
-    private static void AddUnsaved(List<string> said, string? error)
-    {
-        if (error is not null)
-            said.Add($"It couldn't be saved ({error}): it holds until you close the game.");
-    }
-
-    private void PutOut(Known known, long peer, Ban? ban)
-    {
-        Logged?.Invoke($"{known.Id}: put out of the game by the host");
-        GuestLeft(peer);
-        _connections.Await(peer);   // (closed by its time at the latest)
-        _closing.Add(peer);
-        _putOut.Add(new PutOutGuest(peer, ban is not null, ban?.Until));
-        _chat.Tell($"{_names.Name(known.Id, known.Name)} was removed by the host.");
-    }
-
-    /// <summary>The guests put out since the last call, each to be told, and its connection then closed.</summary>
-    public IReadOnlyList<PutOutGuest> TakePutOut()
-    {
-        var all = _putOut.ToList();
-        _putOut.Clear();
-        return all;
     }
 }
