@@ -213,7 +213,7 @@ public class HostScreenTests
         Assert.False(s.TypesOn(false, false));   // an arrow is the game's
         Assert.True(s.TypesOn(true, false));
         now += 0.1;
-        Assert.False(s.TypesOn(true, false));    // however much was typed meanwhile: a held Space fires
+        Assert.False(s.TypesOn(true, false));    // however much was typed meanwhile: Space fires again
         s.Reopen();
         s.Press(TextKey.Up);
         s.Press(TextKey.Select);

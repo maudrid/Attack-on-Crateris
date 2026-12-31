@@ -205,7 +205,7 @@ public sealed partial class HostSession : ICommandHost
             if (now - _crowds.GetValueOrDefault(id, double.NegativeInfinity) >= ToldEvery)
             {
                 _crowds[id] = now;
-                _asked.Enqueue($"Still more want {name}'s ship. Ask {name} for the sign their screen shows: /allow {name} and that sign lets them have it.");
+                _asked.Enqueue($"Still more want {name}'s ship. Whichever sign their own screen shows can be given: /allow NAME SIGN.");
             }
         }
         else
@@ -214,9 +214,10 @@ public sealed partial class HostSession : ICommandHost
             if (now - asker.Told >= ToldEvery)
             {
                 asker.Told = now;
-                _asked.Enqueue(let is not null ? $"Someone else wants {name}'s ship, with the sign {sign}. You've let the one with {let} have it."
-                    : $"Someone{(others > 0 ? " else" : "")} wants {name}'s ship" + (player.Key is null ? ", which this save doesn't yet know them by. " : ", from another computer than before. ")
-                        + $"If {name}'s own screen shows {sign}, /allow {name} {sign} lets them have it.");
+                // (Two notices: with a long name one would be cut, and what's to be typed is at its end.)
+                _asked.Enqueue($"Someone{(others > 0 || let is not null ? " else" : "")} wants {name}'s ship"
+                    + (let is not null ? $". You've let the one with the sign {let} have it." : player.Key is null ? ", which this save doesn't yet know them by." : ", from another computer than before."));
+                _asked.Enqueue($"If their own screen shows {sign}, /allow {name} {sign} lets them have it{(let is null ? "" : " instead")}.");
             }
         }
         return Refuse(JoinResult.AsksHost) with { Message = $"{Protocol.Describe(JoinResult.AsksHost)} Your sign: {sign}" };
@@ -239,13 +240,21 @@ public sealed partial class HostSession : ICommandHost
     public IReadOnlyList<NamedPlayer> Asking => AskingNow.GroupBy(a => a.Id)
         .Select(ship => new NamedPlayer(OwnerOf(ship.Key), ship.Key, ship.Count() == 1 ? "asks for their ship" : $"{ship.Count()} ask for their ship")).ToList();
 
-    public IReadOnlyList<(string Sign, string About)> Signs => AskingNow.Select(a => (a.Sign, $"asks for {OwnerOf(a.Id)}'s ship")).ToList();
+    public IReadOnlyList<string> Signs(string id) => AskingNow.Where(a => a.Id == id).Select(a => a.Sign).ToList();
 
     public IReadOnlyList<string> Allow(string id, string? sign)
     {
         string name = OwnerOf(id);
+        var asking = Signs(id);
         if (sign is null)
-            return new[] { $"Ask {name} which sign their screen shows, then: {string.Join(" or ", AskingNow.Where(a => a.Id == id).Select(a => $"/allow {name} {a.Sign}"))}" };
+        {
+            var said = asking.Select(s => $"/allow {name} {s}").Prepend("Which sign does their own screen show?").ToList();
+            if (asking.Count >= MostAsking)
+                said.Add("If it shows another, that one can be given too.");
+            return said;
+        }
+        if (!asking.Contains(sign) && AskingNow.FirstOrDefault(a => a.Sign == sign) is { } other)
+            return new[] { $"The one with that sign asks for {OwnerOf(other.Id)}'s ship, not this one." };
         _allowed[id] = sign;
         Logged?.Invoke($"{id}'s ship let to {sign}");
         return new[] { _askers.RemoveAll(a => a.Id == id && a.Sign == sign) > 0 ? $"{name} may have their ship. They're in in a moment."

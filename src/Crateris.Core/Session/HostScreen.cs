@@ -138,7 +138,7 @@ public sealed class HostScreen
         (Up, Entry) = (false, null);
     }
 
-    /// <summary>How long whoever was typing as the screen closed counts as typing still, in seconds: no longer, as their keys are the game's too.</summary>
+    /// <summary>How long whoever was typing as the screen closed counts as typing still, in seconds: no longer, as their keys are the game's too. (A key pressed in that time isn't the game's till it's let go.)</summary>
     public const double TypesOnFor = 2;
 
     /// <summary>The time in seconds (tests set their own).</summary>

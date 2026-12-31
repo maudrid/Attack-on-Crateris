@@ -55,7 +55,7 @@ public class CommandTests : IDisposable
         public IReadOnlyList<string> Unban(string id) => Note($"unban {id}");
         public List<string> Askers { get; } = new() { "Dee" };
         public IReadOnlyList<NamedPlayer> Asking => Askers.Select(n => new NamedPlayer(n, n, "asks for their ship")).ToList();
-        public IReadOnlyList<(string Sign, string About)> Signs => Askers.Select(n => ("K7M2-QXBD-9FGH", $"asks for {n}'s ship")).ToList();
+        public IReadOnlyList<string> Signs(string id) => id == "Dee" ? new[] { "K7M2-QXBD-9FGH" } : Array.Empty<string>();
         public IReadOnlyList<string> Allow(string id, string? sign) => Note($"allow {id} {sign}");
 
         private IReadOnlyList<string> Note(string what)

@@ -38,8 +38,8 @@ public interface ICommandHost
     /// <summary>The players whose ship someone asks for, with another key than the ship's.</summary>
     IReadOnlyList<NamedPlayer> Asking { get; }
 
-    /// <summary>The signs of those who ask (<see cref="Net.PlayerKey.SignOf"/>), and for whose ship.</summary>
-    IReadOnlyList<(string Sign, string About)> Signs { get; }
+    /// <summary>The signs of those who ask for this player's ship (<see cref="Net.PlayerKey.SignOf"/>).</summary>
+    IReadOnlyList<string> Signs(string id);
 
     /// <summary>Lets whoever has this sign have the player's ship, or without one says which there are: what to answer.</summary>
     IReadOnlyList<string> Allow(string id, string? sign);
@@ -109,7 +109,7 @@ public sealed class ChatCommands
             new("unban", "lets a banned player back in.", "/unban Bob", false, new Word[] { banned },
                 w => new(_host!.Unban((string)w[0]!))),
             new("allow", "lets a player who's on another computer than before have their ship.",
-                "/allow Bob K7M2-QXBD-9FGH, with the sign that Bob's own screen shows", false, new Word[] { asking, new SignWord(() => _host!.Signs) },
+                "/allow Bob K7M2-QXBD-9FGH, with the sign that Bob's own screen shows", false, new Word[] { asking, new SignWord(id => _host!.Signs(id)) },
                 w => new(_host!.Allow((string)w[0]!, (string?)w[1]))),
             new("help", "lists the commands, or says how one is written.", "/help, or /help COMMAND for one of them", true, new Word[] { new CommandWord(this) },
                 w => new(Help((string?)w[0]), StayOpen: true)),
@@ -146,7 +146,7 @@ public sealed class ChatCommands
         string rest = line[(1 + name.Length)..].TrimStart();
         for (int i = 0; i < command.Words.Count; ++i)
         {
-            var word = command.Words[i];
+            var word = command.Words[i].After(values);
             if (rest.Length == 0)
             {
                 if (!word.Optional)
@@ -201,12 +201,13 @@ public sealed class ChatCommands
         if (Find(name) is not { } command || !Allowed(command))
             return CommandLook.Nothing with { Wrong = at };
         var choices = new List<CommandChoice>();
+        var values = new List<object?>();
         at = end;
         for (int i = 0; i < command.Words.Count; ++i)
         {
             while (at < line.Length && line[at] == ' ')
                 ++at;
-            var word = command.Words[i];
+            var word = command.Words[i].After(values);
             string rest = line[at..];
             int from = at;
             choices.AddRange(word.Offers(rest).Select(o => new CommandChoice(o.Text, from, o.About)));
@@ -218,6 +219,7 @@ public sealed class ChatCommands
             if (taken is { } t && t.Length < rest.Length)   // (after the last word, only spaces are right)
             {
                 at += t.Length;
+                values.Add(t.Value);
                 continue;
             }
             bool could = taken is not null || word.Could(rest);
@@ -244,6 +246,9 @@ public sealed class ChatCommands
     // A word of a command: what it may be.
     private abstract record Word(string Label, bool Optional = false)
     {
+        /// <summary>The word as it is after what the ones before it were taken for.</summary>
+        public virtual Word After(IReadOnlyList<object?> before) => this;
+
         /// <summary>The choices that start with what's typed of it.</summary>
         public abstract IEnumerable<(string Text, string? About)> Offers(string typed);
 
@@ -349,11 +354,13 @@ public sealed class ChatCommands
         public override string Problem(string rest, bool last) => $"\"{Quoted(rest)}\" isn't a time: 30m, 2h or 7d. Without one a ban is for good.";
     }
 
-    // The sign of a player's key.
-    private sealed record SignWord(Func<IReadOnlyList<(string Sign, string About)>> Known) : Word("SIGN", Optional: true)
+    // The sign of a player's key: of those who ask for the ship of the player named before it.
+    private sealed record SignWord(Func<string, IReadOnlyList<string>> Known, string? Ship = null) : Word("SIGN", Optional: true)
     {
+        public override Word After(IReadOnlyList<object?> before) => this with { Ship = (string?)before[^1] };
+
         public override IEnumerable<(string, string?)> Offers(string typed) =>
-            Known().Where(s => s.Sign.StartsWith(typed, StringComparison.OrdinalIgnoreCase)).Select(s => (s.Sign, (string?)s.About));
+            (Ship is null ? Array.Empty<string>() : Known(Ship)).Where(s => s.StartsWith(typed, StringComparison.OrdinalIgnoreCase)).Select(s => (s, (string?)null));
 
         public override bool Could(string typed) => typed.All(c => c == '-' || Net.JoinCode.Letters.Contains(char.ToUpperInvariant(c)));
 
