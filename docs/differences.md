@@ -176,6 +176,7 @@ Newest first. Row numbers stay fixed so review notes keep pointing at the right 
 
 | Date | Rows | Change |
 | --- | --- | --- |
+| 2026-12-31 | – | The owner, from playing: hyperspace's and QuasiSpace's background moves (`HyperBackground.cs`), where it was a plain colour. As UQM's now, so no row of its own |
 | 2026-12-31 | 110 | The owner: Setup's Network page has which of the computer's networks is used (`docs/plans/online-lobby.md`, item 9) |
 | 2026-12-31 | 21, 109 | The owner: a hosted game can be advertised, and New Game's Join lists the open games first (`docs/plans/online-lobby.md`); the host's commands in Super Melee's chat too; `/set` |
 | 2026-12-31 | 21, 109, 111, 131, 139 | The owner: a password for a hosted game, on the host screen, which opens again during the game (Settings' "hosting", Super Melee's "Net...") and has the menus' sounds; a player's ship kept by a key, not their id alone, `/allow NAME SIGN` for one from another computer |

@@ -119,6 +119,23 @@ public class HyperBackgroundTests
             after.Take(180).Cast<HyperBackgroundStar>().Select(s => (s.X, s.Y)));
     }
 
+    /// <summary>Made during a pause (a game joined, or a crossing that ends in one): it's drawn, and stands still.</summary>
+    [Fact]
+    public void ItsDrawnWhenMadeDuringAPause()
+    {
+        var b = new HyperBackground(7);
+        foreach (bool quasi in new[] { false, true })
+        {
+            b.Show(100, 5000, 6000, quasi, standing: true);
+            Assert.Equal(quasi, b.Quasi);
+            Assert.Equal(180, b.Stars.Count());
+            var before = Drawn(b);
+            for (int f = 101; f < 200; ++f)
+                b.Show(f, 5000, 6000, quasi, standing: true);
+            Assert.Equal(before, Drawn(b));
+        }
+    }
+
     /// <summary>Snapshots missed: the frames between are played, the same as one by one.</summary>
     [Fact]
     public void MissedFramesArePlayed()

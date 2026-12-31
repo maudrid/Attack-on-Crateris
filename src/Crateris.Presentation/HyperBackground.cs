@@ -37,8 +37,8 @@ public readonly record struct HyperAmbient(int X, int Y, int Frame, bool New);
 /// eight, and play 14 or 12 frames.
 ///
 /// Each player's screen makes its own, from numbers of its own: nothing in
-/// the game depends on them. It moves on with the world's frames, so it
-/// stands still while the world does.
+/// the game depends on them. It plays a frame for each of the world's, but
+/// none while the world is paused.
 /// </summary>
 public sealed class HyperBackground
 {
@@ -95,18 +95,20 @@ public sealed class HyperBackground
     /// shown changes nothing; several at once (snapshots missed) are played
     /// in turn, the ship moving evenly between its places.
     /// </summary>
-    /// <param name="standing">The world stands (a pause): its frames are counted, not played.</param>
+    /// <param name="standing">The world is paused: its frames are counted, not played (but for the first, if the background is made now, so there's something to see).</param>
     public void Show(long frame, int logX, int logY, bool quasi, bool standing = false)
     {
         long behind = frame - _frame;
+        bool play = !standing;
         if (!_made || quasi != Quasi || behind < 0 || behind > MostBehind && !standing)
         {
             Make(quasi);
             (_logX, _logY) = (logX, logY);
             behind = 1;
+            play = true;
         }
         _frame = frame;
-        if (!standing)
+        if (play)
         {
             int fromX = _logX, fromY = _logY;
             for (int i = 1; i <= behind; ++i)
