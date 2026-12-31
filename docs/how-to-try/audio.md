@@ -77,7 +77,7 @@ The log says at the start whether each add-on was loaded ("3DO music: loaded", "
 For instance (with `CRATERIS_CONTENT` set; the add-ons are taken from Godot's user folder):
 
 ```
-godot --headless --path game -- --host --no-upnp --port 24791 --name Host --settings /tmp/crateris-set.json --save /tmp/crateris-a.json \
+godot --headless --path game -- --host --no-upnp --no-lobby --port 24791 --name Host --settings /tmp/crateris-set.json --save /tmp/crateris-a.json \
   --start-fleet "" --start-battle ilwrath --script "none:20,fire+special:600" --quit-after 700 --report /tmp/crateris-a-report.json
 ```
 
@@ -85,7 +85,7 @@ loses the flagship to the Ilwrath: `music` is `music.battle`, `ditties` `ship.il
 
 ```
 echo '{ "music_volume": 40, "speech": false, "music_3do": false }' > /tmp/crateris-quiet.json
-godot --headless --path game -- --host --no-upnp --port 24791 --name Host --settings /tmp/crateris-quiet.json --save /tmp/crateris-b.json \
+godot --headless --path game -- --host --no-upnp --no-lobby --port 24791 --name Host --settings /tmp/crateris-quiet.json --save /tmp/crateris-b.json \
   --start-encounter spathi --script "none:160,select:1,none:200" --quit-after 400 --report /tmp/crateris-b-report.json
 ```
 

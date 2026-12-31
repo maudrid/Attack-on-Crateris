@@ -45,7 +45,7 @@ Without `--saves`, a testing start (`--start-docked` here) saves to no slot, eve
 Headless, keys can be given one a frame with `--save-screen-keys`, for instance:
 
 ```
-godot --headless --path game -- --host --skip-intro --start-docked --saves /tmp/crateris-saves \
+godot --headless --path game -- --host --no-lobby --skip-intro --start-docked --saves /tmp/crateris-saves \
   --save-screen save:30 --save-screen-keys "down,down,select,type:My first save,select" --quit-after 120
 ```
 
@@ -70,7 +70,7 @@ While a host alone in the game has the menu, its Save or Load screen or "Really 
 Headless, a `--script` can open the game menu and `--save-screen-keys` alone gives keys to the screen it opens; for instance from the orbit menu:
 
 ```
-godot --headless --path game -- --host --skip-intro --start-orbit 82:3 --saves /tmp/crateris-saves \
+godot --headless --path game -- --host --no-lobby --skip-intro --start-orbit 82:3 --saves /tmp/crateris-saves \
   --script "none:24,down:2,down:2,down:2,select:2,select:2" --save-screen-keys "select,type:In orbit,select" --quit-after 160
 ```
 
@@ -96,7 +96,7 @@ Fly A a little, save to a slot from the host's game menu and quit both (each goe
 Once the game is over (lost or won) Load loads nothing: the game ends back at the main menu, whose Load Game loads one (item 5, below). Headless, the game menu's Load is the testing entry: a host's `--script` opening the game menu and choosing Load, `--save-screen-keys` picking what to load. The Load screen opens on the newest autosave when the folder has any, so these keys reach slot 0 from the list's end, however many are above it (slot 49, nine times five back, four up):
 
 ```
-godot --headless --path game -- --host --skip-intro --start-orbit 82:3 --saves /tmp/crateris-saves \
+godot --headless --path game -- --host --no-lobby --skip-intro --start-orbit 82:3 --saves /tmp/crateris-saves \
   --script "guests:2,none:24,down:2,down:2,down:2,select:2,down:2,select:2" --save-screen-keys up,left,left,left,left,left,left,left,left,left,up,up,up,up,select --quit-after-join 720
 ```
 
@@ -134,7 +134,7 @@ From the menu a new game or a load starts afresh in the same program. Try it: Ho
 The command-line options skip the menu and start as before: `--host` (alone it loads the newest autosave), `--join ADDRESS`, `--load FILE`, `--save FILE`, `--melee` (Super Melee: `docs/how-to-try/super-melee.md`) and the testing options (`--start-at`, `--start-orbit` and so on); the game they start still ends at the menu. Headless, a start with no options takes its menu keys from `--menu-script` (one each frame the menu takes keys: `up`, `down`, `left`, `right`, `select`, `cancel`, `key` for any key, `wait:N` for N frames), carried on across visits to the menu; `--script` drives each game it starts, afresh for each, and `--save-screen-keys` the Load screen. A headless run (or one with `--report`) with no `--menu-script` key left ends at the menu, and at the menu's Load screen with no `--save-screen-keys` key left, its exit code the last game's (1 after a failure); a windowed `--quit-after` run stays to its frame limit, the exit code the same. Use a scratch folder for the saves and the user folder:
 
 ```
-XDG_DATA_HOME=/tmp/crateris-xdg godot --headless --path game -- --saves /tmp/crateris-saves --skip-intro \
+XDG_DATA_HOME=/tmp/crateris-xdg godot --headless --path game -- --no-lobby --saves /tmp/crateris-saves --skip-intro \
   --menu-script "key,select,select,select,down,select,select,up,select" --save-screen-keys "select" \
   --script "none:48,f10:1,menuleft:1,select:1" --quit-after 2400
 ```
@@ -180,14 +180,14 @@ godot --path game -- --port 24901
 godot --path game -- --port 24901 --name Gus
 ```
 
-On the first choose New Game, Host, and read the host screen; Enter. On the second choose New Game, Join, type `127.0.0.1` in "Code or address" and choose Connect to remote host. Start a third with the same `--name` and `--id` as the second (`--id guest-g` on both) to see a refusal on the join screen ("That player is already connected.").
+On the first choose New Game, Host, and read the host screen; Enter. On the second choose New Game, Join, Enter a code or an address, type `127.0.0.1` in "Code or address" and choose Connect to remote host. Start a third with the same `--name` and `--id` as the second (`--id guest-g` on both) to see a refusal on the join screen ("That player is already connected.").
 
 Headless, the join screen takes `--menu-script`'s keys, with `pageup`, `pagedown`, `home`, `end`, `delete`, `backspace` and `type:TEXT` (TEXT's characters one a frame) for the text entries; while it connects the script waits for the host's answer, unless its next step is `cancel`, which gives the connection up (a `wait:N` before it still counts its frames), so `...,select,wait:30,cancel,select` connects, gives up half a second later and connects again. For instance, with a host from the command line:
 
 ```
-XDG_DATA_HOME=/tmp/crateris-xdg-h godot --headless --path game -- --host --no-upnp --port 24901 --skip-intro \
+XDG_DATA_HOME=/tmp/crateris-xdg-h godot --headless --path game -- --host --no-upnp --no-lobby --port 24901 --skip-intro \
   --save /tmp/crateris-h.json --quit-after 600 &
-XDG_DATA_HOME=/tmp/crateris-xdg-g godot --headless --path game -- --no-upnp --port 24901 --skip-intro --name Gus --id guest-g \
+XDG_DATA_HOME=/tmp/crateris-xdg-g godot --headless --path game -- --no-upnp --no-lobby --port 24901 --skip-intro --name Gus --id guest-g \
   --menu-script "key,select,right,select,select,type:127.0.0.1,select,down,down,select,backspace,backspace,type:ster,select,down,select,up,select" \
   --script "none:48,f10:1,menuleft:1,select:1" --report /tmp/crateris-g.json --quit-after 900
 ```
@@ -221,7 +221,7 @@ A settings file that can't be read (not JSON, or a field out of range: try `echo
 Headless, `--menu-script` drives Setup with the same steps as the join screen, and `bind:NAME` gives the key a control waits for (Godot's key names: `W`, `Kp 8`, `Ctrl`, `Space`). With `CRATERIS_CONTENT` set (a scratch user folder has no content):
 
 ```
-XDG_DATA_HOME=/tmp/crateris-xdg godot --headless --path game -- --settings /tmp/crateris-settings.json --saves /tmp/crateris-saves \
+XDG_DATA_HOME=/tmp/crateris-xdg godot --headless --path game -- --no-lobby --settings /tmp/crateris-settings.json --saves /tmp/crateris-saves \
   --skip-intro --menu-script "key,down,down,down,select,down,down,select,select,bind:W,cancel,down,select,select,type:Tester,select,cancel,down,select,select,backspace,backspace,backspace,backspace,backspace,type:24713,select,down,left,select,cancel,cancel,down,select" \
   --report /tmp/crateris-setup.json
 ```
@@ -229,7 +229,7 @@ XDG_DATA_HOME=/tmp/crateris-xdg godot --headless --path game -- --settings /tmp/
 sets thrust to W, the name to Tester, the port to 24713 and UPnP off, logs each step ("Setup: Controls: > Thrust: W [slot 1] <  ..."), and on Quit Setup "Setup left: ..." and "Settings saved (Setup): /tmp/crateris-settings.json"; then Quit. The report's `settings` has the file, what was read and saved and the run's own name, id, port and UPnP. Host with that file:
 
 ```
-XDG_DATA_HOME=/tmp/crateris-xdg godot --headless --path game -- --host --skip-intro --settings /tmp/crateris-settings.json \
+XDG_DATA_HOME=/tmp/crateris-xdg godot --headless --path game -- --host --no-lobby --skip-intro --settings /tmp/crateris-settings.json \
   --save /tmp/crateris-setup-host.json --quit-after 48
 ```
 

@@ -13,7 +13,7 @@ The game itself always goes straight from each friend to the host. A **lobby ser
 
 ## The lobby service
 
-The game uses the project's own, `crateris-lobby.maudrid.workers.dev`, and there's nothing to set up. It sees the internet address of whoever hosts, looks at the list or joins through it, and keeps none of them once a game is over.
+The game uses the project's own, `crateris-lobby.maudrid.workers.dev`, and there's nothing to set up. It sees the internet address of whoever hosts, for as long as the game is hosted (advertised or not), and of whoever looks at the list or joins; and roughly where a host is, from which the list tells everyone an advertised game's continent and about how far it is. It keeps neither once the game is over (`server/lobby/README.md`, "What it sees and keeps").
 
 **Your own:** anyone may run one, on their Cloudflare account (the free plan is enough) or, at home, on their own computer: `server/lobby/README.md`. Each of you types its address in *Setup*, *Network*, **Lobby service**. The codes then have it after an `@` (`K7M 2QX@lobby.example.org`), and friends type all of it. One who hasn't the service in their Setup can join by code all the same, once they've said yes to using it.
 

@@ -72,7 +72,7 @@ The screenshots were taken under a virtual display:
 
 ```
 xvfb-run -a -s "-screen 0 1024x768x24" godot --rendering-driver opengl3 --path game -- \
-  --host --no-upnp --name Host --start-orbit 82:2:1 \
+  --host --no-upnp --no-lobby --name Host --start-orbit 82:2:1 \
   --script "none:10,select:2,select:2,none:150,select:2,select:2,none:80,thrust:40,right:6,thrust+fire:30,none:5" \
   --seconds-per-day 5 --quit-after 330 --screenshot landed.png
 ```

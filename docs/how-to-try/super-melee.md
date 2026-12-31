@@ -78,7 +78,7 @@ With friends in the melee too, two at one computer count as one of its four play
 
 Each computer needs the program built from the same version of the code, and UQM's content, which the game offers to download the first time it starts. (A version whose network messages differ is refused, "Version mismatch"; one that differs otherwise isn't, so check.)
 
-One player opens Super Melee and gives the others the address and port on the first screen, or the code it shows with a lobby service set (Setup, Network). That screen can advertise the game in the list of open games and set a password, and opens again with **Net...** over Quit. Over the internet the port must be open: the game asks the router, and says if it has to be forwarded by hand. It's **UDP 24642**, unless Setup's Network page or `--port` changes it. If the router can't be opened, Tailscale or ZeroTier works too: join with the host's address there. The others choose **New Game**, then **Join**, type them in and connect: they find out it's a melee and see its setup screen. (`godot --path game -- --join ADDRESS` does the same.) Up to four play, the host with them. A friend can come in at any time; in the middle of a battle they watch it.
+One player opens Super Melee and gives the others the address and port on the first screen, or the code it shows (unless codes are turned off: Setup, Network). That screen can advertise the game in the list of open games and set a password, and opens again with **Net...** over Quit. Over the internet the port must be open: the game asks the router, and says if it has to be forwarded by hand. It's **UDP 24642**, unless Setup's Network page or `--port` changes it. If the router can't be opened, Tailscale or ZeroTier works too: join with the host's address there. The others choose **New Game**, then **Join**, type them in and connect: they find out it's a melee and see its setup screen. (`godot --path game -- --join ADDRESS` does the same.) Up to four play, the host with them. A friend can come in at any time; in the middle of a battle they watch it.
 
 ![The host at the left, a guest at the right: Battle! confirmed by one, the picks, the battle, the game over](../screenshots/stage6d-melee-guests.png)
 
@@ -125,9 +125,9 @@ cat > /tmp/melee.json <<'END'
 {"top": {"control": "awesome", "name": "Tops", "ships": ["urquan", "utwig", null, null, null, null, null, null, null, null, null, null, null, null]},
  "bottom": {"control": "human", "name": "Bottoms", "ships": ["shofixti", "umgah", null, null, null, null, null, null, null, null, null, null, null, null]}}
 END
-XDG_DATA_HOME=/tmp/crateris-xdg godot --headless --fixed-fps 24 --path game -- --melee --melee-setup /tmp/melee.json \
+XDG_DATA_HOME=/tmp/crateris-xdg godot --headless --fixed-fps 24 --path game -- --melee --no-lobby --melee-setup /tmp/melee.json \
   --melee-script "select,until:pick,fire,until:battle,thrust:30,right+thrust:20,fire:10,until:pick,none:5,fire,until:over,none:20,select,until:setup,none:5,f10,none:3,menuleft,select" \
-  --settings /tmp/crateris-melee-settings.json --no-upnp --report /tmp/melee-report.json --quit-after 60000
+  --settings /tmp/crateris-melee-settings.json --no-upnp --no-lobby --report /tmp/melee-report.json --quit-after 60000
 ```
 
 The first ship is picked by "?" and flown a little, the second picked and left to its fate; the computer wins, Enter leaves the game over, and F10's Yes on the setup screen ends the run. The report's `melee.results` has the battle.
@@ -139,7 +139,7 @@ The first ship is picked by "?" and flown a little, the second picked and left t
 A host and a guest, each headless in its own folder:
 
 ```
-XDG_DATA_HOME=/tmp/crateris-xdg-h godot --headless --path game -- --melee --no-upnp --port 24901 --name Hal --settings /tmp/crateris-hal.json \
+XDG_DATA_HOME=/tmp/crateris-xdg-h godot --headless --path game -- --melee --no-upnp --no-lobby --port 24901 --name Hal --settings /tmp/crateris-hal.json \
   --melee-script "until:ready,select,until:pick,fire,until:battle,none:48,f10,none:3,menuleft,select,until:setup,until:alone,none:24,f10,none:3,menuleft,select" \
   --report /tmp/crateris-hal-report.json --quit-after 2400 &
 sleep 3

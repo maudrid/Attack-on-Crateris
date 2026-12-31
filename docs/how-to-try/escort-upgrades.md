@@ -52,7 +52,7 @@ Each run this way, headless, with `--save` and `--report` files in a scratch fol
 
   ```
   GIVE=$(python3 -c "print(','.join(['pageup:1,none:2'] * 50))")
-  godot --headless --path game -- --host --name Host --start-docked --start-units 5000 --save /tmp/escorts/save.json --report /tmp/escorts/host.json --script "none:200,give:1,none:5,$GIVE,select:1,none:3,give:1,none:800" --quit-after 1300
+  godot --headless --path game -- --host --no-lobby --name Host --start-docked --start-units 5000 --save /tmp/escorts/save.json --report /tmp/escorts/host.json --script "none:200,give:1,none:5,$GIVE,select:1,none:3,give:1,none:800" --quit-after 1300
   godot --headless --path game -- --join 127.0.0.1 --name Guest --id guest-1 --report /tmp/escorts/guest.json --script "none:80,left:8,thrust:4,none:640,down:1,none:3,select:1,none:6,down:1,none:3,select:1,none:6,select:1,none:6,select:1,none:6,menuright:1,none:3,menuright:1,none:3,select:1,none:6,select:1,none:6,menuright:1,none:3,select:1,none:6,select:1,none:6,cancel:1,none:6,up:1,none:3,menuright:1,none:3,select:1,none:6,select:1,none:6,up:1,none:3,select:1,none:6,select:1,none:60" --quit-after 1100
   ```
 

@@ -59,6 +59,12 @@ public class LobbyTests : IDisposable
         var host = LobbyPlace.Of(at, 7, many, main: IPAddress.Parse("192.168.1.20"));
         Assert.Equal(new[] { "192.168.1.20:7", "172.17.0.1:7", "203.0.113.9:24642", "203.0.113.9:24642" },
             LobbyJoin.Routes(host, LobbyPlace.Of(at, 8, many, main: IPAddress.Parse("192.168.1.20"))).Select(r => r.To.ToString()));
+        // One on a home network wider than a /24, both computers with the same containers' networks; and one with an address likelier still.
+        string[] Tried(string guest, params string[] hosts) => LobbyJoin.Routes(LobbyPlace.Of(at, 7, hosts, main: IPAddress.Parse(hosts[0])),
+            LobbyPlace.Of(at, 8, new[] { "172.17.0.1", "172.18.0.1" }, main: IPAddress.Parse(guest))).Take(LobbyJoin.MostNear).Select(r => r.To.Address.ToString()).ToArray();
+        Assert.Equal(new[] { "10.0.1.20", "172.17.0.1" }, Tried("10.0.2.30", "10.0.1.20", "172.17.0.1", "172.18.0.1"));
+        Assert.Equal(new[] { "10.0.2.20", "10.8.0.5" }, Tried("10.0.2.30", "10.8.0.5", "172.17.0.1", "10.0.2.20"));   // (the host on a VPN)
+        Assert.Empty(LobbyJoin.Routes(new LobbyPlace(at, null, Array.Empty<IPEndPoint>()), host).Where(r => r.To.Port != 24642));
         Assert.Equal(IPAddress.Loopback, Stun.From(new IPEndPoint(IPAddress.Loopback, 9)));
     }
 

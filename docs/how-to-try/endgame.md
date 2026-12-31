@@ -20,7 +20,7 @@ Each item says what to try, the headless runs that show it (each run as the item
 
 ## Set up
 
-As for stage 3c (`docs/how-to-try/stage-3c.md`): build the game (`dotnet build game/Crateris.Game.csproj`) and point `CRATERIS_CONTENT` (or `--content PATH`) at the UQM content package. The commands below are written `godot-mono --headless --path game -- ...`: the Godot 4 .NET (mono) build. Each run is a host: give it `--host --no-upnp --id host --name Host --save FILE`, the save a scratch file of its own (without a `--save`, `--start-state`, `--start-devices` and the like given with no `--start-*` place change the game the host loads: the newest autosave in the saves folder, `user://saves` or `--saves DIR`, or a new game if it has none, autosaved there). The runs below kept the default clock, 45 s a game day.
+As for stage 3c (`docs/how-to-try/stage-3c.md`): build the game (`dotnet build game/Crateris.Game.csproj`) and point `CRATERIS_CONTENT` (or `--content PATH`) at the UQM content package. The commands below are written `godot-mono --headless --path game -- ...`: the Godot 4 .NET (mono) build. Each run is a host: give it `--host --no-upnp --no-lobby --id host --name Host --save FILE`, the save a scratch file of its own (without a `--save`, `--start-state`, `--start-devices` and the like given with no `--start-*` place change the game the host loads: the newest autosave in the saves folder, `user://saves` or `--saves DIR`, or a new game if it has none, autosaved there). The runs below kept the default clock, 45 s a game day.
 
 The testing options the endgame adds or uses (`game/scripts/Options.cs`'s summary lists them all):
 
@@ -74,7 +74,7 @@ Delta Crateris is star 313 (620.0 : 593.5 in hyperspace); the Sa-Matra is its fi
 4. **After the compulsion.** The next time the system is made (everyone gone, then someone back) no guard is made. The Sa-Matra's touch itself is item 2's (below).
 5. **Saving.** The guards are saved with their system as the other special systems' own groups are (save version 18, unchanged), and a save loads them where they were.
 
-Tried headless, each host with `--host --no-upnp --id host --name Host --save FILE` (a scratch file):
+Tried headless, each host with `--host --no-upnp --no-lobby --id host --name Host --save FILE` (a scratch file):
 
 - The guards made: `--start-at 6200:5925 --script "thrust:40,none:100" --quit-after 160` (the ship just below the star in hyperspace, flying up into it): "Starting in hyperspace at 6200:5925", "Saw host OuterSystem at frame 20"; the save's `system_groups` has star 313 with `"defined": "SAMATRA_DEFINED"` and 16 groups, every one's task 7 (`ON_STATION | IGNORE_FLAGSHIP`), and the own groups `SAMATRA_DEFINED`'s 16, twelve `URQUAN_SHIP` and four `BLACK_URQUAN_SHIP`, 14 ships each. Loaded (`--load FILE --save OTHER --quit-after 30`): "Saw host OuterSystem at frame 160", the same 16 groups in star 313.
 - In the frenzy: the same with `--start-state KOHR_AH_FRENZY=1`: "Starting with 1 story field set (KOHR_AH_FRENZY=1)"; the own groups twelve `BLACK_URQUAN_SHIP` and four `URQUAN_SHIP`, 14 ships each.
@@ -189,7 +189,7 @@ The Sa-Matra is Delta Crateris's fifth planet's only moon (star 313). Touching i
 6. **The Ur-Quan's lock.** A touch while another player holds the Ur-Quan's lock (talking with the Ur-Quan anywhere, an Ur-Quan guard, or the Sa-Matra's own talk) starts nothing: the ship stays by the moon and is told who's talking. A Kohr-Ah guard's talk holds the Kohr-Ah's lock, so it doesn't keep the touch waiting.
 7. **`--start-bomb-ship`** (host): the host's flagship is the bomb ship at once, where it is, rebuilt as the Chmmr rebuild it without the starbase (its modules moved to the back, the bomb's ten in front, a thruster in every drive slot and jets in every jet slot; its crew kept as the pods allow, no landers, 1,000,000 RU) and the bomb installed (`CHMMR_BOMB_STATE` 3, the Chmmr allied). Set after `--start-state` and `--start-devices`, before the place, so `--start-orbit 313:4:0` touches the Sa-Matra as the bomb ship.
 
-Tried headless, each host with `--host --no-upnp --port 24760 --id host --name Host --save FILE` (a scratch file):
+Tried headless, each host with `--host --no-upnp --no-lobby --port 24760 --id host --name Host --save FILE` (a scratch file):
 
 - A touch before the compulsion, the host not the bomb ship, attacking and retreating: `--start-orbit 313:4:0 --start-state STARBASE_AVAILABLE=1 --encounter-choice attack --script "none:20,takeoff:400" --quit-after 600`:
 
@@ -299,7 +299,7 @@ The Sa-Matra's battle code (`lastbat.c`) and the last battle's rules, in the eng
 3. **With every generator gone** the gate turns black and solid. The bomb's carrier (the host's flagship with the Chmmr's bomb installed, `--start-bomb-ship` with `--start-battle lastbat`) touching it ends the battle, won if the flagship is still alive (its last crew lost in that frame, the game is over) *[since item 6, won is the victory, the game's end for everyone: item 6, below]*; any other ship, a guest's or the host's fleet ship, bounces off it and the battle goes on.
 4. **No input from the computer**: the Sa-Matra's side does nothing but what `lastbat.c` does by itself.
 
-Tried headless, each host with `--host --no-upnp --port 24760 --id host --name Host --save FILE` (a scratch file), the ship given no keys:
+Tried headless, each host with `--host --no-upnp --no-lobby --port 24760 --id host --name Host --save FILE` (a scratch file), the ship given no keys:
 
 - Without the bomb: `--start-fleet "" --start-battle lastbat --quit-after 600`:
 
@@ -353,7 +353,7 @@ The last battle as UQM draws it, on each player's screen: the Sa-Matra's sprites
 2. **The status panel**: the top slot is the Sa-Matra's captain's window alone, a picture of the whole slot (its name, "SA-MATRA", in it), stamped as the battle starts in place of a ship's crew and energy display; nothing more is drawn there (no keys, crew or explosion). Its last row is the player's slot's top row, drawn after the player's slot as UQM's is; a player's next ship coming in draws its panel over that row, as UQM's does.
 3. **The cameras**: the battle's camera (the one the followed player sees) never zooms fully in, as item 3 made it; since item 4 every other player's own camera keeps the same limit (the smooth zoom at least 2x, the step zoom a step out). A client tells the last battle from its enemy, the Sa-Matra, which is fought nowhere else: nothing new on the wire (protocol 43).
 
-Tried windowed (a host under `xvfb-run`, `--host --no-upnp --port 24761 --id host --name Host --save FILE`, a scratch file, the ship given no keys; `--screenshot FILE.png` taken as it quits):
+Tried windowed (a host under `xvfb-run`, `--host --no-upnp --no-lobby --port 24761 --id host --name Host --save FILE`, a scratch file, the ship given no keys; `--screenshot FILE.png` taken as it quits):
 
 - With the bomb: `--start-bomb-ship --start-fleet "" --start-battle lastbat --quit-after 260 --screenshot bomb.png`:
 
@@ -394,7 +394,7 @@ The host's bomb ship destroying the six remnants at the Sa-Matra (item 2) starts
 6. **The genocide waits.** From the six's destruction to the battle's end a step of the Kohr-Ah's genocide falling due waits 7 days at a time, in the frenzy or not (UQM's clock never runs in the finale); one falling in the cavalry's or the pep talk's pause waits for the pause's end, as the clock does, and is held then. The world and its clock run on. Only the finale holds it: the six's fight, a guest's endless-fleet fight, the guards' fights hold nothing new.
 7. **Saving.** The host's saves go on (the autosave, the save on quitting) and record the finale's step: before the cavalry's talk, `"finale": "cavalry"`; from it on, `"finale": "last_battle"` (save version 19). A cavalry save loads into the cavalry's talk (its ships given then); a last-battle save loads the host at the last battle's encounter screen, the cavalry's ships already in the fleet and not given again. A save made during the battle loads the same, the host's fleet ships destroyed before it gone, and a guest who was in it outside it. A finale save whose host isn't the bomb ship, with the Ur-Quan compelled, in flight in the Sa-Matra's system is refused.
 
-Tried headless, each host with `--host --no-upnp --port 24760 --id host --name Host --save FILE` (a scratch file). A headless script can't win the six's fight, so the finale was entered from a save: a game with the bomb ship in flight by the Sa-Matra after the compulsion, `--start-state URQUAN_MESSED_UP=1,YEHAT_CIVIL_WAR=1,STARBASE_AVAILABLE=1 --start-bomb-ship --start-orbit 313:4 --script "none:5,action:1,none:20" --quit-after 60` (out of the fifth planet's orbit at once), its save given `"finale": "cavalry"` by hand.
+Tried headless, each host with `--host --no-upnp --no-lobby --port 24760 --id host --name Host --save FILE` (a scratch file). A headless script can't win the six's fight, so the finale was entered from a save: a game with the bomb ship in flight by the Sa-Matra after the compulsion, `--start-state URQUAN_MESSED_UP=1,YEHAT_CIVIL_WAR=1,STARBASE_AVAILABLE=1 --start-bomb-ship --start-orbit 313:4 --script "none:5,action:1,none:20" --quit-after 60` (out of the fifth planet's orbit at once), its save given `"finale": "cavalry"` by hand.
 
 - The finale from the cavalry: `--load FILE --encounter-choice attack --script "none:1700,select:1,none:300" --quit-after 2000` (the talks' lines cut here):
 
@@ -486,7 +486,7 @@ The bomb ship through the Sa-Matra's gate, alive, is UQM's `WON_LAST_BATTLE`: th
 
 **`--start-ending [FRAMES]`** (host): the victory at once (no FRAMES, or 0), or once the world has run FRAMES more frames (24 a second: 120 is 5 s), so guests can join first; wherever the host and the guests are then. The host's flagship is as it is: add `--start-bomb-ship` for the bomb ship's slots, as UQM's ending always has. It's a testing start: a new game unless `--load` names one, and no autosave is loaded, nor written but to a `--saves` folder. If the game is over first (won already, or lost) or being lost (the flagship waiting at its surrender's closing lines), it brings nothing, the log saying which: "--start-ending: no victory to bring, the war won already", "--start-ending: no victory, the game over and lost already" or "--start-ending: no victory, the game being lost (its game over to come)".
 
-Tried headless, each run with `--host --no-upnp --port 24770 --id host --name Host --save FILE` (a scratch file):
+Tried headless, each run with `--host --no-upnp --no-lobby --port 24770 --id host --name Host --save FILE` (a scratch file):
 
 - With a guest, and a late one: the host `--start-bomb-ship --start-ending 120 --script "thrust:400" --quit-after 300`; a guest 1.5 s later, `--join 127.0.0.1 --port 24770 --id guest-v --name V --script "right:400" --quit-after 400`; another 8 s after that, `--join 127.0.0.1 --port 24770 --id guest-w --name W --quit-after 100` *[since item 9 V's first join plays the intro first (`V (guest-v): Intro`, no ship made), and the victory coming during it takes over V's screen (item 9's point 6), so V never undocks: add `--skip-intro` to V to run it as written (`tools/test_network.py` does). So run again in item 9's review round 2, with `--skip-intro` on V, the host's log was the one below (the frame in "Saw guest-v Hyperspace at frame 37" hangs on when V's join lands in real time, so it changes from run to run) but for the ending's lines after the victory's notice, item 7's ("Ending: base/cutscene/ending/ending.txt begins", "Ending: base/cutscene/ending/victory1.txt begins"); W's log ends "The host closed the game." after its refusal, logged only, the refusal staying on its screen]*. The host's log (since 2026-12-23 a new game starts inside Sol: "OuterSystem" for "Hyperspace"):
 
@@ -535,7 +535,7 @@ After the victory (item 6) every player's screen plays UQM's ending as UQM's own
 
 Each player's ending runs on their own client's clock from when their screen shows the victory, so a guest may be a slide ahead of the host or behind; their keys are their own. A headless client plays it too, drawing nothing: its log says each sequence's start and end ("Ending: base/cutscene/ending/victory1.txt begins", "... ends (cancelled)", "Ending: over"), and its report gains `ending` (whether it is over, whether it was given up, its clock in UQM's ticks, each sequence's start and end at its tick).
 
-Tried headless (`--host --no-upnp --port 47611 --id host --name Host --save FILE`, a scratch file): `--start-bomb-ship --start-ending 0 --script "none:48,cancel:120,cancel:240,cancel:240,none:200" --quit-after 600` (a script's `cancel` is Esc). The log after the victory's lines:
+Tried headless (`--host --no-upnp --no-lobby --port 47611 --id host --name Host --save FILE`, a scratch file): `--start-bomb-ship --start-ending 0 --script "none:48,cancel:120,cancel:240,cancel:240,none:200" --quit-after 600` (a script's `cancel` is Esc). The log after the victory's lines:
 
 ```
 Ending: base/cutscene/ending/ending.txt begins
@@ -576,7 +576,7 @@ The ending's slides now carry their words (`final.txt`'s, the only shipped scrip
 
 A headless client logs each line put up (`TFI`'s and `TEXT`'s words, the lines joined by " / "), and its report's `ending` gains `words` (each with its tick).
 
-Tried headless (`--host --no-upnp --port 47611 --id host --name Host --save FILE`, a scratch file): `--start-bomb-ship --start-ending 0 --script "none:48,cancel:120,cancel:240,none:600" --quit-after 1000` (two Escs: `victory1` and `victory2` cut short, `final` playing). The log after the victory's lines:
+Tried headless (`--host --no-upnp --no-lobby --port 47611 --id host --name Host --save FILE`, a scratch file): `--start-bomb-ship --start-ending 0 --script "none:48,cancel:120,cancel:240,none:600" --quit-after 1000` (two Escs: `victory1` and `victory2` cut short, `final` playing). The log after the victory's lines:
 
 ```
 Ending: base/cutscene/ending/ending.txt begins
@@ -622,7 +622,7 @@ A new game now starts as UQM's does (`restart.c`'s `StartGame`, `fmv.c`'s `Intro
 
 A headless client plays the intro too, drawing nothing: its log says when it begins and ends and the words it puts up ("Intro: ..."), and its report gains `intro` (as the ending's: over, given up, its clock, the show's start and end, the words).
 
-Tried headless (`--host --no-upnp --port 47611 --id host --name Host --save FILE`, a scratch file that doesn't exist yet, so a new game): `--script "none:72,cancel:1,thrust:100" --quit-after 240`. The log (since 2026-12-23 a new game starts inside Sol: "OuterSystem" for "Hyperspace"):
+Tried headless (`--host --no-upnp --no-lobby --port 47611 --id host --name Host --save FILE`, a scratch file that doesn't exist yet, so a new game): `--script "none:72,cancel:1,thrust:100" --quit-after 240`. The log (since 2026-12-23 a new game starts inside Sol: "OuterSystem" for "Hyperspace"):
 
 ```
 New game
@@ -689,7 +689,7 @@ After the ending's slides (played through, cut short by Escs, or given up) every
 
 A headless client plays them too, drawing nothing: its log says when they begin, each out-take (and its skips, replays and pages on), when the out-takes are over, when the credits have run through and when they're over; its report gains `credits` (over, given up, its clock in UQM's ticks, its speed, whether the out-takes are over and the credits run through, and each out-take's events with their ticks).
 
-Tried headless (`--host --no-upnp --port 47612 --id host --name Host --save FILE`, a scratch file): `--start-bomb-ship --start-ending 0 --script "none:48,cancel:120,cancel:240,cancel:240,none:3000" --quit-after 2400` (the ending's three Escs, then no key): the log after `Ending: over`
+Tried headless (`--host --no-upnp --no-lobby --port 47612 --id host --name Host --save FILE`, a scratch file): `--start-bomb-ship --start-ending 0 --script "none:48,cancel:120,cancel:240,cancel:240,none:3000" --quit-after 2400` (the ending's three Escs, then no key): the log after `Ending: over`
 
 ```
 Credits: begin

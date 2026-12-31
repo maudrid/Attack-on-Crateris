@@ -122,15 +122,18 @@ public static class LobbyJoin
     /// <summary>
     /// The ways to a host, in the order to try them: on the home network if
     /// the service gave any (it does for two behind one address), the
-    /// likeliest first (of those alike, in the host's order); its public address; the port its router opened; and
+    /// likeliest first; its public address; the port its router opened; and
     /// the public address once more.
     /// </summary>
     public static IReadOnlyList<JoinRoute> Routes(LobbyPlace host, LobbyPlace own)
     {
-        // One on this computer's own network first; then one that's this computer's own address too (the host is on this
-        // computer, or it's one that programs give every computer: containers' networks); then the others.
-        int Rank(IPEndPoint at) => own.Local.Any(o => o.Address.Equals(at.Address)) ? 1
-            : own.Local.Any(o => o.Address.GetAddressBytes().AsSpan(0, 3).SequenceEqual(at.Address.GetAddressBytes().AsSpan(0, 3))) ? 0 : 2;
+        // One on this computer's own network first; then the one the host goes out with (it says that first), as home networks
+        // may be wider than their addresses' first three numbers, and the host may be on this computer; then one that's this
+        // computer's own address too (one that programs give every computer: containers' networks); then the others.
+        int Rank(IPEndPoint at) =>
+            !own.Local.Any(o => o.Address.Equals(at.Address)) && own.Local.Any(o => o.Address.GetAddressBytes().AsSpan(0, 3).SequenceEqual(at.Address.GetAddressBytes().AsSpan(0, 3))) ? 0
+            : at.Equals(host.Local[0]) ? 1
+            : own.Local.Any(o => o.Address.Equals(at.Address)) ? 2 : 3;
         var routes = host.Local.OrderBy(Rank).Take(MostNear).Select(at => new JoinRoute(at, NearSeconds)).ToList();
         routes.Add(new JoinRoute(host.Address, FarSeconds));
         if (host.Router is { } port && port != host.Address.Port)

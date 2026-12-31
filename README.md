@@ -89,7 +89,7 @@ Everyone needs the same version of the game.
 1. **One player hosts:** *New Game*, then *Host*. The host screen shows what to share: a code, and the address and port. Set a password there if you like, or advertise the game in the list of open games, then *Play*.
 2. **The others join:** *New Game*, then *Join*, and pick the game from the list, or type in the code or the address. They appear beside the flagship.
 
-With a code, or from the list, no router needs setting up, mostly. The project's lobby service brings you together: it sees your internet addresses while you meet, and the game itself goes straight between you. You can turn it off, or run your own ([playing over the internet](docs/how-to-try/online.md)).
+With a code, or from the list, no router needs setting up, mostly. The project's lobby service brings you together, and the game itself goes straight between you. The service sees the host's internet address, and roughly where they are, for as long as the game is hosted, and a guest's while they join. You can turn it off, or run your own ([playing over the internet](docs/how-to-try/online.md)).
 
 By address, over the internet, the host's router must let UDP port 24642 through. The game asks it to (UPnP), and the host screen says whether it did. If it didn't, forward the port by hand. If the screen shows no address for friends on the internet, give them your public one (a "what is my IP" website shows it).
 

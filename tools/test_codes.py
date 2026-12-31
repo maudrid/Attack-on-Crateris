@@ -166,14 +166,34 @@ def case_two_homes(lab):
     lab.check(any(l.endswith("Guest (guest-1): Joined") for l in lab.report("host")["log"]), "the host has the guest")
 
 
+def containers(computer):
+    """Gives it two containers' networks and Docker's rule for them."""
+    for name, address in (("br-1", "192.168.49.1/24"), ("docker0", "172.17.0.1/16")):
+        subprocess.run(f"ip -n {computer} link add {name} type bridge && ip -n {computer} addr add {address} dev {name} && ip -n {computer} link set {name} up", shell=True, check=True)
+    subprocess.run(["ip", "netns", "exec", computer, "nft", "-f", "-"], input="table ip docker { chain p { type nat hook postrouting priority 100; "
+                   "ip saddr { 192.168.49.0/24, 172.17.0.0/16 } oifname != { br-1, docker0 } masquerade\n}\n}\n", text=True, check=True)
+
+
+# Home 1's network wider than a /24, with h3 at 192.168.2.40.
+WIDE = ("ip -n h1 route add 192.168.2.0/24 dev eth && ip -n r1 route add 192.168.2.0/24 dev lan && ip -n h3 addr flush dev eth"
+        " && ip -n h3 addr add 192.168.2.40/16 dev eth && ip -n h3 route add default via 192.168.1.1")
+
+
+@case()
+def case_wide_home(lab):
+    # Both computers with the same containers' networks, and addresses that aren't alike: the host's real one is tried all the same.
+    subprocess.run(WIDE, shell=True, check=True)
+    for computer in ("h1", "h3"):
+        containers(computer)
+    _, code = lab.host(700)
+    lab.joined(lab.guest(code, frames=300, computer="h3"))
+
+
 @case()
 def case_one_home(lab):
     # The host's computer has containers' networks too, whose rules (Docker's) have what it sends to itself there come from its
     # real address, so that no answer fits: that one is tried before them.
-    for name, address in (("br-1", "192.168.49.1/24"), ("docker0", "172.17.0.1/16")):
-        subprocess.run(f"ip -n h1 link add {name} type bridge && ip -n h1 addr add {address} dev {name} && ip -n h1 link set {name} up", shell=True, check=True)
-    subprocess.run(["ip", "netns", "exec", "h1", "nft", "-f", "-"], input="table ip docker { chain p { type nat hook postrouting priority 100; "
-                   "ip saddr { 192.168.49.0/24, 172.17.0.0/16 } oifname != { br-1, docker0 } masquerade\n}\n}\n", text=True, check=True)
+    containers("h1")
     _, code = lab.host(900)
     guest = lab.guest(code, computer="h3")
     lab.joined(guest)
@@ -186,9 +206,7 @@ def case_other_game_first(lab):
     # The host names an address of its own (a container's network, say) that's another computer's at the guest's home, one with
     # another game, of another version even: the guest goes on to the next way. (It's the first tried, as it's likest the guest's own.)
     subprocess.run("ip -n h1 link add more type dummy && ip -n h1 addr add 192.168.2.50/32 dev more && ip -n h1 link set more up"
-                   " && ip -n h1 route add 192.168.2.0/24 dev eth && ip -n r1 route add 192.168.2.0/24 dev lan"
-                   " && ip -n h4 addr add 192.168.2.50/16 dev eth && ip -n h3 addr flush dev eth && ip -n h3 addr add 192.168.2.40/16 dev eth"
-                   " && ip -n h3 route add default via 192.168.1.1", shell=True, check=True)
+                   " && ip -n h4 addr add 192.168.2.50/16 dev eth && " + WIDE, shell=True, check=True)
     _, code = lab.host(1500)
     other = lab.game("other", "h4", "--host", "--no-lobby", "--id", "other", "--save", lab.path("other-save.json"), "--quit-after", "1500")
     lab.said("other", "Hosting on port")
@@ -203,7 +221,7 @@ def case_other_game_first(lab):
 
 @case()
 def case_screens(lab):
-    # All from the screens: the service set in Setup's file, the code on the host screen, typed on the join screen (a stranger's
+    # All from the screens: the service set in Setup's file, the code on the host screen, typed on the join screen, past the list (a stranger's
     # service there, so asked about), and a ban changing it.
     for name, settings in (("host", {"lobby": LOBBY}), ("guest", {})):
         os.makedirs(lab.path(name))
@@ -215,7 +233,7 @@ def case_screens(lab):
     lab.check(code is not None, "the host screen shows the code")
     with open(lab.path("guest/settings.json"), "w") as f:
         json.dump({"join_address": f"{code[1]}@{LOBBY}"}, f)
-    guest = lab.game("guest", "h2", "--menu-script", "key,select,right,select,up,up,select,left,select", "--name", "Guest", "--id", "guest-1", "--quit-after", "600")
+    guest = lab.game("guest", "h2", "--menu-script", "key,select,right,select,select,up,up,select,left,select", "--name", "Guest", "--id", "guest-1", "--quit-after", "600")
     guest.wait(timeout=60)
     said = lab.report("guest")
     lab.check(any("will see your internet address. Go on?" in l for l in said["log"]), "the guest is asked before a stranger's service")

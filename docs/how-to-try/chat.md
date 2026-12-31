@@ -10,7 +10,7 @@ Two windows on one computer:
 
 ```
 dotnet build game/Crateris.Game.csproj
-godot --path game -- --host --no-upnp --name Host --id host --start-at 1752:1450 --save /tmp/chat/save.json
+godot --path game -- --host --no-upnp --no-lobby --name Host --id host --start-at 1752:1450 --save /tmp/chat/save.json
 godot --path game -- --join 127.0.0.1 --name Guest --id guest-1
 ```
 
@@ -51,7 +51,7 @@ The bans are in `bans.json`, beside the settings (`--settings FILE`: in that fil
 ## In Super Melee
 
 ```
-godot --path game -- --melee --no-upnp --name Hal
+godot --path game -- --melee --no-upnp --no-lobby --name Hal
 godot --path game -- --join 127.0.0.1 --name Ann --id ann --settings /tmp/ann.json
 ```
 

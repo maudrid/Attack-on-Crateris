@@ -75,7 +75,7 @@ Set a point on the map (Enter) and close it. The ship turns toward the point, st
 The autopilot is the ship's, run by the host: a guest's map sends the host its Enter and closing, which the host checks (in flight or orbit, not a wreck, the lander not down, nothing in the way) and holds through a pause. The snapshot carries every ship's autopilot; others' lines aren't drawn on your map (question 19). Headless, `--start-autopilot` does the same as the map's Enter and closing:
 
 ```
-godot --headless --path game -- --host --skip-intro --start-at 1752:1500 --start-autopilot 2058:475 \
+godot --headless --path game -- --host --no-lobby --skip-intro --start-at 1752:1500 --start-autopilot 2058:475 \
   --save /tmp/crateris-ap.json --quit-after 480
 ```
 
@@ -103,7 +103,7 @@ Fly A away, then open the host's map, Tab to A, Enter and Esc: the host flies to
 Headless, a guest's script drives its own map (as the network test's K does), with a host to join:
 
 ```
-godot --headless --path game -- --host --skip-intro --start-at 1752:1450 --start-tracked ilwrath \
+godot --headless --path game -- --host --no-lobby --skip-intro --start-at 1752:1450 --start-tracked ilwrath \
   --save /tmp/crateris-k-host.json --quit-after 480 &
 godot --headless --path game -- --join 127.0.0.1 --name K --id guest-k --skip-intro \
   --script "none:96,cancel:1,select:1,none:72,mapkey:Right:6,none:2,mapkey:Return:1,none:4,mapkey:Escape:1,none:48" --quit-after 300
