@@ -81,7 +81,7 @@ The content is in its `content` subfolder, along with the 3DO voices and music i
 | T | Chat with the other players |
 | G | Give something to another player |
 | P, Pause | Pause the game (the host) |
-| F1, F11, F10 | All the keys, fullscreen, quit |
+| F1, F11, F10 | More keys, fullscreen, quit |
 
 ## Play with friends
 

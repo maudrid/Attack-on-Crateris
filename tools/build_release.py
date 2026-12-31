@@ -105,7 +105,8 @@ Network you can turn it off, or enter the address of a server of your own.
 How to host one:
 {guide}
 
-Without a code, the others enter the address and port on the host screen.
+Without a code, the others enter the address and port that the host
+screen shows.
 Over the internet, the host's router must then let UDP port {port} through.
 The game requests this from the router (UPnP), and the host screen shows
 whether it worked. If it didn't, forward the port by hand. If the screen
@@ -118,8 +119,7 @@ KEYS
 Arrows turn and thrust, Enter selects, Space fires, Shift is the special
 weapon, Esc opens the menu or goes back (in a battle it retreats, where
 that's allowed). T opens the chat, G gives something to another player, and P
-pauses the game (the host). F1 lists all the keys, F11 is fullscreen, F10
-quits.
+pauses the game (the host). F1 shows more keys, F11 is fullscreen, F10 quits.
 
 LICENSE
 
