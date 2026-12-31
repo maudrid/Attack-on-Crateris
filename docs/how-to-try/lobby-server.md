@@ -4,6 +4,9 @@ A lobby server (the game calls it a **lobby service**) introduces players to eac
 
 **You don't need one to play.** The project runs one, and the game uses it by itself. Run your own if you'd rather not depend on the project's, want a list of open games for your own group, or want to know who sees the players' internet addresses: you.
 
+> [!IMPORTANT]
+> Codes, the list of open games, passwords and lobby servers are newer than the release `v0.1.0-alpha.1`, which joins by address alone. Until the next release, everyone who wants them has to [build the game](../../README.md#build-it-yourself).
+
 There are two ways:
 
 | | On Cloudflare | At home |
@@ -17,10 +20,11 @@ It's written for Cloudflare Workers, and there's no other way to have it on the 
 
 ## What you need for both
 
+- A computer with Windows 11, macOS 13.5 or later, or a 64-bit Linux from about 2022 on (with glibc 2.35: Ubuntu 22.04, Debian 12). Cloudflare's tools don't run on older ones. For a service on Cloudflare it's only needed to put it up.
 - [Node.js](https://nodejs.org) 22.19 or later (`node --version` says which you have).
 - The project's source: `git clone https://github.com/maudrid/Attack-on-Crateris.git`, or *Code*, *Download ZIP* on [its page](https://github.com/maudrid/Attack-on-Crateris).
 
-Then, in a terminal, in the folder you have it in:
+Then, in a terminal, in the folder you have it in (on Windows the *Command Prompt*, `cmd`: PowerShell may refuse `npm`, saying that running scripts is disabled):
 
 ```sh
 cd server/lobby
@@ -97,12 +101,12 @@ The one to use is that on your home network, mostly 192.168.x; the game's host s
 - **The `http://` belongs to the address:** without it the game tries https.
 - **The address may change** when the router gives out new ones. Most routers can keep one for a computer.
 - **It's for home networks only.** The game takes an address without https only if it's 10.x, 172.16-31.x, 192.168.x or 169.254.x, so not Tailscale's 100.x: join by address there.
-- **The internet is still needed** for codes: players' games ask a server there for their public address.
+- **The internet is still needed,** for codes and the list alike: players' games ask a server there for their public address. Without it, join by address.
 - What it keeps (codes, for an hour after their host has gone) is in `server/lobby/.wrangler/`, which may be deleted while it isn't running.
 
 ## Telling the game
 
-Whoever wants to host through your service, or see its list, types its address once: *Setup*, *Network*, **Lobby service**. The `https://` may be left out. The line says "Works." if all's well. For one run, `--lobby ADDRESS` does the same.
+Whoever wants to host through your service, or see its list, types its address once: *Setup*, *Network*, **Lobby service**. The `https://` may be left out. The line says "Works." if all's well. For one run, start the game with `-- --lobby ADDRESS` after its name (`Crateris.exe -- --lobby ADDRESS`; the first `--` belongs there).
 
 - **Codes** from your service have its address in them: `K7M 2QX@crateris-lobby.your-name.workers.dev`. A friend types all of it, and needs no setting: their game says which service it is and asks before it uses it.
 - **The list** has only your service's games. Those of the project's own, and of anyone else's, aren't in it, and yours aren't in theirs.
@@ -125,7 +129,7 @@ At home everyone's place is unknown, whatever `PLACES` says. There are no accoun
 
 ## Looking after it
 
-- **Keep it up to date:** `git pull` (or a new ZIP, with your `wrangler.jsonc` kept), then `npm ci` and `npx wrangler deploy`. Hosts' connections break for a moment and come back by themselves with the same codes; someone just then joining tries again. If a later version of the game speaks another version of the service's language, it says "That service is for another version of the game." until you've done this.
+- **Keep it up to date:** get the new source (`git pull`, or a new ZIP), then `npm ci` and `npx wrangler deploy`. If you've changed `wrangler.jsonc`, note what, take the new file (`git checkout wrangler.jsonc` before the `git pull`) and make your changes in it again: it has more in it than your settings, which has to fit the new source. Keep its `name` as it is, or it becomes a second service. Hosts' connections break for a moment and come back by themselves with the same codes; someone just then joining tries again. If a later version of the game speaks another version of the service's language, it says "That service is for another version of the game." until you've done this.
 - **Take it down:** `npx wrangler delete`, which deletes what it keeps too. Games already going aren't disturbed.
 - **What you're trusted with:** the service sees its players' internet addresses and roughly where they are. It writes none of it down, and keeps a code only until an hour after its host has gone. As its owner you could change that, so your players have to trust you, as you'd have to trust someone else's. All of it: [what it sees and keeps](../../server/lobby/README.md#what-it-sees-and-keeps).
 
@@ -133,7 +137,7 @@ At home everyone's place is unknown, whatever `PLACES` says. There are no accoun
 
 | What's said | What to do |
 | --- | --- |
-| "Nothing answers there." (Setup) | Open the address in a browser on the same computer. No answer there either: is the service up, the address right, the firewall open (at home)? A new `workers.dev` name needs a few minutes |
+| "Nothing answers there." (Setup) | For one at home, is the `http://` there? Then open the address in a browser on the same computer. No answer there either: is the service up, the address right, the firewall open (at home)? A new `workers.dev` name needs a few minutes |
 | "That isn't a lobby service." | Something else answers at that address: a typing mistake, or another program on that port |
 | "That service is for another version of the game." | Update whichever is older, the service (above) or the game |
 | "A lobby service without https has to be on your home network." | An `http://` address only works at home. On Cloudflare leave the `http://` out |

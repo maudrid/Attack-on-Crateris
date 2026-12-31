@@ -99,7 +99,9 @@ games that Join shows, with or without a password.
 The game's lobby service (on Cloudflare) brings you together; the game itself
 goes straight between you. The service sees the internet address, and roughly
 the place, of the host as long as the game is hosted, and of anyone who opens
-the list of open games or joins, while they do. Setup, Network turns it off.
+the list of open games or joins, while they do. Setup, Network turns it off,
+or takes the address of one you host yourself. How to host one:
+{guide}
 
 Without a code, the others type the address and port the host screen shows.
 Over the internet the host's router must let UDP port {port} through then. The
@@ -298,6 +300,7 @@ def export(program, name, version, scratch):
         port = re.search(r"const int DefaultPort = (\d+);", f.read())[1]
     write(os.path.join(folder, "README.txt"), README.format(
         version=version, port=port, source=f"{SOURCE}/tree/{git('rev-parse', 'HEAD')}",
+        guide=f"{SOURCE}/blob/main/docs/how-to-try/lobby-server.md",
         start=START[name].format(executable=build["executable"])), windows)
     with open(os.path.join(ROOT, "COPYING"), encoding="utf-8") as f:
         write(os.path.join(folder, "COPYING.txt"), f.read(), windows)

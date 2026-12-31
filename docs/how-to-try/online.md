@@ -2,6 +2,9 @@
 
 Four ways for friends to get into your game, easiest first, and how to let strangers in or keep them out. The plan and its reasons are in `docs/plans/online-lobby.md`.
 
+> [!IMPORTANT]
+> Codes, the list of open games, passwords and the choice of a lobby service or a network are newer than the release `v0.1.0-alpha.1`, which joins by address alone. Until the next release, everyone who wants them has to [build the game](../../README.md#build-it-yourself).
+
 | | You need | Friends type |
 | --- | --- | --- |
 | **From the list of open games** | The game advertised | Nothing: they pick it |
@@ -18,12 +21,12 @@ The game uses the project's own, `crateris-lobby.maudrid.workers.dev`, and there
 **Your own:** anyone may run one, on their Cloudflare account (the free plan is enough) or, at home, on their own computer: [hosting your own lobby server](lobby-server.md). Each of you types its address in *Setup*, *Network*, **Lobby service**. The codes then have it after an `@` (`K7M 2QX@lobby.example.org`), and friends type all of it. One who hasn't the service in their Setup can join by code all the same, once they've said yes to using it.
 
 - *Setup*, *Network* also turns online codes and games off: then no service is ever contacted.
-- From the command line: `--lobby ADDRESS`, or `--no-lobby` for none.
+- From the command line, after a `--` of its own: `Crateris.exe -- --lobby ADDRESS`, or `-- --no-lobby` for none.
 - Whoever runs a service sees its players' internet addresses, so use one run by someone you trust.
 
 ## Choosing the network
 
-A computer can be on several networks at once: a cable and Wi-Fi, a VPN, those that Docker and virtual machines make. The game tells friends the address your computer goes out with first, which is right for most. If friends can't reach you, choose one in *Setup*, *Network*, **Network to use**, or for one run with `--network NAME` (`Wi-Fi`, `eth0`; `--network ""` is Automatic).
+A computer can be on several networks at once: a cable and Wi-Fi, a VPN, those that Docker and virtual machines make. The game tells friends the address your computer goes out with first, which is right for most. If friends can't reach you, choose one in *Setup*, *Network*, **Network to use**, or for one run with `-- --network NAME` after the game's name (`Wi-Fi`, `eth0`; `--network ""` is Automatic).
 
 - **A game you host** is then on that network alone: the host screen, the code and the router's port are its address's. A second copy on your own computer joins by that address too, not by `127.0.0.1`. (On one home network twice, by cable and Wi-Fi, a strict router may refuse to open the port for the one your computer doesn't prefer: the host screen says so, and a code mostly works without it.)
 - **Joining by a code or from the list** goes over it as well. Joining by an address doesn't need it: the address says which network it's on.
