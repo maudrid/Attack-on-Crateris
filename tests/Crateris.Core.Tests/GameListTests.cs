@@ -327,7 +327,7 @@ public class GameListTests
         Assert.Contains(d.Dialog(s).Texts, t => t.Color == GameListDrawing.Dimmed && Words(t) == "Talana");
         // What's asked and said over it, of any host.
         var over = TestContent.With(p => (new JoinScreenDrawing(UqmFont.Load(p, "font.player"), UqmFont.Load(p, "font.starcon")), new MainMenuDrawing(UqmFont.Load(p, "font.starcon"), UqmFont.Load(p, "font.tiny"))));
-        foreach (string name in new[] { "Zelnick", "Captain Zelnick of the Vindicato", new string('W', 32), string.Join(' ', Enumerable.Repeat("WWWWWWW", 4)) })
+        foreach (string name in new[] { "Zelnick", "Captain Zelnick of the Vindicato", new string('W', 32), new string('W', 20), new string('M', 16), "COMMANDER MCWHAMMO", string.Join(' ', Enumerable.Repeat("WWWWWWW", 4)) })
         {
             var one = new Lobby();
             var join = Screen(one);
@@ -337,8 +337,9 @@ public class GameListTests
             join.Press(TextKey.Select);
             foreach (var drawn in new[] { over.Item1.PasswordBox(join), over.Item2.Popup(GameList.WhyNot(one.List.Games[1])!), over.Item2.Popup(GameList.WhyNot(one.List.Games[1])!.Replace("plays another version of the game", "'s game is full")) })
             {
-                Assert.All(drawn.Rects, r => Assert.True(r.X >= 0 && r.X + r.Width <= 320, $"{r}"));
-                Assert.All(drawn.Texts.Where(t => t.Layout.Glyphs.Count > 0), t => Assert.True(t.Layout.X >= 8 && t.Layout.X + t.Layout.Width <= 312, $"{Words(t)}: {t.Layout.X} {t.Layout.Width}"));
+                int left = drawn.Rects.Min(r => r.X), right = drawn.Rects.Max(r => r.X + r.Width);
+                Assert.True(left >= 0 && right <= 320, $"{left} {right}");
+                Assert.All(drawn.Texts.Where(t => t.Layout.Glyphs.Count > 0), t => Assert.True(t.Layout.X >= left + 3 && t.Layout.X + t.Layout.Width <= right - 3, $"{Words(t)}: {t.Layout.X} {t.Layout.Width} in {left} {right}"));
             }
             Assert.True(over.Item1.PasswordBox(join).Texts.All(t => t.Layout.X >= JoinScreenDrawing.BoxX && t.Layout.X + t.Layout.Width <= JoinScreenDrawing.BoxX + JoinScreenDrawing.Width));
         }

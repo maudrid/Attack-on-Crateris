@@ -144,11 +144,11 @@ public sealed class MainMenuDrawing
         var lines = PopupLines(message);
         int w = lines.Max(l => l.EnumerateRunes().Count()) * 6 + 16;   // utf8StringCount: characters, not pixels
         int Wide(string line) => StarCon.TextRectDeltas(line).Width;
+        // (A player's name can have wide letters.)
         if (lines.Any(l => Wide(l) > PopupMost))
-        {   // a player's name of wide letters
             lines = lines.SelectMany(l => HostScreenDrawing.Wrapped(StarCon, l, PopupMost)).ToList();
-            w = PopupMost + 16;
-        }
+        if (lines.Max(Wide) is var widest && widest > w - 8 || w > PopupMost + 16)
+            w = widest + 16;
         int h = lines.Count * 8 + 16;
         int x = (UqmCanvas.ScreenWidth - w) >> 1, y = (UqmCanvas.ScreenHeight - h) >> 1;
         var rects = OrbitScreenText.ShadowedBox(x, y, w, h, OrbitScreenText.ShadowBoxBackground, OrbitScreenText.ShadowBoxDark,
