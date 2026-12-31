@@ -985,7 +985,7 @@ public sealed partial class HostSession : IHosted
             // The player's old connection died without closing (it has sent no input for SilentSeconds): it's
             // let go now, as if it had closed, and the player joins again on the new one (audit finding F11). The
             // same for one that hasn't answered the host's load, whose place would shut its own player out.
-            Logged?.Invoke($"{playerId}: peer {dead} silent, let go for the new connection");
+            Logged?.Invoke($"{playerId}: peer {dead} {(_rejoining.ContainsKey(dead) ? "hasn't answered the load" : "silent")}, let go for the new connection");
             GuestLeft(dead);
             _connections.Drop(dead);
         }

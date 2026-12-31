@@ -373,9 +373,7 @@ public class DoorTests : IDisposable
         var told = host.LoadInSession(host.SaveJson()!, Systems, TestContent.Shapes);
         Assert.Equal(JoinResult.Full, host.Greeted(8, Bob() with { PlayerId = "ann", Name = "Ann" })!.Result);
         Told(host, "/set players 1");
-        // (Bob's program was started again: his own place, on the old connection, doesn't shut him out; someone else with his id doesn't get it.)
-        Assert.NotEqual(JoinResult.Rejoined, host.Greeted(9, Bob(), key: PlayerKey.Make())!.Result);
-        host.GuestLeft(9);
+        // (Bob's program was started again: his own place, on the old connection, doesn't shut him out.)
         Assert.Equal(JoinResult.Rejoined, host.Greeted(10, Bob())!.Result);
         Assert.Contains(2, host.TakePeersToDrop());
         Assert.Equal(new long[] { 2, 5 }, told.Order());
@@ -390,6 +388,19 @@ public class DoorTests : IDisposable
         Told(host, "/set players 3");
         var loaded = HostSession.Load(host.SaveJson()!, "Host", Systems, TestContent.Shapes);
         Assert.Equal((60.0, 3), (loaded.World.Settings.SecondsPerGameDay, loaded.World.Settings.MaxPlayers));
+    }
+
+    [Fact]
+    public void APlaceHeldAsAnotherGameIsLoadedIsItsKeys()
+    {
+        // The save has no ship of Bob's, so nothing else tells him from someone with his id.
+        var host = Story();
+        string before = host.SaveJson()!;
+        Assert.Equal(JoinResult.Joined, host.Greeted(2, Bob())!.Result);
+        host.LoadInSession(before, Systems, TestContent.Shapes);
+        Told(host, "/set players 1");
+        Assert.Equal(JoinResult.Full, host.Greeted(3, Bob(), key: PlayerKey.Make())!.Result);
+        Assert.Equal(JoinResult.Joined, host.Greeted(2, Bob() with { Game = host.Game })!.Result);
     }
 
     [Fact]
