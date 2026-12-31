@@ -37,8 +37,9 @@ public readonly record struct HyperAmbient(int X, int Y, int Frame, bool New);
 /// eight, and play 14 or 12 frames.
 ///
 /// Each player's screen makes its own, from numbers of its own: nothing in
-/// the game depends on them. It plays a frame for each of the world's, but
-/// none while the world is paused.
+/// the game depends on them. It plays one frame for each of the world's,
+/// and stands still while the world is paused (a background made during a
+/// pause plays its first frame).
 /// </summary>
 public sealed class HyperBackground
 {
@@ -47,7 +48,7 @@ public sealed class HyperBackground
     /// <summary>The frames of the sheet drawn here; the radar's follow them.</summary>
     public const int Frames = 90;
 
-    /// <summary>The most world frames played one by one; after more (the player was elsewhere), the background is made afresh.</summary>
+    /// <summary>The most world frames played one by one; after more (the player was elsewhere), the background is made afresh, unless the world is paused.</summary>
     public const int MostBehind = GameClock.FramesPerSecond;
 
     private const int Big = BattleGalaxy.BigStars, Med = BattleGalaxy.MedStars, Count = BattleGalaxy.NumStars;
@@ -95,7 +96,7 @@ public sealed class HyperBackground
     /// shown changes nothing; several at once (snapshots missed) are played
     /// in turn, the ship moving evenly between its places.
     /// </summary>
-    /// <param name="standing">The world is paused: its frames are counted, not played (but for the first, if the background is made now, so there's something to see).</param>
+    /// <param name="standing">The world is paused: its frames are counted but not played. A background made during the pause still plays one frame, so that there is something to draw.</param>
     public void Show(long frame, int logX, int logY, bool quasi, bool standing = false)
     {
         long behind = frame - _frame;

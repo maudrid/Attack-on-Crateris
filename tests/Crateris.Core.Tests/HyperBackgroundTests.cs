@@ -124,13 +124,13 @@ public class HyperBackgroundTests
     public void ItsDrawnWhenMadeDuringAPause()
     {
         var b = new HyperBackground(7);
-        foreach (bool quasi in new[] { false, true })
+        foreach (var (start, quasi) in new[] { (100, false), (200, true) })
         {
-            b.Show(100, 5000, 6000, quasi, standing: true);
+            b.Show(start, 5000, 6000, quasi, standing: true);
             Assert.Equal(quasi, b.Quasi);
             Assert.Equal(180, b.Stars.Count());
             var before = Drawn(b);
-            for (int f = 101; f < 200; ++f)
+            for (int f = start + 1; f < start + 100; ++f)
                 b.Show(f, 5000, 6000, quasi, standing: true);
             Assert.Equal(before, Drawn(b));
         }
