@@ -83,8 +83,8 @@ START
 
 {start}
 
-The first time, click Download: the game fetches The Ur-Quan Masters'
-official content (11.5 MB) and keeps it. Keep everything in this folder
+The first time, click Download: the game downloads The Ur-Quan Masters'
+official content (11.5 MB) and stores it. Keep everything in this folder
 together; the game needs the files beside it.
 
 PLAY WITH FRIENDS
@@ -93,28 +93,33 @@ Everyone needs the same version of the game.
 
 One player hosts: New Game, then Host. The host screen shows a code to give
 the others. They choose New Game, then Join, then "Enter a code or an
-address", and type it in. A host can also put the game in the list of open
+address", and enter it. A host can also put the game in the list of open
 games that Join shows, with or without a password.
 
-The game's lobby service (on Cloudflare) brings you together; the game itself
-goes straight between you. The service sees the internet address, and roughly
-the place, of the host as long as the game is hosted, and of anyone who opens
-the list of open games or joins, while they do. Setup, Network turns it off,
-or takes the address of one you host yourself. How to host one:
+Codes and the list need a lobby server. A public one, hosted by the
+maintainers, is used by default. It only introduces players to each other;
+the game itself runs directly between your computers. The server sees the
+internet address and rough location of the host for as long as the game is
+hosted, and of anyone who opens the list or joins, while they do. In Setup,
+Network you can turn it off, or enter the address of a server of your own.
+How to host one:
 {guide}
 
-Without a code, the others type the address and port the host screen shows.
-Over the internet the host's router must let UDP port {port} through then. The
-game asks the router to (UPnP), and the host screen says whether it did. If
-it didn't, forward the port by hand. If the screen shows no address for
-friends on the internet, give them your public one (a "what is my IP"
-website shows it): the address for friends on your network only works there.
+Without a code, the others enter the address and port on the host screen.
+Over the internet, the host's router must then let UDP port {port} through.
+The game requests this from the router (UPnP), and the host screen shows
+whether it worked. If it didn't, forward the port by hand. If the screen
+shows no address for friends on the internet, give them your public one (a
+"what is my IP" website shows it): the address for friends on your network
+only works there.
 
 KEYS
 
 Arrows turn and thrust, Enter selects, Space fires, Shift is the special
 weapon, Esc opens the menu or goes back (in a battle it retreats, where
-that's allowed). F1 lists them all, F11 is fullscreen, F10 quits.
+that's allowed). T opens the chat, G gives something to another player, and P
+pauses the game (the host). F1 lists all the keys, F11 is fullscreen, F10
+quits.
 
 LICENSE
 

@@ -188,7 +188,7 @@ After that, the lines keep what you last typed each time you open the screen. Th
 
 A name longer than a line holds (`--name` takes up to 64 characters) is shown cut, but the host receives it whole unless you change the line. Connect saves the name you typed in the settings, with the address and port (item 7), so the game uses it from then on. `--join ADDRESS[:PORT]` still joins at once, skipping the menu.
 
-**The open games.** For each game the list shows its host's name, what's played (a story game with its year, or Super Melee), how many players there are, a rough ping and where the host is. A `*` marks a game with a password. A dimmed game is full or runs another version, and a line of text says which when you move the light to it. The nearest games come first, six to a page.
+**The open games.** For each game the list shows its host's name, what's played (a story game with its year, or Super Melee), how many players there are, a rough ping and where the host is. A `*` marks a game with a password. A dimmed game is full or runs another version, and a line of text says which when you move the light to it. The games you can join come first and the dimmed ones last, each group with the nearest first, six to a page.
 
 - **Up, Down, Page Up and Page Down** move the light; **Enter** joins the lit game. If the game has a password, you type it first. If the join is refused, a box shows the reason, and then you're back at the list. **Your name** is what the other players will see.
 - The game requests the list again every 15 seconds, and at once when you choose **Refresh**. It stops after two minutes without a key press. If the lit game disappears from the list, the light goes to Refresh, so that you never join another game by mistake.
