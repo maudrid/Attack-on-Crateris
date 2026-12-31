@@ -34,9 +34,9 @@ public sealed partial class HostSession : IHosted
     // sent no snapshot or view, only the notices of the game's end (GameWorld.WatchingIntro).
     private readonly Dictionary<long, string> _watching = new();
     private SnapshotSender _snapshots = new();
-    // The connections told of a load in the session (stage 6a item 4), by peer, with the load's number they were told:
-    // out of the game until they say hello again with that number, which rejoins them through the join path.
-    private readonly Dictionary<long, int> _rejoining = new();
+    // The connections told of a load in the session (stage 6a item 4), by peer, with the load's number they were told
+    // and the player they were: out of the game until they say hello again with that number, which rejoins them through the join path.
+    private readonly Dictionary<long, (int Game, string Player)> _rejoining = new();
 
     /// <summary><see cref="HostConnections.HelloSeconds"/>.</summary>
     public const double HelloSeconds = HostConnections.HelloSeconds;
@@ -253,7 +253,8 @@ public sealed partial class HostSession : IHosted
         world.DeviceNames = old.DeviceNames;
         world.BattleKit = old.BattleKit;
         world.DialogueLocks = old.DialogueLocks?.Unheld();
-        var told = _peers.Keys.Concat(_watching.Keys).Concat(_rejoining.Keys).Distinct().ToList();
+        var were = _peers.Concat(_watching).Concat(_rejoining.Select(r => new KeyValuePair<long, string>(r.Key, r.Value.Player))).DistinctBy(p => p.Key).ToList();
+        var told = were.Select(p => p.Key).ToList();
         World = world;
         Game++;
         NewGame = false;
@@ -281,9 +282,9 @@ public sealed partial class HostSession : IHosted
         _toJoinBattle.Clear();
         _peers.Clear();
         _watching.Clear();
-        foreach (var peer in told)
+        foreach (var (peer, id) in were)
         {
-            _rejoining[peer] = Game;
+            _rejoining[peer] = (Game, id);
             _connections.Await(peer);   // its hello, as a new connection's
             _connections.Unheard(peer);
         }
@@ -910,10 +911,10 @@ public sealed partial class HostSession : IHosted
             return null;   // put out by the host, its connection closing
         // A rejoin's hello answering an earlier load than the last one it was told of (stage 6a item 4): dropped,
         // its connection kept, as the hello answering the last load is on its way.
-        if (_rejoining.TryGetValue(peer, out int told) && Protocol.HandshakeVersion(packet) == Version
-            && _connections.TryReadHello(packet) is { } stale && stale.Game != told)
+        if (_rejoining.TryGetValue(peer, out var told) && Protocol.HandshakeVersion(packet) == Version
+            && _connections.TryReadHello(packet) is { } stale && stale.Game != told.Game)
         {
-            Logged?.Invoke($"Peer {peer}: a hello for load {stale.Game}, not the last one it was told of ({told}): dropped");
+            Logged?.Invoke($"Peer {peer}: a hello for load {stale.Game}, not the last one it was told of ({told.Game}): dropped");
             return null;
         }
         if (HelloOf(peer, packet) is { } welcome)
@@ -943,6 +944,15 @@ public sealed partial class HostSession : IHosted
             ?? RefuseShip(peer, hello.PlayerId, hello.Key) ?? Hello(peer, hello.PlayerId, hello.Name, version, hello.Intro);
     }
 
+    // Another connection of the player's (their key's), still to answer the host's load in the session.
+    private long? HeldFor(string playerId, long peer)
+    {
+        foreach (var (other, (_, id)) in _rejoining)
+            if (other != peer && id == playerId && _connections.KeyOf(other) == _connections.KeyOf(peer))
+                return other;
+        return null;
+    }
+
     /// <summary>
     /// The protocol version this host checks hellos against and sends in its
     /// welcomes: <see cref="Protocol.Version"/>, but for testing
@@ -969,11 +979,12 @@ public sealed partial class HostSession : IHosted
             && _connections.RefuseBanned(peer, playerId, _connections.KeyOf(peer), byAddress: !_rejoining.ContainsKey(peer), World.Settings.InputDelayFrames, Game) is { } banned)
             return banned;
         bool takesOver = false;
-        if (!InGame(peer) && version == Version && _connections.SilentPeerOf(playerId, peer) is { } dead)
+        if (!InGame(peer) && version == Version && (_connections.SilentPeerOf(playerId, peer) ?? HeldFor(playerId, peer)) is { } dead)
         {
             takesOver = true;
             // The player's old connection died without closing (it has sent no input for SilentSeconds): it's
-            // let go now, as if it had closed, and the player joins again on the new one (audit finding F11).
+            // let go now, as if it had closed, and the player joins again on the new one (audit finding F11). The
+            // same for one that hasn't answered the host's load, whose place would shut its own player out.
             Logged?.Invoke($"{playerId}: peer {dead} silent, let go for the new connection");
             GuestLeft(dead);
             _connections.Drop(dead);

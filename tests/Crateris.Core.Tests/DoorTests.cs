@@ -373,8 +373,14 @@ public class DoorTests : IDisposable
         var told = host.LoadInSession(host.SaveJson()!, Systems, TestContent.Shapes);
         Assert.Equal(JoinResult.Full, host.Greeted(8, Bob() with { PlayerId = "ann", Name = "Ann" })!.Result);
         Told(host, "/set players 1");
-        foreach (long peer in told)
-            Assert.Equal(JoinResult.Rejoined, host.Greeted(peer, (peer == 2 ? Bob() : Bob() with { PlayerId = "cy", Name = "Cy" }) with { Game = host.Game })!.Result);
+        // (Bob's program was started again: his own place, on the old connection, doesn't shut him out; someone else with his id doesn't get it.)
+        Assert.NotEqual(JoinResult.Rejoined, host.Greeted(9, Bob(), key: PlayerKey.Make())!.Result);
+        host.GuestLeft(9);
+        Assert.Equal(JoinResult.Rejoined, host.Greeted(10, Bob())!.Result);
+        Assert.Contains(2, host.TakePeersToDrop());
+        Assert.Equal(new long[] { 2, 5 }, told.Order());
+        foreach (long peer in told.Where(p => p != 2))
+            Assert.Equal(JoinResult.Rejoined, host.Greeted(peer, Bob() with { PlayerId = "cy", Name = "Cy", Game = host.Game })!.Result);
         Assert.Equal(2, host.Guests);
         Assert.Equal(JoinResult.Full, host.Greeted(6, Bob() with { PlayerId = "ann", Name = "Ann" })!.Result);
         Told(host, "/set players 4");
