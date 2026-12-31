@@ -107,7 +107,7 @@ public sealed class ChatCommands
                 w => new(_host!.Unban((string)w[0]!))),
             new("allow", "lets a player who's on another computer than before have their ship.",
                 "/allow Bob K7M2-QXBD-9FGH, with the sign that Bob's own screen shows", false, new Word[] { asking, new SignWord(id => _host!.Signs(id)) },
-                w => new(_host!.Allow((string)w[0]!, (string?)w[1]))),
+                w => new(_host!.Allow((string)w[0]!, (string?)w[1]), StayOpen: w[1] is null)),
             new("help", "lists the commands, or says how one is written.", "/help, or /help COMMAND for one of them", true, new Word[] { new CommandWord(this) },
                 w => new(Help((string?)w[0]), StayOpen: true)),
         };
