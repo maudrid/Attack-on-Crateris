@@ -325,6 +325,23 @@ public class GameListTests
         Assert.Contains("Talana's game is full.", last.Texts.Select(Words));
         s.Press(TextKey.Up);
         Assert.Contains(d.Dialog(s).Texts, t => t.Color == GameListDrawing.Dimmed && Words(t) == "Talana");
+        // What's asked and said over it, of any host.
+        var over = TestContent.With(p => (new JoinScreenDrawing(UqmFont.Load(p, "font.player"), UqmFont.Load(p, "font.starcon")), new MainMenuDrawing(UqmFont.Load(p, "font.starcon"), UqmFont.Load(p, "font.tiny"))));
+        foreach (string name in new[] { "Zelnick", "Captain Zelnick of the Vindicato", new string('W', 32), string.Join(' ', Enumerable.Repeat("WWWWWWW", 4)) })
+        {
+            var one = new Lobby();
+            var join = Screen(one);
+            join.Tick(one.Now);
+            one.Answer(Game(name, password: true), Game(name + "2", protocol: 1));
+            To(join, name);
+            join.Press(TextKey.Select);
+            foreach (var drawn in new[] { over.Item1.PasswordBox(join), over.Item2.Popup(GameList.WhyNot(one.List.Games[1])!), over.Item2.Popup(GameList.WhyNot(one.List.Games[1])!.Replace("plays another version of the game", "'s game is full")) })
+            {
+                Assert.All(drawn.Rects, r => Assert.True(r.X >= 0 && r.X + r.Width <= 320, $"{r}"));
+                Assert.All(drawn.Texts.Where(t => t.Layout.Glyphs.Count > 0), t => Assert.True(t.Layout.X >= 8 && t.Layout.X + t.Layout.Width <= 312, $"{Words(t)}: {t.Layout.X} {t.Layout.Width}"));
+            }
+            Assert.True(over.Item1.PasswordBox(join).Texts.All(t => t.Layout.X >= JoinScreenDrawing.BoxX && t.Layout.X + t.Layout.Width <= JoinScreenDrawing.BoxX + JoinScreenDrawing.Width));
+        }
         // The name typed in it.
         s.Press(TextKey.PageUp);
         s.Press(TextKey.Up);

@@ -11,6 +11,7 @@ using System.Net.Http;
 using System.Net.Sockets;
 using System.Net.WebSockets;
 using System.Text;
+using System.Text.Json;
 
 namespace Crateris.Core.Net;
 
@@ -124,20 +125,23 @@ internal sealed class LobbyLine : IDisposable
     /// <summary>Asks a service what it is; throws <see cref="LobbyException"/> if it isn't one this game can use.</summary>
     public static async Task<LobbyGreeting> Greet(LobbyAddress service, CancellationToken cancel)
     {
-        string text = await Get(service, service.Greeting, MostBytes, GreetTime, cancel).ConfigureAwait(false);
-        if (LobbySaid.Read(text) is not { } said || LobbySaid.Text(said, "service") != "crateris-lobby")
-            throw new LobbyException(LobbyTrouble.NotALobby, "That isn't a lobby service.");
-        if (LobbySaid.Number(said, "version") != Version || LobbySaid.Text(said, "stun") is not { Length: > 0 } stun)
-            throw new LobbyException(LobbyTrouble.OtherVersion, "That lobby service is for another version of the game.");
-        return new LobbyGreeting(stun);
+        var said = Known(await Get(service, service.Greeting, MostBytes, GreetTime, cancel).ConfigureAwait(false));
+        return LobbySaid.Text(said, "stun") is { Length: > 0 } stun ? new LobbyGreeting(stun) : throw OtherVersion();
     }
 
-    /// <summary>The service's list, as it says it; throws <see cref="LobbyException"/> if it can't be had, the service being one for another version among it.</summary>
-    public static async Task<string> List(LobbyAddress service, CancellationToken cancel)
+    // What a lobby service of this version says on a page of its own.
+    private static JsonElement Known(string text)
     {
-        await Greet(service, cancel).ConfigureAwait(false);
-        return await Get(service, service.List, MostListBytes, ListTime, cancel).ConfigureAwait(false);
+        if (LobbySaid.Read(text) is not { } said || LobbySaid.Text(said, "service") != "crateris-lobby")
+            throw new LobbyException(LobbyTrouble.NotALobby, "That isn't a lobby service.");
+        return LobbySaid.Number(said, "version") == Version ? said : throw OtherVersion();
     }
+
+    private static LobbyException OtherVersion() => new(LobbyTrouble.OtherVersion, "That lobby service is for another version of the game.");
+
+    /// <summary>The service's list, as it says it; throws <see cref="LobbyException"/> if it can't be had, the service being one for another version among it.</summary>
+    public static async Task<JsonElement> List(LobbyAddress service, CancellationToken cancel) =>
+        Known(await Get(service, service.List, MostListBytes, ListTime, cancel).ConfigureAwait(false));   // (one request: a service has so many a day)
 
     // A page of the service's: its text, or empty for one that's no answer of a lobby's (too long, or not there).
     private static async Task<string> Get(LobbyAddress service, Uri page, int most, TimeSpan within, CancellationToken cancel)

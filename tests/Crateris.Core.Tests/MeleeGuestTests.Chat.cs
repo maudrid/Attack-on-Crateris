@@ -149,6 +149,10 @@ public sealed partial class MeleeGuestTests
             Write(ann.Melee, $"{i}");
         ann.Melee.OpenChat();
         Assert.Equal(PlayerChat.Keys, ann.Melee.Line);
+        ann.Melee.PressChat(null, "/h");
+        Assert.Equal(PlayerChat.CommandKeys, ann.Melee.Line);
+        ann.Melee.PressChat(TextKey.Backspace, null);
+        ann.Melee.PressChat(TextKey.Backspace, null);
         ann.Melee.PressChat(null, "more");
         ann.Melee.Heard.Take();
         ann.Melee.PressChat(TextKey.Select, null);

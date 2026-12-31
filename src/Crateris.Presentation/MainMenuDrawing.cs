@@ -44,6 +44,9 @@ public sealed class MainMenuDrawing
     /// <summary>The longest line a popup takes before the port wraps it (DrawLabelAsWindow's box is 6 a character and 16 more: 48 fill the screen).</summary>
     public const int PopupLineChars = 48;
 
+    // The widest line it takes, in pixels: what's that many characters can be wider.
+    private const int PopupMost = 288;
+
     /// <summary>The popup's words when a mouse button is pressed on the menu (restart.c: MAINMENU_STRING_BASE + 54).</summary>
     public static string MouseMessage(GameStrings strings) => strings[GameStrings.MainMenuBase + 54];
 
@@ -139,8 +142,14 @@ public sealed class MainMenuDrawing
     public DrawnMenu Popup(string message)
     {
         var lines = PopupLines(message);
-        int h = lines.Count * 8 + 16;
         int w = lines.Max(l => l.EnumerateRunes().Count()) * 6 + 16;   // utf8StringCount: characters, not pixels
+        int Wide(string line) => StarCon.TextRectDeltas(line).Width;
+        if (lines.Any(l => Wide(l) > PopupMost))
+        {   // a player's name of wide letters
+            lines = lines.SelectMany(l => HostScreenDrawing.Wrapped(StarCon, l, PopupMost)).ToList();
+            w = PopupMost + 16;
+        }
+        int h = lines.Count * 8 + 16;
         int x = (UqmCanvas.ScreenWidth - w) >> 1, y = (UqmCanvas.ScreenHeight - h) >> 1;
         var rects = OrbitScreenText.ShadowedBox(x, y, w, h, OrbitScreenText.ShadowBoxBackground, OrbitScreenText.ShadowBoxDark,
             OrbitScreenText.ShadowBoxMedium);

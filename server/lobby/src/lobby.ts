@@ -10,7 +10,7 @@ import { DurableObject } from "cloudflare:workers";
 import { hash, newCode, random, readCode } from "./codes";
 import type { Env } from "./index";
 import { Limit, seenAt, tooMany, whose } from "./limits";
-import { addressOf, fromGuest, fromHost, isNear, type Game, type GuestSays, type HostSays, type Place } from "./messages";
+import { addressOf, fromGuest, fromHost, isNear, type Game, type GuestSays, type HostSays, type Place, VERSION } from "./messages";
 import { between, whereabouts, type Whereabouts } from "./places";
 
 const SECOND = 1000;
@@ -39,7 +39,7 @@ export const MOST_LISTED = 4;
 export const MOST_TOLD = 100;
 
 // What's kept with each WebSocket, for as long as it's open: it outlasts the lobby's sleep.
-type Host = { is: "host"; from: string; since: number; code?: string; place?: Place; until?: number; where?: Whereabouts; listed?: { id: string; game: Game } };
+type Host = { is: "host"; from: string; since: number; code?: string; place?: Place; until?: number; where?: Whereabouts; id?: string; listed?: Game };
 type Guest = {
 	is: "guest";
 	from: string;
@@ -75,7 +75,7 @@ export class LobbyObject extends DurableObject<Env> {
 	constructor(ctx: DurableObjectState, env: Env) {
 		super(ctx, env);
 		ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
-		ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS codes (code TEXT PRIMARY KEY, secret TEXT NOT NULL, until INTEGER) WITHOUT ROWID");
+		ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS codes (code TEXT PRIMARY KEY, secret TEXT NOT NULL, game TEXT NOT NULL, until INTEGER) WITHOUT ROWID");
 		void ctx.blockConcurrencyWhile(async () => this.#recall(await ctx.storage.getAlarm()));
 	}
 
@@ -97,7 +97,7 @@ export class LobbyObject extends DurableObject<Env> {
 	override fetch(request: Request): Response {
 		const from = seenAt(request);
 		const { pathname } = new URL(request.url);
-		if (pathname === "/list") return Response.json({ games: this.#list(whereabouts(request)) }, { headers: { "Cache-Control": "no-store" } });
+		if (pathname === "/list") return Response.json({ service: "crateris-lobby", version: VERSION, games: this.#list(whereabouts(request)) }, { headers: { "Cache-Control": "no-store" } });
 		const kind = pathname === "/host" ? "host" : "guest";
 		const where = kind === "host" ? whereabouts(request) : undefined; // (a guest's isn't kept)
 		const now = this.now();
@@ -156,7 +156,7 @@ export class LobbyObject extends DurableObject<Env> {
 		const games = [...this.#hosts]
 			.filter(([code]) => this.#there(code))
 			.map(([, ws]) => this.#who(ws) as Host)
-			.flatMap(({ listed, where: theirs }) => (listed ? [{ ...listed, continent: theirs?.continent, ping: where && theirs ? between(where, theirs) : Infinity }] : []));
+			.flatMap(({ listed, id, where: theirs }) => (listed ? [{ id, game: listed, continent: theirs?.continent, ping: where && theirs ? between(where, theirs) : Infinity }] : []));
 		return games
 			.sort((a, b) => (a.ping === b.ping ? (a.game.name < b.game.name ? -1 : 1) : a.ping - b.ping))
 			.slice(0, MOST_TOLD)
@@ -170,7 +170,7 @@ export class LobbyObject extends DurableObject<Env> {
 		const why = hidden.some((name) => game.name.toLowerCase().includes(name)) ? "hidden"
 			: others.filter((other) => other.listed && whose(other.from) === whose(who.from)).length >= MOST_LISTED ? "many" : null;
 		const { listed, ...rest } = who;
-		this.#keep(ws, why ? rest : { ...rest, listed: { id: listed?.id ?? random(8), game } });
+		this.#keep(ws, why ? rest : { ...rest, listed: game });
 		if (why || !listed) this.#send(ws, why ? { type: "unlisted", reason: why } : { type: "listed" });
 	}
 
@@ -219,10 +219,12 @@ export class LobbyObject extends DurableObject<Env> {
 	#give(ws: WebSocket, who: Host, code: string, mine: string, secret: string): void {
 		const taken = this.ctx.storage.sql.exec("SELECT 1 FROM codes WHERE code = ? AND secret <> ?", code, secret).toArray().length > 0;
 		if (taken) return this.#give(ws, who, newCode(), mine, secret);
+		// What the list calls the game is its own for as long as its code is kept, and goes on with a new code: one who has just picked it gets there, though its host's connection broke meanwhile.
+		const id = who.id ?? this.ctx.storage.sql.exec<{ game: string }>("SELECT game FROM codes WHERE code = ?", code).toArray()[0]?.game ?? random(8);
 		const before = this.#hosts.get(code);
 		this.#hosts.set(code, ws);
-		this.#keep(ws, { ...who, code });
-		this.ctx.storage.sql.exec("INSERT OR REPLACE INTO codes (code, secret, until) VALUES (?, ?, NULL)", code, secret);
+		this.#keep(ws, { ...who, code, id });
+		this.ctx.storage.sql.exec("INSERT OR REPLACE INTO codes (code, secret, game, until) VALUES (?, ?, ?, NULL)", code, secret, id);
 		if (before && before !== ws) this.#close(before, 4001, "replaced");
 		this.#send(ws, { type: "hosting", code, secret: mine, seen: who.from });
 		// Those whose knock, or their answer about the password, went to the connection it had before.
@@ -305,7 +307,10 @@ export class LobbyObject extends DurableObject<Env> {
 
 	// The code of a game that's in the list.
 	#codeOf(id: string): string | null {
-		return [...this.#hosts].find(([, ws]) => (this.#who(ws) as Host).listed?.id === id)?.[0] ?? null;
+		return [...this.#hosts].find(([, ws]) => {
+			const its = this.#who(ws) as Host;
+			return its.listed && its.id === id;
+		})?.[0] ?? null;
 	}
 
 	// The guests on their way in by a code.

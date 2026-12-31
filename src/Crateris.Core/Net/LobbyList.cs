@@ -75,9 +75,9 @@ public static class LobbyList
         Read(await LobbyLine.List(service, cancel).ConfigureAwait(false)) ?? throw LobbyException.NoAnswer();
 
     /// <summary>The list as the service says it, what isn't a game in it left out; null for what isn't a list.</summary>
-    internal static IReadOnlyList<OpenGame>? Read(string text)
+    internal static IReadOnlyList<OpenGame>? Read(JsonElement said)
     {
-        if (LobbySaid.Read(text) is not { } said || !said.TryGetProperty("games", out var games) || games.ValueKind != JsonValueKind.Array)
+        if (!said.TryGetProperty("games", out var games) || games.ValueKind != JsonValueKind.Array)
             return null;
         var open = new List<OpenGame>();
         foreach (var one in games.EnumerateArray().Take(MostGames))

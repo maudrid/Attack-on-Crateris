@@ -443,7 +443,7 @@ public abstract partial class MeleeSession
         {
             var said = _notices.Where(n => Now < n.Until).Select(n => n.Text).ToArray();
             return said.Length > 0 ? OneRow ? said[^1] : string.Join("\n", said)
-                : Chat.Entry is not null ? PlayerChat.Keys : Hosted && Phase != MeleePhase.Closed ? SidesLine : null;
+                : Chat.Entry is not null ? Chat.KeysNow : Hosted && Phase != MeleePhase.Closed ? SidesLine : null;
         }
     }
 

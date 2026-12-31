@@ -587,6 +587,24 @@ public class LobbyTests : IDisposable
         Assert.Equal(LobbyListing.No, host.Listing);
         host.Poll();
         Assert.Single(told, t => t == LobbyHost.NotListed(LobbyListing.Hidden));
+        // With too many at its address it's asked for again, till there's room.
+        host.List(Mine);
+        again.Hear();
+        again.Say(new { type = "unlisted", reason = "many" });
+        Until(() => { host.Poll(); return host.Listing == LobbyListing.Many; }, "there are too many");
+        _now += LobbyHost.AskAgain - 1;
+        host.Poll();
+        _now += 1;
+        host.Poll();
+        host.Poll();
+        Assert.Equal("list", again.Hear()!.Value.GetProperty("type").GetString());
+        again.Say(new { type = "listed" });
+        Until(() => host.Listing == LobbyListing.Listed, "there's room");
+        _now += LobbyHost.AskAgain;
+        host.Poll();
+        host.List(null);
+        Assert.Equal("unlist", again.Hear()!.Value.GetProperty("type").GetString());   // (nothing asked in between)
+        Assert.Single(told, t => t == LobbyHost.NotListed(LobbyListing.Many));
     }
 
     [Fact]
@@ -602,7 +620,7 @@ public class LobbyTests : IDisposable
     {
         Assert.Empty(await LobbyList.Ask(_service.Address, default));
         _service.List = """
-            {"games":[
+            {"service":"crateris-lobby","version":1,"games":[
               {"id":"a","name":"Zelnick","kind":"story","year":2156,"players":2,"seats":4,"password":true,"protocol":67,"continent":"EU","ping":30},
               {"id":"b","name":"Hayes\u202e","kind":"melee","players":4,"seats":4,"password":false,"protocol":1},
               {"id":"a","name":"Twice","kind":"melee","players":1,"seats":4,"password":false,"protocol":67},
@@ -618,13 +636,14 @@ public class LobbyTests : IDisposable
         Assert.Equal((true, false, false), (games[0].Joinable, games[0].Full, games[1].Joinable));
         Assert.Equal((0, 0), (games[2].Game.Players, games[2].Ping));
 
-        foreach (string wrong in new[] { "[]", "not json", "{\"games\":7}", "{\"games\":[\"" + new string('x', 70_000) + "\"]}" })
+        const string service = "\"service\":\"crateris-lobby\",\"version\":1";
+        foreach (var (wrong, trouble) in new[] { ("[]", LobbyTrouble.NotALobby), ("not json", LobbyTrouble.NotALobby), ("{\"games\":[]}", LobbyTrouble.NotALobby), ($"{{{service},\"games\":7}}", LobbyTrouble.NoAnswer),
+                     ($"{{{service},\"games\":[\"{new string('x', 70_000)}\"]}}", LobbyTrouble.NotALobby), ($"{{{service},\"games\":[]}}".Replace(":1", ":2"), LobbyTrouble.OtherVersion) })
         {
             _service.List = wrong;
-            Assert.Equal(LobbyTrouble.NoAnswer, (await Assert.ThrowsAsync<LobbyException>(() => LobbyList.Ask(_service.Address, default))).Trouble);
+            Assert.Equal(trouble, (await Assert.ThrowsAsync<LobbyException>(() => LobbyList.Ask(_service.Address, default))).Trouble);
         }
-        _service.Greeting = _service.Greeting.Replace("\"version\":1", "\"version\":2");
-        Assert.Equal(LobbyTrouble.OtherVersion, (await Assert.ThrowsAsync<LobbyException>(() => LobbyList.Ask(_service.Address, default))).Trouble);
+        Assert.Equal(0, _service.Greeted);   // (one request each: a service has so many a day)
     }
 
     [Fact]

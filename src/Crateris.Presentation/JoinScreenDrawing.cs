@@ -114,16 +114,19 @@ public sealed class JoinScreenDrawing
     /// <summary>The game's password being typed, a box in the screen's middle: what's said of it, its line, typed in as the dialog's are, and the keys.</summary>
     public DrawnMenu PasswordBox(JoinScreen screen)
     {
-        const int height = 58;
+        // (A host's name can take a line of its own.)
+        var said = HostScreenDrawing.Wrapped(StarCon, screen.Message ?? "", Width - 20);
+        int more = (said.Count - 1) * LineHeight, height = 58 + more;
         int top = (UqmCanvas.ScreenHeight - height) / 2;
         var rects = OrbitScreenText.ShadowedBox(BoxX, top, Width, height, OrbitScreenText.ShadowBoxBackground,
             OrbitScreenText.ShadowBoxDark, OrbitScreenText.ShadowBoxMedium);
-        var texts = new List<DrawnText>
+        var texts = said.Select((line, i) => new DrawnText(StarCon, StarCon.Layout(line, UqmCanvas.ScreenWidth / 2, top + 16 + i * LineHeight, TextAlign.Center), OrbitScreenText.ConfirmText)).ToList();
+        top += more;
+        texts.AddRange(new DrawnText[]
         {
-            new(StarCon, StarCon.Layout(screen.Message ?? "", UqmCanvas.ScreenWidth / 2, top + 16, TextAlign.Center), OrbitScreenText.ConfirmText),
             new(Player, Player.Layout(JoinScreen.PasswordLabel, BoxX + 10, top + 32), OrbitScreenText.ConfirmHighlight),
             new(StarCon, StarCon.Layout(JoinScreen.PasswordHint, UqmCanvas.ScreenWidth / 2, top + 48, TextAlign.Center), OrbitScreenText.ConfirmText),
-        };
+        });
         if (screen.Entry is { } entry)
             Editing(Player, entry, BoxX + 10 + EditX, top + 32, Width - EditX - 20, rects, texts);
         return new DrawnMenu(rects, texts);

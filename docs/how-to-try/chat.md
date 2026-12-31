@@ -57,7 +57,7 @@ godot --path game -- --join 127.0.0.1 --name Ann --id ann --settings /tmp/ann.js
 2. **In a pick and a battle.** The cursor stays and the ship coasts while you type. With two at one keyboard that goes for both ships, and either writes, under the first one's name.
 3. **At the game over.** Write "gg": what you type doesn't end it; Enter or Esc with the line closed does, 10 seconds after another player's, or after 4 seconds with a computer on both sides. A line still open then stays open on the setup screen.
 4. **Watching.** A friend on no side writes and reads too.
-5. **A team's name.** T is a letter there. Alone in the melee, T says there's no one to write to.
+5. **A team's name.** T is a letter there. Alone in the melee, T opens the line for the host's commands, and Enter on a message says there's no one to write to.
 
 ## What to judge
 

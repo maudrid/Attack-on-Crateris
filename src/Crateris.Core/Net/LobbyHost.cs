@@ -231,6 +231,10 @@ public sealed class LobbyHost : IDisposable
         }
     }
 
+    /// <summary>How often a game that wasn't listed, too many being so from its address, is asked for again, in seconds.</summary>
+    public const double AskAgain = 60;
+    private double _nextAsk;
+
     private static string Listed(LobbyGame game) => LobbySaid.Say(new { type = "list", game = game.Said() });
 
     // The service's answer, told to the host if it's a no they haven't been told yet.
@@ -276,6 +280,16 @@ public sealed class LobbyHost : IDisposable
         while (_told.TryDequeue(out var line))
             Told?.Invoke(line);
         double now = Clock();
+        lock (_lock)
+        {
+            if (_listing != LobbyListing.Many)
+                _nextAsk = now + AskAgain;
+            else if (now >= _nextAsk && _hosting && _game is { } game)
+            {
+                _nextAsk = now + AskAgain;
+                _out?.Writer.TryWrite(Listed(game));
+            }
+        }
         for (int i = 0; i < MostHeardAtOnce && _heard.TryDequeue(out var said); ++i)
             Hear(said, now);
         foreach (var (token, guest) in _guests.ToList())

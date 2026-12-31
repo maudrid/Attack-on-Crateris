@@ -50,13 +50,13 @@ Whoever runs a service sees all that, so use one run by someone you trust.
 
 `GET /` answers `{"service":"crateris-lobby","version":1,"stun":"HOST:PORT"}`. A game that knows another `version` doesn't go on.
 
-`GET /list` answers `{"games":[...]}`, at most 100, the nearest first, those with no ping last by name:
+`GET /list` answers `{"service":"crateris-lobby","version":1,"games":[...]}`, at most 100, the nearest first, those with no ping last by name:
 
 ```json
 {"id":"dGhlIGdhbWU","name":"Zelnick","kind":"story","year":2156,"players":2,"seats":4,"password":true,"protocol":67,"continent":"EU","ping":30}
 ```
 
-`kind` is `story` or `melee` (which has no `year`), `protocol` the version of what the games say to each other. `ping` is an estimate, in ms to the nearest 10; it and `continent` are left out where the service doesn't know them. `id` is good for a join for as long as the game is listed.
+`kind` is `story` or `melee` (which has no `year`), `protocol` the version of what the games say to each other. `ping` is an estimate, in ms to the nearest 10; it and `continent` are left out where the service doesn't know them. `id` is good for a join while the game is listed, and stays the game's for as long as its code is kept, or goes on with a new one.
 
 The rest is JSON on WebSockets, a message each. An address is IPv4, `203.0.113.9:24642`. A **place** is `{"address": the public one a STUN server saw, "router": the port its router opened there, if it did, "local": up to 8 on the home network, 10.x, 172.16-31.x, 192.168.x or 169.254.x}`. `address` has to be the one the service sees the game at, whatever its port, so that no one can have other players' games send to someone else's; so a game connects to the service over IPv4. (A service on the home network can't see it, and takes it as it's said.)
 
@@ -68,7 +68,7 @@ The rest is JSON on WebSockets, a message each. An address is IPv4, `203.0.113.9
 | `{"type":"newcode"}` | `hosting` again; the old code leads nowhere from then on. Or `{"type":"kept","code"}`: too many new ones were asked for within a minute (10 for an address), and it still has this one |
 | | `{"type":"knock","token","player","key","seen"}`: someone wants in, from the address `seen`; `player` is the SHA-256, in hex, of `TOKEN:ID`, the token and their player id, and `key` the same of their public key, so that the host's game can make the same of each player it has banned |
 | `{"type":"ask","token","number","salt","service"}`, where the game has a password: a number (32 hex digits) to answer with it, what the password's stretched with, and this service's address as the host's game has it | `{"type":"proof","token","proof"}`: the guest's answer, 64 hex digits (`JoinProof.Password` in the game says of what) |
-| `{"type":"list","game":GAME}`: in the list from now on, or listed as it is by now; GAME is what the list has, but for `id`, `continent` and `ping`. The name has at most 32 characters, all of them visible | `{"type":"listed"}` as it comes into the list, or `{"type":"unlisted","reason"}`: `hidden` (its name is one the service hides) or `many` (4 of its address are listed already) |
+| `{"type":"list","game":GAME}`: in the list from now on, or listed as it is by now; GAME is what the list has, but for `id`, `continent` and `ping`. The name has at most 32 characters, all of them visible | `{"type":"listed"}` as it comes into the list, or `{"type":"unlisted","reason"}`: `hidden` (its name is one the service hides) or `many` (4 of its address are listed already; the game asks again every minute) |
 | `{"type":"unlist"}` | |
 | `{"type":"answer","token","ok":true}`, or `"ok":false` with `"reason"` (small letters) and perhaps `"until"` (Unix seconds) | |
 | | `{"type":"guest","token","place"}`: where a guest it said yes to will come from |

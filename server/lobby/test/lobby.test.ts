@@ -194,9 +194,23 @@ describe("the list", () => {
 		await game.say({ type: "unlist" }).quiet();
 		expect(await list()).toEqual([]);
 		await game.say({ type: "list", game: GAME }).told();
-		expect((await list())[0]!.id).not.toBe(id);
+		expect(await list()).toMatchObject([{ id }]);
 		game.ws.close(1000);
 		await expect.poll(async () => (await list()).length).toBe(0);
+	});
+
+	it("calls a game the same when its host is back after a break, new code or not", async () => {
+		const game = await listed();
+		const id = (await list())[0]!.id;
+		const { code, secret } = await game.say({ type: "newcode" }).told();
+		game.ws.close(1000);
+		await expect.poll(async () => (await list()).length).toBe(0);
+		const back = await host(address(), { code, secret });
+		expect(back.code).toBe(code);
+		await back.say({ type: "list", game: GAME }).told();
+		expect(await list()).toMatchObject([{ id }]);
+		const guest = await open("/join");
+		expect((await guest.say({ type: "join", game: id }).told()).type).toBe("token");
 	});
 
 	it("leaves out a host that isn't heard from, and outlasts the lobby's sleep", async () => {
@@ -276,7 +290,7 @@ describe("a host", () => {
 		expect(a.code).not.toBe(b.code);
 		// Of the secret only a hash is kept, and of the host's address nothing.
 		const kept = await codes();
-		expect(kept).toContainEqual({ code: a.code, secret: await hash(a.secret), until: null });
+		expect(kept).toContainEqual({ game: expect.any(String), code: a.code, secret: await hash(a.secret), until: null });
 		expect(JSON.stringify(kept)).not.toContain(a.from);
 	});
 
