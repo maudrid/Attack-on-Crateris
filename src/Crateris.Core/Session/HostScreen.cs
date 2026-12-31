@@ -113,6 +113,9 @@ public sealed class HostScreen
     /// <summary>Why the game couldn't listen on its port (it plays solo), or null.</summary>
     public string? ServerProblem { get; private set; }
 
+    /// <summary>What's to be said of how many may be in the game, if it's fewer than usual (<see cref="HostSession.SeatsNote"/>).</summary>
+    public Func<string?>? Seats { get; set; }
+
     /// <summary>The port couldn't be opened after all (a lobby service had asked something from it first): the game is played alone.</summary>
     public void CantListen(string problem) => (ServerProblem, Upnp, Focus, Entry) = (problem, UpnpState.Off, HostWidget.Play, null);
 
@@ -285,7 +288,8 @@ public sealed class HostScreen
 
     /// <summary>The choices as settings the host changes from the chat (<c>/set</c>), which hold at once.</summary>
     /// <param name="where">Where the screen is opened.</param>
-    public IReadOnlyList<HostSetting> Settings(string where) => new[]
+    /// <returns>None while friends can't join at all (<see cref="ServerProblem"/>).</returns>
+    public IReadOnlyList<HostSetting> Settings(string where) => ServerProblem is not null ? Array.Empty<HostSetting>() : new[]
     {
         HostSetting.Switch("advertise", "whether your game is in the list of open games", () => _door.Advertised, on =>
         {
@@ -296,12 +300,12 @@ public sealed class HostScreen
             _door.Advertised = on;
             return Holds();
         }),
-        new HostSetting("password", "what friends have to know to join", "WORD|none", () => _door.Password is null ? "none" : "set",
-            new[] { ("none", (string?)PasswordHint) }, typed => IsNone(typed) ? null : GamePassword.Problem(typed), typed =>
+        new HostSetting("password", "what friends have to know to join, at least 8 characters, and not one you use elsewhere", "WORD|none", () => _door.Password is null ? "none" : "set",
+            new[] { ("none", (string?)"no password") }, typed => IsNone(typed) ? null : GamePassword.Problem(typed), typed =>
             {
                 _door.Lock(IsNone(typed) ? "" : typed);
                 return Holds();
-            }),
+            }, Could: _ => true),
     };
 
     private static bool IsNone(string typed) => typed.Equals("none", StringComparison.OrdinalIgnoreCase);
@@ -476,6 +480,8 @@ public sealed class HostScreen
         if (_refused is not null)
             notes.Add(_refused);
         notes.Add(Who());
+        if (Seats?.Invoke() is { } seats)
+            notes.Add(seats);
         if (Advertise && LobbyHost.NotListed(_listing) is { } unlisted)
             notes.Add(unlisted);
         if (_lobby.Service is { IsThisComputer: true })

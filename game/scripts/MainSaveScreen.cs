@@ -292,7 +292,7 @@ public partial class Main
         _playerId = player.PlayerId = _host.HostId;   // the save belongs to its host
         player.Fleet = _host.World.RosterFor(_host.HostId);
         player.PickScreen = _host.World.PickScreenFor(_host.HostId);
-        player.Notify($"Loaded the saved game{(summary is { Name.Length: > 0 } ? $" \"{summary.Name}\"" : "")}.");
+        player.Notify($"Loaded the saved game{(summary is { Name.Length: > 0 } ? $" \"{summary.Name}\"" : "")}.{(_host.SeatsNote is { } seats && _host.HostScreen?.ServerProblem is null ? $" {seats}" : "")}");
         _inputDelay = _host.World.Settings.InputDelayFrames;
         _saveTimer = 0;   // the loaded game's autosave a minute on (to its own game id: SaveGame)
         player.Observe(_host.World.Snapshot());

@@ -145,7 +145,7 @@ Typed by the host in the chat line (T; `docs/plans/chat.md`):
 
 - **Completing it:** `/set ` shows the settings, each with its value now and what it does (the password only as "set" or "none", there and in every list); after one, its values: `on` and `off`, or for a number the range it may have and the value it starts with. `/help set` lists them too.
 - **First settings that fit:** `advertise on` or `off`, `password WORD` or `none` (another way to what the host screen does, from items 5 and 6; a password shows as it's typed), `players 3`, `day 60` (the seconds a game day takes). `/set` alone would list the settings with their values.
-- **What it needs:** the game's settings (`GameSettings`) are fixed today once a game starts, so each one offered has to be made safe to change while playing: the number of players sets how many connections ENet takes, and the input delay is agreed with each guest as they join. Those kept in the save stay changed.
+- **What it needs:** the game's settings (`GameSettings`) are fixed today once a game starts, so each one offered has to be made safe to change while playing: the number of players sets how many connections ENet takes, and the input delay is agreed with each guest as they join. Those kept in the save stay changed; a game for fewer than four says so on the host screen and as it's loaded, and puts out no one who was in it.
 
 UQM has nothing like this, so nothing here is ported. The background is `docs/research-lobbies.md`.
 

@@ -97,7 +97,7 @@ public sealed partial class MeleeHost
 
     private int _maxPlayers = GameSettings.DefaultMaxPlayers;
 
-    public IReadOnlyList<HostSetting> Settings => (HostScreen?.Settings(AtScreen) ?? Array.Empty<HostSetting>())
+    public IReadOnlyList<HostSetting> Settings => HostScreen?.ServerProblem is not null ? Array.Empty<HostSetting>() : (HostScreen?.Settings(AtScreen) ?? Array.Empty<HostSetting>())
         .Append(HostSetting.Players(() => MaxPlayers, () => _guests.Count + 1, most => _maxPlayers = most)).ToList();
 
     private const string AtScreen = "with Net... on the setup screen";

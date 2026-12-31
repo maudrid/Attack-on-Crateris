@@ -5,7 +5,7 @@ Four ways for friends to get into your game, easiest first, and how to let stran
 | | You need | Friends type |
 | --- | --- | --- |
 | **From the list of open games** | A lobby service, the game advertised | Nothing: they pick it |
-| **By a code** | A lobby service | `K7M 2QX` |
+| **By a code** | A lobby service | `K7M 2QX@lobby.example.org`, as the host's screen shows it |
 | **By address, over the internet** | UDP port 24642 let through by the host's router | `203.0.113.9:24642` |
 | **By address, at home or over a private network** | The same home network, or [Tailscale](https://tailscale.com/) or [ZeroTier](https://www.zerotier.com/) | `192.168.1.20:24642` |
 
@@ -13,7 +13,7 @@ The game itself always goes straight from each friend to the host. A **lobby ser
 
 ## The lobby service
 
-**The project has none of its own running yet.** Until it does, someone among you runs one, on their Cloudflare account (the free plan is enough) or, at home, on their own computer: `server/lobby/README.md`. Each of you then types its address in *Setup*, *Network*, **Lobby service**. (Friends without it in their Setup can still join by code, with the service after it: `K7M 2QX@lobby.example.org`.)
+**The project has none of its own running yet.** Until it does, someone among you runs one, on their Cloudflare account (the free plan is enough) or, at home, on their own computer: `server/lobby/README.md`. Each of you then types its address in *Setup*, *Network*, **Lobby service**. Friends type the whole code, the service after the `@` with it (without one, it's a code of the project's own service). One who hasn't the service in their Setup can join by code all the same, once they've said yes to using it.
 
 - *Setup*, *Network* also turns online codes and games off.
 - From the command line: `--lobby ADDRESS`, or `--no-lobby` for none.
@@ -46,7 +46,7 @@ In the chat (**T**) the host has `/kick NAME`, `/ban NAME`, `/ban NAME 2h`, `/ba
 | --- | --- |
 | "Couldn't connect: your router or the host's won't allow it." | Some routers, mostly on mobile networks and at work, can't be got through. Let another of you host, or use Tailscale or ZeroTier |
 | No game has that code | The code changes with each hosting, and with a ban: ask for the one on the host's screen now |
-| No code on the host screen | The line under *Play* says why: no service set, or it can't be reached. Joining by address still works |
+| No code on the host screen | The *Code* line says so if no service is set; else the lines under *Play* say why. Joining by address still works |
 | "Couldn't get the list." | The service can't be reached, or its free allowance for the day is used up |
 | "Someone plays another version" or a dimmed game | Everyone needs the same version of the game |
 | A friend is refused over and over with the right password | 10 wrong tries from one internet address shut it out for 10 minutes |
@@ -61,9 +61,9 @@ Then, with `ADDRESS` this computer's on your home network (not `localhost`: frie
 
 ```
 godot --path game -- --lobby http://ADDRESS:8787 --name Hal
-godot --path game -- --lobby http://ADDRESS:8787 --name Gus --port 24901
+godot --path game -- --lobby http://ADDRESS:8787 --name Gus --id gus --port 24901
 ```
 
-Host on the first, with *Advertise* at Yes; join from the second's list. Pings and places are `?` there, as only Cloudflare's own servers know them.
+(`--id` makes the second another player: the two share their settings.) Host on the first, with *Advertise* at Yes; join from the second's list. Pings and places are `?` there, as only Cloudflare's own servers know them.
 
 `python3 tools/test_codes.py` plays it all without a window on simulated home networks (Linux): codes, passwords, bans, the list, `/set`, and routers that can't be got through. `--help` names its cases.

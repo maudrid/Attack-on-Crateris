@@ -489,13 +489,13 @@ public sealed partial class GameWorld
     /// a rejoin is <see cref="Join"/>'s, with no intro. Refused as a join
     /// is: already here (or watching), the game over, the game full.
     /// </summary>
-    public JoinResult JoinAfterIntro(string id, string name)
+    public JoinResult JoinAfterIntro(string id, string name, bool seated = false)
     {
         if (Find(id) is not null || _watchingIntro.ContainsKey(id))
-            return Join(id, name);
+            return Join(id, name, seated);
         if (GameOver)
             return JoinResult.GameOver;
-        if (Seated(id) >= Settings.MaxPlayers)
+        if (!seated && Seated(id) >= Settings.MaxPlayers)
             return JoinResult.Full;
         _watchingIntro[id] = name;
         return JoinResult.Intro;
@@ -513,21 +513,22 @@ public sealed partial class GameWorld
     {
         if (!_watchingIntro.Remove(id, out var name))
             return JoinResult.AlreadyPresent;
-        return Join(id, name);
+        return Join(id, name, seated: true);   // (their place was held, though fewer may be in the game by now)
     }
 
     // The players present and those watching the intro (each holding a place), but the one joining.
     private int Seated(string joining) =>
         _players.Count(p => p.Present) + _watchingIntro.Keys.Count(w => w != joining);
 
-    public JoinResult Join(string id, string name)
+    /// <param name="seated">They have a place already, so how many may be in the game doesn't matter.</param>
+    public JoinResult Join(string id, string name, bool seated = false)
     {
         var existing = Find(id);
         if (existing is { Present: true } || existing is null && _watchingIntro.ContainsKey(id))
             return JoinResult.AlreadyPresent;
         if (GameOver)
             return JoinResult.GameOver;   // decision 12: the world has stopped
-        if (Seated(id) >= Settings.MaxPlayers)
+        if (!seated && Seated(id) >= Settings.MaxPlayers)
             return JoinResult.Full;
 
         if (existing != null)

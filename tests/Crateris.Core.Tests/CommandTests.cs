@@ -115,10 +115,13 @@ public class CommandTests : IDisposable
     [InlineData("/ban Ann 0h", "\"0h\" isn't a time")]
     [InlineData("/ban Ann 2w", "\"2w\" isn't a time")]
     [InlineData("/ban Ann forever", "\"forever\" isn't a time")]
-    [InlineData("/ban Ann 2h please", "\"please\" is too much")]
+    [InlineData("/ban Ann 2h please", "That's too much: it's written /ban NAME [TIME].")]
     [InlineData("/allow Dee K7M2", "\"K7M2\" isn't a sign")]
     [InlineData("/allow Dee K7M2-QXBD-9FGA", "\"K7M2-QXBD-9FGA\" isn't a sign")]
-    [InlineData("/set sped 3", "There's no setting \"sped\": it's one of light, speed, word.")]
+    [InlineData("/set sped 3", "There's no such setting: it's one of light, speed, word.")]
+    [InlineData("/set word=correct3horse", "There's no such setting: it's one of light, speed, word.")]
+    [InlineData("/word=correct3horse", "There's no command /word.")]
+    [InlineData("/help set word correct3horse", "That's too much: it's written /help [COMMAND].")]
     [InlineData("/set light of", "It's written /set light on, or /set light off.")]
     [InlineData("/set speed 21", "It's written /set speed and a whole number from 1 to 20.")]
     [InlineData("/set speed 2 3", "It's written /set speed and")]
@@ -224,7 +227,9 @@ public class CommandTests : IDisposable
     [InlineData("/set light of ", "", "", 11)]
     [InlineData("/set speed ", "3", "[1-20]", null)]
     [InlineData("/set speed 1", "", "", null)]
-    [InlineData("/set speed 21", "", "", null)]        // (it may have been going to be another: Enter says)
+    [InlineData("/set speed 21", "", "", 11)]
+    [InlineData("/set speed 0", "", "", null)]         // (Enter says)
+    [InlineData("/set speed x", "", "", 11)]
     [InlineData("/set word two of them", "", "", null)]
     [InlineData("/set sped 2", "", "", 5)]
     public void TheChoicesFitWhatsTyped(string line, string choices, string hint, int? wrong)

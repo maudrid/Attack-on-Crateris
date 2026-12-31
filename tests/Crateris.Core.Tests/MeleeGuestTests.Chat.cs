@@ -55,7 +55,11 @@ public sealed partial class MeleeGuestTests
         t.Join("Ann");
         Assert.Equal("Up to 2 may be in the game now.", Assert.Single(commands.Run("/set players 2").Lines));
         Assert.Equal((2, 2), (t.Host.Listed!.Players, t.Host.Listed.Seats));
-        Assert.StartsWith("There's no setting \"day\"", Assert.Single(commands.Run("/set day 60").Lines));
+        Assert.StartsWith("There's no such setting", Assert.Single(commands.Run("/set day 60").Lines));
+        // Nothing's left to set where no one can join.
+        t.Host.HostScreen = new HostScreen(24642, "InUse", Array.Empty<string>(), false, again: true);
+        Assert.Equal("There's nothing to set: friends can't join this game.", Assert.Single(commands.Run("/set").Lines));
+        Assert.Equal("There's nothing to set: friends can't join this game.", Assert.Single(commands.Run("/set players 2").Lines));
     }
 
     [Fact]

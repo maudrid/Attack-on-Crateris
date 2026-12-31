@@ -88,7 +88,23 @@ public sealed partial class HostSession : IHosted
     private const string AtScreen = "in the game menu, Settings, Hosting";
 
     /// <summary>The host's screen, whose choices the chat changes too; null while there's none.</summary>
-    public HostScreen? HostScreen { get; set; }
+    public HostScreen? HostScreen
+    {
+        get => _hostScreen;
+        set
+        {
+            _hostScreen = value;
+            if (value is not null)
+                value.Seats = () => SeatsNote;
+        }
+    }
+
+    private HostScreen? _hostScreen;
+
+    /// <summary>What the host is told of a game that fewer than usual may be in, as its save keeps the number (<c>/set players</c>); else null.</summary>
+    public string? SeatsNote => World.Settings.MaxPlayers >= GameSettings.DefaultMaxPlayers ? null
+        : World.Settings.MaxPlayers == 1 ? "No one else may be in this game: /set players in the chat changes it."
+        : $"Up to {World.Settings.MaxPlayers} may be in this game, you among them: /set players in the chat changes it.";
 
     /// <summary>The fewest and the most seconds a game day may be set to from the chat.</summary>
     public const int ShortestDay = 5, LongestDay = 3600;
@@ -102,7 +118,7 @@ public sealed partial class HostSession : IHosted
                 World.Change(secondsPerDay: seconds);
                 return new[] { $"A day in the game takes {seconds} seconds now." };
             }),
-    }).ToList();
+    }).Where(s => s.Name != "players" || HostScreen?.ServerProblem is null).ToList();   // (friends can't join then)
 
     public LobbyGame? Listed => World.GameOver ? null
         : new LobbyGame(LobbyGame.NameOf(World.Host.Name), GameMode.Story, World.Clock.Year, Guests + 1, Math.Max(World.Settings.MaxPlayers, Guests + 1), _connections.Door.Password is not null, Version);
@@ -980,7 +996,8 @@ public sealed partial class HostSession : IHosted
         }
         else
         {
-            result = intro ? World.JoinAfterIntro(playerId, name) : World.Join(playerId, name);
+            // (One who was in the game the host loaded another over keeps their place in it, however many it's for.)
+            result = intro ? World.JoinAfterIntro(playerId, name, seated: rejoin) : World.Join(playerId, name, seated: rejoin);
             message = Protocol.Accepted(result) && World.Find(playerId)?.Ship.Aboard == true
                 ? Protocol.DescribeAboard(result)   // aboard the hypnotised host's flagship (stage 3c item 10)
                 : Protocol.Describe(result, World.Loss, World.Won, World.Settings.MaxPlayers);

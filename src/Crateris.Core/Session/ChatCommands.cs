@@ -113,7 +113,7 @@ public sealed class ChatCommands
                 w => new(_host!.Allow((string)w[0]!, (string?)w[1]), StayOpen: w[1] is null)),
             new("set", "changes a setting of your game, or lists them.", "/set advertise on, or /set for all of them", false,
                 new Word[] { new SettingWord(() => _host!.Settings), new ValueWord() },
-                w => (HostSetting?)w[0] is not { } setting ? new(_host!.Settings.Select(Shown).ToList(), StayOpen: true)
+                w => (HostSetting?)w[0] is not { } setting ? new(_host!.Settings is { Count: > 0 } known ? known.Select(Shown).ToList() : new[] { NothingToSet }, StayOpen: true)
                     : (string?)w[1] is { } value ? new(setting.Set(value)) : new(new[] { Shown(setting) })),
             new("help", "lists the commands, or says how one is written.", "/help, or /help COMMAND for one of them", true, new Word[] { new CommandWord(this) },
                 w => new(Help((string?)w[0]), StayOpen: true)),
@@ -142,7 +142,7 @@ public sealed class ChatCommands
         line = line.Trim();
         string name = line[1..].Split(' ')[0];
         if (Find(name) is not { } command)
-            return Say($"There's no command {Mark}{Quoted(name)}. {Mark}help lists them.");
+            return Say($"There's no command {Mark}{Quoted(string.Concat(name.TakeWhile(char.IsLetter)))}. {Mark}help lists them.");   // (/password=WORD: not the word)
         if (!Allowed(command))
             return Say($"Only the host can use {Mark}{command.Name}.");
         var values = new List<object?>();
@@ -163,7 +163,7 @@ public sealed class ChatCommands
             values.Add(taken.Value);
             rest = rest[taken.Length..].TrimStart();
         }
-        return rest.Length > 0 ? Say($"\"{Quoted(rest)}\" is too much: it's written {command.Usage}.") : command.Run(values);
+        return rest.Length > 0 ? Say($"That's too much: it's written {command.Usage}.") : command.Run(values);
     }
 
     private static CommandAnswer Say(string line) => new(new[] { line });
@@ -178,6 +178,8 @@ public sealed class ChatCommands
             said.AddRange(_host!.Settings.Select(Shown));
         return said;
     }
+
+    private const string NothingToSet = "There's nothing to set: friends can't join this game.";
 
     // A setting, what it is now and how it's written.
     private static string Shown(HostSetting s) => $"{s.Name} {s.Values}: {s.About}. Now: {s.Now()}.";
@@ -390,7 +392,8 @@ public sealed class ChatCommands
         public override (object, int)? Take(string rest, bool last) =>
             Known().FirstOrDefault(s => s.Name.Equals(First(rest), StringComparison.OrdinalIgnoreCase)) is { } setting ? (setting, setting.Name.Length) : null;
 
-        public override string Problem(string rest, bool last) => $"There's no setting \"{Quoted(First(rest))}\": it's one of {string.Join(", ", Known().Select(s => s.Name))}.";
+        // (What was typed isn't said again: it may have a password in it, password=WORD say, and what's answered is in the log.)
+        public override string Problem(string rest, bool last) => Known() is { Count: > 0 } known ? $"There's no such setting: it's one of {string.Join(", ", known.Select(s => s.Name))}." : NothingToSet;
     }
 
     // What the setting before it is to be: all that's left of the line (a password may have spaces).
@@ -401,8 +404,7 @@ public sealed class ChatCommands
         public override IEnumerable<(string, string?)> Offers(string typed) =>
             (Of?.Offers ?? Array.Empty<(string, string?)>()).Where(o => o.Item1.StartsWith(typed, StringComparison.OrdinalIgnoreCase));
 
-        // (What isn't one yet may be the start of one: a number's first digits, a password's first letters.)
-        public override bool Could(string typed) => Of is { Offers.Count: 1 };
+        public override bool Could(string typed) => Of?.Could?.Invoke(typed) == true;
 
         public override (object, int)? Take(string rest, bool last) => Of is not null && Of.Problem(rest) is null ? (rest, rest.Length) : null;
 

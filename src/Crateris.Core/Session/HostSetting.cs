@@ -22,8 +22,9 @@ namespace Crateris.Core.Session;
 /// <param name="Offers">The values offered, and what's to be said of each.</param>
 /// <param name="Problem">Why something typed isn't a value of it, or null. Never says a password again: what's answered is in the log.</param>
 /// <param name="Set">Changes it: what to answer.</param>
+/// <param name="Could">Whether something typed may be the start of a value that isn't offered (none given: never).</param>
 public sealed record HostSetting(string Name, string About, string Values, Func<string> Now, IReadOnlyList<(string Text, string? About)> Offers,
-    Func<string, string?> Problem, Func<string, IReadOnlyList<string>> Set)
+    Func<string, string?> Problem, Func<string, IReadOnlyList<string>> Set, Func<string, bool>? Could = null)
 {
     /// <summary>One that's on or off.</summary>
     public static HostSetting Switch(string name, string about, Func<bool> now, Func<bool, IReadOnlyList<string>> set) =>
@@ -37,9 +38,11 @@ public sealed record HostSetting(string Name, string About, string Values, Func<
     /// <param name="start">What a new game has.</param>
     public static HostSetting Number(string name, string about, int least, int most, int start, Func<string> now, Func<int, IReadOnlyList<string>> set)
     {
-        int? Read(string typed) => int.TryParse(typed, NumberStyles.None, CultureInfo.InvariantCulture, out int n) && n >= least && n <= most ? n : null;
+        int? Upto(string typed) => int.TryParse(typed, NumberStyles.None, CultureInfo.InvariantCulture, out int n) && n <= most ? n : null;
+        int? Read(string typed) => Upto(typed) is { } n && n >= least ? n : null;
         return new(name, about, $"{least}-{most}", now, new[] { (start.ToString(CultureInfo.InvariantCulture), (string?)$"as it starts; {least} to {most}") },
-            typed => Read(typed) is null ? $"It's written /set {name} and a whole number from {least} to {most}." : null, typed => set(Read(typed)!.Value));
+            typed => Read(typed) is null ? $"It's written /set {name} and a whole number from {least} to {most}." : null, typed => set(Read(typed)!.Value),
+            typed => Upto(typed) is not null);   // (too few may be a number's first digits)
     }
 
     /// <summary>How many players may be in the game, the host with them: no more than a game is made for (docs/design.md).</summary>

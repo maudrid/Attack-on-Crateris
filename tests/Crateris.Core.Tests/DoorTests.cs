@@ -354,11 +354,34 @@ public class DoorTests : IDisposable
         Assert.Equal(JoinResult.Full, host.Greeted(3, Bob() with { PlayerId = "ann", Name = "Ann" })!.Result);
         Assert.Equal("Up to 4 may be in the game now.", Told(host, "/set players 4"));
         Assert.Equal(JoinResult.Joined, host.Greeted(4, Bob() with { PlayerId = "ann", Name = "Ann" })!.Result);
+        // One watching the intro has a place, and keeps it.
+        host.GuestLeft(4);
+        Assert.Equal(JoinResult.Intro, host.Greeted(5, Bob() with { PlayerId = "cy", Name = "Cy", Intro = true })!.Result);
+        Told(host, "/set players 1");
+        Assert.Equal(JoinResult.Joined, host.GuestIntroShown(5)!.Result);
+        Assert.Contains("No one else may be in this game: /set players in the chat changes it.", host.HostScreen.Notes());
+        // So do those here as the host loads a save for fewer; no one new comes in.
+        foreach (long peer in host.LoadInSession(host.SaveJson()!, Systems, TestContent.Shapes))
+            Assert.Equal(JoinResult.Rejoined, host.Greeted(peer, (peer == 2 ? Bob() : Bob() with { PlayerId = "cy", Name = "Cy" }) with { Game = host.Game })!.Result);
+        Assert.Equal(2, host.Guests);
+        Assert.Equal(JoinResult.Full, host.Greeted(6, Bob() with { PlayerId = "ann", Name = "Ann" })!.Result);
+        Told(host, "/set players 4");
+        Assert.Null(host.SeatsNote);
         // The day, and what the save keeps.
         Assert.Equal("A day in the game takes 60 seconds now.", Told(host, "/set day 60"));
         Told(host, "/set players 3");
         var loaded = HostSession.Load(host.SaveJson()!, "Host", Systems, TestContent.Shapes);
         Assert.Equal((60.0, 3), (loaded.World.Settings.SecondsPerGameDay, loaded.World.Settings.MaxPlayers));
+    }
+
+    [Fact]
+    public void AGameNoOneCanJoinHasNothingOfThatToSet()
+    {
+        var host = Story();
+        host.HostScreen = new HostScreen(24642, "InUse", Array.Empty<string>(), false, door: host.Connections.Door, again: true);
+        Assert.Equal(new[] { "day" }, host.Settings.Select(s => s.Name));
+        Assert.Equal("There's no such setting: it's one of day.", Told(host, $"/set password {Word}"));
+        Assert.Null(host.Connections.Door.Password);
     }
 
     [Fact]
