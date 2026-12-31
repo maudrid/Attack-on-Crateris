@@ -42,6 +42,26 @@ public class LobbyTests : IDisposable
 
     // ------------------------------------------------------------ addresses and codes
 
+    [Fact]
+    public void TheAddressAComputerGoesOutWithIsTheFirstOfItsPlace()
+    {
+        // (A computer with many networks of its own: containers' and virtual machines'.)
+        var many = Enumerable.Range(1, 12).Select(n => $"172.{16 + n}.0.1").Append("192.168.1.20").ToArray();
+        var at = IPEndPoint.Parse("203.0.113.9:24642");
+        string[] Local(IPAddress? main, params string[] own) => LobbyPlace.Of(at, 7, own, main: main).Local.Select(l => l.ToString()).ToArray();
+        var local = Local(IPAddress.Parse("192.168.1.20"), many);
+        Assert.Equal((LobbyPlace.MostLocal, "192.168.1.20:7", "172.17.0.1:7"), (local.Length, local[0], local[1]));
+        Assert.Single(local, "192.168.1.20:7");
+        Assert.Equal(new[] { "10.0.0.7:7", "192.168.1.20:7" }, Local(IPAddress.Parse("10.0.0.7"), "192.168.1.20"));   // (one it's got since)
+        Assert.Equal(new[] { "192.168.1.20:7" }, Local(IPAddress.Loopback, "192.168.1.20"));
+        Assert.Equal(new[] { "192.168.1.20:7" }, Local(null, "192.168.1.20"));
+        // A guest on the same computer, whose own they all are, tries it first; its public address after two of them.
+        var host = LobbyPlace.Of(at, 7, many, main: IPAddress.Parse("192.168.1.20"));
+        Assert.Equal(new[] { "192.168.1.20:7", "172.17.0.1:7", "203.0.113.9:24642", "203.0.113.9:24642" },
+            LobbyJoin.Routes(host, LobbyPlace.Of(at, 8, many, main: IPAddress.Parse("192.168.1.20"))).Select(r => r.To.ToString()));
+        Assert.Equal(IPAddress.Loopback, Stun.From(new IPEndPoint(IPAddress.Loopback, 9)));
+    }
+
     [Theory]
     [InlineData("lobby.example.org", "lobby.example.org")]
     [InlineData("  https://Lobby.Example.ORG/ ", "lobby.example.org")]

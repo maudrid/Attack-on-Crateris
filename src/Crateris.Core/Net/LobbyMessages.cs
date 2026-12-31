@@ -23,9 +23,14 @@ public sealed record LobbyPlace(IPEndPoint Address, int? Router, IReadOnlyList<I
     /// <summary>The most addresses on the home network the service takes.</summary>
     public const int MostLocal = 8;
 
-    /// <summary>The place of a game on this port: of this computer's addresses, those on a home network.</summary>
-    public static LobbyPlace Of(IPEndPoint address, int port, IEnumerable<string> own, int? router = null) =>
-        new(address, router, own.Select(a => IPAddress.TryParse(a, out var ip) ? ip : null)
+    /// <summary>
+    /// The place of a game on this port: of this computer's addresses, those
+    /// on a home network, the one it goes out with (<see cref="Stun.From"/>)
+    /// first, as only some are tried and a computer may have many that lead
+    /// nowhere (virtual machines' and containers' networks).
+    /// </summary>
+    public static LobbyPlace Of(IPEndPoint address, int port, IEnumerable<string> own, int? router = null, IPAddress? main = null) =>
+        new(address, router, own.Select(a => IPAddress.TryParse(a, out var ip) ? ip : null).Prepend(main)
             .Where(ip => ip is { AddressFamily: System.Net.Sockets.AddressFamily.InterNetwork } && NetPlaces.IsNear(ip) && !IPAddress.IsLoopback(ip))
             .Distinct().Take(MostLocal).Select(ip => new IPEndPoint(ip!, port)).ToList());
 

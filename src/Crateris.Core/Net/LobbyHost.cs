@@ -519,7 +519,7 @@ public sealed class LobbyHost : IDisposable
         {
             _out = sending;
             (code, secret) = (_code, _secret);
-            place = LobbyPlace.Of(_public!, _port, _own, _saidRouter = Router);
+            place = LobbyPlace.Of(_public!, _port, _own, _saidRouter = Router, Stun.From(_stun!));
             sending.Writer.TryWrite(LobbySaid.Say(code is null ? new { type = "host", place = place.Said() } : new { type = "host", place = place.Said(), code, secret }));   // (before anything else that's said)
         }
         using var over = CancellationTokenSource.CreateLinkedTokenSource(again.Token);

@@ -70,7 +70,7 @@ public static class LobbyJoin
                 if (mine is null || !NetPlaces.IsPublic(mine.Address))
                     throw new LobbyException(LobbyTrouble.NoAddress, "This computer's internet address couldn't be found.");
                 port = ((IPEndPoint)socket.LocalEndPoint!).Port;
-                place = LobbyPlace.Of(mine, port, own);
+                place = LobbyPlace.Of(mine, port, own, main: Stun.From(server!));
             }
             var said = await Step(line, new { type = "place", place = place.Said() }, "host", cancel).ConfigureAwait(false);
             if (!said.TryGetProperty("place", out var at) || LobbyPlace.Read(at) is not { } host)
@@ -122,7 +122,7 @@ public static class LobbyJoin
     /// <summary>
     /// The ways to a host, in the order to try them: on the home network if
     /// the service gave any (it does for two behind one address), the
-    /// likeliest first; its public address; the port its router opened; and
+    /// likeliest first (of those alike, in the host's order); its public address; the port its router opened; and
     /// the public address once more.
     /// </summary>
     public static IReadOnlyList<JoinRoute> Routes(LobbyPlace host, LobbyPlace own)

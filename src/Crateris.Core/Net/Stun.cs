@@ -89,6 +89,21 @@ public static class Stun
         }
     }
 
+    /// <summary>Which of this computer's addresses its packets to there leave with, or null if there's no way there; nothing is sent.</summary>
+    public static IPAddress? From(IPEndPoint there)
+    {
+        try
+        {
+            using var socket = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
+            socket.Connect(there);
+            return ((IPEndPoint)socket.LocalEndPoint!).Address;
+        }
+        catch (SocketException)
+        {
+            return null;
+        }
+    }
+
     /// <summary>Asks from this socket (a bound IPv4 one) where its packets come from; null without an answer.</summary>
     public static async Task<IPEndPoint?> Ask(Socket socket, IPEndPoint server, CancellationToken cancel)
     {
