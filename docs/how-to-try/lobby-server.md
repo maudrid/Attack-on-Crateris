@@ -20,7 +20,7 @@ It's written for Cloudflare Workers, and there's no other way to have it on the 
 
 ## What you need for both
 
-- A computer with Windows 11, macOS 13.5 or later, or a 64-bit Linux from about 2022 on (with glibc 2.35: Ubuntu 22.04, Debian 12). Cloudflare's tools don't run on older ones. For a service on Cloudflare it's only needed to put it up.
+- A computer with Windows 11, macOS 13.5 or later, or a 64-bit Linux from about 2022 on (with glibc 2.35: Ubuntu 22.04, Debian 12). Cloudflare doesn't support its tools on older ones, and they may not run. For a service on Cloudflare it needn't stay on: it's only needed to put the service up, change it or take it down.
 - [Node.js](https://nodejs.org) 22.19 or later (`node --version` says which you have).
 - The project's source: `git clone https://github.com/maudrid/Attack-on-Crateris.git`, or *Code*, *Download ZIP* on [its page](https://github.com/maudrid/Attack-on-Crateris).
 
@@ -129,8 +129,8 @@ At home everyone's place is unknown, whatever `PLACES` says. There are no accoun
 
 ## Looking after it
 
-- **Keep it up to date:** get the new source (`git pull`, or a new ZIP), then `npm ci` and `npx wrangler deploy`. If you've changed `wrangler.jsonc`, note what, take the new file (`git checkout wrangler.jsonc` before the `git pull`) and make your changes in it again: it has more in it than your settings, which has to fit the new source. Keep its `name` as it is, or it becomes a second service. Hosts' connections break for a moment and come back by themselves with the same codes; someone just then joining tries again. If a later version of the game speaks another version of the service's language, it says "That service is for another version of the game." until you've done this.
-- **Take it down:** `npx wrangler delete`, which deletes what it keeps too. Games already going aren't disturbed.
+- **Keep it up to date:** get the new source (`git pull`, or a new ZIP), then `npm ci` and `npx wrangler deploy` (at home: stop it, `npm ci`, and `npm run home` again). If you've changed `wrangler.jsonc`, note what, take the new file (`git checkout wrangler.jsonc` before the `git pull`) and make your changes in it again: it has more in it than your settings, which has to fit the new source. Keep its `name` as it is, or it becomes a second service. Hosts' connections break for a moment and come back by themselves with the same codes; someone just then joining tries again. If a later version of the game speaks another version of the service's language, it says "That service is for another version of the game." until you've done this.
+- **Take it down:** `npx wrangler delete`, which deletes what it keeps too (at home: Ctrl-C). Games already going aren't disturbed.
 - **What you're trusted with:** the service sees its players' internet addresses and roughly where they are. It writes none of it down, and keeps a code only until an hour after its host has gone. As its owner you could change that, so your players have to trust you, as you'd have to trust someone else's. All of it: [what it sees and keeps](../../server/lobby/README.md#what-it-sees-and-keeps).
 
 ## When it doesn't work
