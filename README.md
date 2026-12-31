@@ -40,6 +40,7 @@
 - **Drop in, drop out.** Start alone and let friends join mid-game. The host's save keeps everyone's ship, crew and cargo until they're back.
 - **Go your own way.** Mine a moon while a friend talks to aliens three stars away, or fly into their battle and help.
 - **A ship of your own.** Every escort lands, mines, trades, fights and upgrades. If yours is wrecked, a friend can fly over and revive you.
+- **Easy to meet.** Friends join with a short code, or pick your game from the list of open games. A password, kick and ban keep it yours.
 - **Super Melee.** Ship against ship: against the computer, two at one keyboard, or up to four online.
 - **True to the original.** The rules are ported from The Ur-Quan Masters' own C source code (version 0.8.0), and [every difference is written down](docs/differences.md).
 
@@ -86,10 +87,15 @@ The content is in the `content` folder inside it, with the 3DO voices and music 
 
 Everyone needs the same version of the game.
 
+> [!IMPORTANT]
+> Codes, the list of open games and passwords are newer than the release `v0.1.0-alpha.1`, which joins by address alone. Until the next release, [build the game yourself](#build-it-yourself) to have them.
+
 1. **One player hosts:** *New Game*, then *Host*. The host screen shows what to share: a code, and the address and port. Set a password there if you like, or advertise the game in the list of open games, then *Play*.
 2. **The others join:** *New Game*, then *Join*, and pick the game from the list, or type in the code or the address. They appear beside the flagship.
 
-With a code, or from the list, no router needs setting up, mostly. The project's lobby service brings you together, and the game itself goes straight between you. The service sees the internet address, and roughly the place, of the host for as long as the game is hosted, and of anyone who opens the list of open games or joins, while they do. You can turn it off, or run your own ([playing over the internet](docs/how-to-try/online.md)).
+With a code, or from the list, no router needs setting up, mostly. The project's lobby service brings you together, and the game itself goes straight between you. The service sees the internet address, and roughly the place, of the host for as long as the game is hosted, and of anyone who opens the list of open games or joins, while they do. You can turn it off in Setup, or [host your own lobby server](docs/how-to-try/lobby-server.md).
+
+More on codes, the list, passwords, kicking and banning, and what to do when a friend can't get in: [playing over the internet](docs/how-to-try/online.md).
 
 By address, over the internet, the host's router must let UDP port 24642 through. The game asks it to (UPnP), and the host screen says whether it did. If it didn't, forward the port by hand. If the screen shows no address for friends on the internet, give them your public one (a "what is my IP" website shows it).
 
@@ -117,7 +123,7 @@ python3 tools/build_release.py                 # the zips players download
 
 - The tests that need UQM's content read it from the package `CRATERIS_CONTENT` names, and are skipped without it.
 - `godot --path game -- --host` hosts at once, and `-- --join ADDRESS` joins a friend's game, skipping the menu ([menus](docs/how-to-try/menus.md)).
-- [Playing over the internet](docs/how-to-try/online.md): codes, the list of open games, passwords, and running a lobby service.
+- [Hosting your own lobby server](docs/how-to-try/lobby-server.md), on Cloudflare or at home.
 - [How the builds and releases are made](docs/how-to-try/builds.md).
 
 </details>

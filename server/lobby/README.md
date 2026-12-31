@@ -4,37 +4,22 @@ It introduces players of Attack on Crateris to each other: the host's game gets 
 
 It's a Cloudflare Worker (`src/index.ts`) with one Durable Object (`src/lobby.ts`), under the project's licence. Anyone may run their own.
 
-## Running it on this computer
+## Running it
 
-It needs [Node.js](https://nodejs.org) 22 or later, and no Cloudflare account.
+**[Hosting your own lobby server](../../docs/how-to-try/lobby-server.md)** is the guide: on Cloudflare or at home, step by step, with the settings (`wrangler.jsonc`), a domain of your own, updates and what to do when it doesn't work. In short, with [Node.js](https://nodejs.org) 22.19 or later:
 
 ```sh
 cd server/lobby
 npm ci
-npx wrangler dev                    # http://localhost:8787, for this computer alone
-npx wrangler dev --ip 0.0.0.0       # for everyone on the home network, at http://THIS-COMPUTER'S-ADDRESS:8787
+npm run dev            # http://localhost:8787, for this computer alone
+npm run home           # for everyone on the home network, at http://THIS-COMPUTER'S-ADDRESS:8787
+npx wrangler login     # once, then
+npx wrangler deploy    # on Cloudflare: says the address
 ```
 
-Open the address in a browser: it answers with a line that says `crateris-lobby`. What it keeps is in `.wrangler/`, which may be deleted while it isn't running.
+`npm run home` is `wrangler dev` on every address of this computer, without two things of Cloudflare's tools (`home.env`): their page that shows and changes what's kept, which others on the network could get at, and their record of requests.
 
-Don't open it to the internet like this: it has no https, and it's made for trying things out. The list tells no pings there: Cloudflare's tools don't know where players are.
-
-## Running it on Cloudflare
-
-The free plan is enough: it has 100,000 requests a day, a join takes a few and each look at the list one (every 15 seconds while it's up). When they're used up there are no codes and no list until the next day; joining by address goes on working.
-
-```sh
-npx wrangler login                  # once: opens the browser
-npx wrangler deploy                 # says the address, https://crateris-lobby.YOUR-NAME.workers.dev
-```
-
-Everyone can see the account's name in that address; with a domain of your own on Cloudflare it can have another ([custom domains](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/)).
-
-`npx wrangler delete` takes it down, with all it keeps.
-
-**Settings**, in `wrangler.jsonc`: `STUN` is the server players' games ask for their own public address (Cloudflare's own, free); `HOST_LIMIT`, `JOIN_LIMIT` and `LIST_LIMIT` are about how often a minute one internet address may host, join and look at the list (Cloudflare counts them at each of its places apart); `PLACES`, set to `no`, leaves the games' continents and pings out of the list; `HIDE` has names that aren't to be seen there, with commas between them: a game whose host's name has one of them in it isn't listed. A change takes `npx wrangler deploy` again, and the games connected are listed anew by themselves.
-
-The limits keep players from getting in each other's way. Someone set on it can still use up the free plan's day.
+The limits (`HOST_LIMIT`, `JOIN_LIMIT`, `LIST_LIMIT`) keep players from getting in each other's way; Cloudflare counts them at each of its places apart. Someone set on it can still use up the free plan's day.
 
 ## What it sees and keeps
 

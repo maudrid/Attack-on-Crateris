@@ -7,6 +7,7 @@
   "scripts": {
     "test": "tsc --noEmit && vitest run && node test/live.mjs",
     "dev": "wrangler dev",
+    "home": "node --env-file=home.env node_modules/wrangler/bin/wrangler.js dev --ip 0.0.0.0",
     "deploy": "wrangler deploy"
   },
   "devDependencies": {

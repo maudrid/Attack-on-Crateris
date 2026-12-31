@@ -13,9 +13,9 @@ The game itself always goes straight from each friend to the host. A **lobby ser
 
 ## The lobby service
 
-The game uses the project's own, `crateris-lobby.maudrid.workers.dev`, and there's nothing to set up. It sees the internet address of whoever hosts, for as long as the game is hosted (advertised or not), and of whoever looks at the list or joins; and roughly where they are, from which the list tells everyone an advertised game's continent and about how far it is. A host's address and place go with their connection to it, and where someone who looks at the list is isn't kept at all; only the game's code is kept, for an hour more, so that its host can take it back (`server/lobby/README.md`, "What it sees and keeps").
+The game uses the project's own, `crateris-lobby.maudrid.workers.dev`, and there's nothing to set up. It sees the internet address of whoever hosts, for as long as the game is hosted (advertised or not), and of whoever looks at the list or joins; and roughly where they are, from which the list tells everyone an advertised game's continent and about how far it is. A host's address and place go with their connection to it, and where someone who looks at the list is isn't kept at all; only the game's code is kept, for an hour more, so that its host can take it back ([what it sees and keeps](../../server/lobby/README.md#what-it-sees-and-keeps)).
 
-**Your own:** anyone may run one, on their Cloudflare account (the free plan is enough) or, at home, on their own computer: `server/lobby/README.md`. Each of you types its address in *Setup*, *Network*, **Lobby service**. The codes then have it after an `@` (`K7M 2QX@lobby.example.org`), and friends type all of it. One who hasn't the service in their Setup can join by code all the same, once they've said yes to using it.
+**Your own:** anyone may run one, on their Cloudflare account (the free plan is enough) or, at home, on their own computer: [hosting your own lobby server](lobby-server.md). Each of you types its address in *Setup*, *Network*, **Lobby service**. The codes then have it after an `@` (`K7M 2QX@lobby.example.org`), and friends type all of it. One who hasn't the service in their Setup can join by code all the same, once they've said yes to using it.
 
 - *Setup*, *Network* also turns online codes and games off: then no service is ever contacted.
 - From the command line: `--lobby ADDRESS`, or `--no-lobby` for none.
@@ -59,14 +59,15 @@ In the chat (**T**) the host has `/kick NAME`, `/ban NAME`, `/ban NAME 2h`, `/ba
 | No game has that code | The code changes with each hosting, and with a ban: ask for the one on the host's screen now |
 | No code on the host screen | The *Code* line says so if codes are turned off; else the lines under *Play* say why. Joining by address still works |
 | "Only the network ... is used" | *Setup*, *Network* has one chosen that may not lead to the internet: try Automatic |
-| "Couldn't get the list." | The service can't be reached (is a network chosen in *Setup*, *Network* that doesn't lead there?), or its free allowance for the day is used up |
+| "Couldn't get the list." | The service can't be reached (is a network chosen in *Setup*, *Network* that doesn't lead there?), or its free allowance for the day is used up: that's over at midnight UTC. A code or an address may still work |
+| "The lobby service is busy. Try again in a minute." | Too many tries from your internet address within a minute; or, if it stays so, the day's allowance |
 | "Someone plays another version" or a dimmed game | Everyone needs the same version of the game |
 | A friend is refused over and over with the right password | 10 wrong tries from one internet address shut it out for 10 minutes |
 
 ## Trying it on one computer
 
 ```
-cd server/lobby && npm ci && npx wrangler dev --ip 0.0.0.0
+cd server/lobby && npm ci && npm run home
 ```
 
 Then, with `ADDRESS` this computer's on your home network (not `localhost`: friends couldn't reach that, so the game gives no code for it):
