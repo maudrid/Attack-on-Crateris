@@ -475,20 +475,30 @@ public class LobbyTests : IDisposable
     [Fact]
     public void AHostsTroubleSaysTheNetworkChosenOnce()
     {
-        string? Trouble(NetworkUse network)
+        string? Trouble(NetworkUse network, bool hadACode = false)
         {
-            using var host = new LobbyHost(_service.Address, 0, Own, network) { Clock = () => _now };
+            using var host = new LobbyHost(_service.Address, 0, Own, network) { Clock = () => _now, Pauses = new[] { 0.05 } };
             host.Listening();
             var line = _service.Next();
             line.Hear();
+            if (hadACode)
+            {
+                line.Say(new { type = "hosting", code = "K7M2QX", secret = Secret, seen = "203.0.113.9" });
+                Until(() => host.State == LobbyState.Open, "it has a code");
+                line.Break();
+                (line = _service.Next()).Hear();
+            }
             line.Say(new { type = "refused", reason = "elsewhere" });
             Until(() => host.State == LobbyState.None, "no code");
             return host.Problem;
         }
         const string why = "This computer reaches the lobby service from another internet address than your friends would find it at (a VPN?).";
         Assert.Equal(why, Trouble(new NetworkUse("gone", Array.Empty<NetworkCard>())));   // (the host screen has a note of its own for it)
-        if (Stun.From(new IPEndPoint(IPAddress.Parse("203.0.113.1"), 9)) is { } mine)   // (a computer on no network has none to choose)
-            Assert.StartsWith($"{why} Only the network eth0 is used", Trouble(new NetworkUse("eth0", new[] { new NetworkCard("eth0", new[] { mine.ToString() }) })));
+        var mine = new NetworkUse("eth0", new[] { new NetworkCard("eth0", new[] { $"{Stun.From(new IPEndPoint(IPAddress.Parse("203.0.113.1"), 9))}" }) });
+        if (mine.Card is null)
+            return;   // (this computer is on no network that can be chosen)
+        Assert.StartsWith($"{why} Only the network eth0 is used", Trouble(mine));
+        Assert.Equal("Your internet address has changed. Host the game again for a new code.", Trouble(mine, hadACode: true));   // (not the choice's doing)
     }
 
     [Fact]
