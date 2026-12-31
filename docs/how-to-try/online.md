@@ -1,71 +1,75 @@
 # Playing over the internet
 
-Four ways for friends to get into your game, easiest first, and how to let strangers in or keep them out. The plan and its reasons are in `docs/plans/online-lobby.md`.
+There are four ways for friends to join your game, listed here with the easiest first. This page also explains how to let strangers in, or keep them out. The design and the reasons behind it are in `docs/plans/online-lobby.md`.
 
-> [!IMPORTANT]
-> Codes, the list of open games, passwords and the choice of a lobby service or a network are newer than the release `v0.1.0-alpha.1`, which joins by address alone. Until the next release, everyone who wants them has to [build the game](../../README.md#build-it-yourself).
-
-| | You need | Friends type |
+| | What you need | What friends enter |
 | --- | --- | --- |
-| **From the list of open games** | The game advertised | Nothing: they pick it |
-| **By a code** | Nothing more | `K7M 2QX`, as the host's screen shows it |
-| **By address, over the internet** | UDP port 24642 let through by the host's router | `203.0.113.9:24642` |
+| **From the list of open games** | An advertised game | Nothing: they pick the game from the list |
+| **By a code** | Nothing more | `K7M 2QX`, as shown on the host's screen |
+| **By address, over the internet** | A router that lets UDP port 24642 through to the host | `203.0.113.9:24642` |
 | **By address, at home or over a private network** | The same home network, or [Tailscale](https://tailscale.com/) or [ZeroTier](https://www.zerotier.com/) | `192.168.1.20:24642` |
 
-The game itself always goes straight from each friend to the host. A **lobby service** only introduces them.
+During the game, data always travels directly between the host and each friend. The **lobby server** (called *Lobby service* in the game's settings) only introduces them to each other.
 
 ## The lobby service
 
-The game uses the project's own, `crateris-lobby.maudrid.workers.dev`, and there's nothing to set up. It sees the internet address of whoever hosts, for as long as the game is hosted (advertised or not), and of whoever looks at the list or joins; and roughly where they are, from which the list tells everyone an advertised game's continent and about how far it is. A host's address and place go with their connection to it, and where someone who looks at the list is isn't kept at all; only the game's code is kept, for an hour more, so that its host can take it back ([what it sees and keeps](../../server/lobby/README.md#what-it-sees-and-keeps)).
+A public lobby server, hosted by the maintainers, is used by default: `crateris-lobby.maudrid.workers.dev`. There's nothing to set up.
 
-**Your own:** anyone may run one, on their Cloudflare account (the free plan is enough) or, at home, on their own computer: [hosting your own lobby server](lobby-server.md). Each of you types its address in *Setup*, *Network*, **Lobby service**. The codes then have it after an `@` (`K7M 2QX@lobby.example.org`), and friends type all of it. One who hasn't the service in their Setup can join by code all the same, once they've said yes to using it.
+The server sees the internet address and rough location of:
 
-- *Setup*, *Network* also turns online codes and games off: then no service is ever contacted.
-- From the command line, after a `--` of its own: `Crateris.exe -- --lobby ADDRESS`, or `-- --no-lobby` for none.
-- Whoever runs a service sees its players' internet addresses, so use one run by someone you trust.
+- **the host,** for as long as the game is hosted, whether it's advertised or not. The server discards both when the host disconnects.
+- **anyone who opens the list or joins a game,** while they do. The location of someone who only opens the list isn't stored at all.
+
+From those locations the server works out what the list shows to everyone: each advertised game's continent and an estimate of its ping. The server keeps only the game's code for longer, for an hour after the host disconnects, so that the host can get the same code back. The full details are in [what it sees and keeps](../../server/lobby/README.md#what-it-sees-and-keeps).
+
+**Using your own server:** anyone can run a lobby server, on a Cloudflare account (the free plan is enough) or on a computer at home: see [hosting your own lobby server](lobby-server.md). Everyone who wants to host through it, or see its list, enters its address in *Setup*, *Network*, **Lobby service**. Codes from your server then include its address after an `@` (`K7M 2QX@lobby.example.org`), and friends enter the whole code. A friend who hasn't set your server in Setup can still join by code: the game first asks whether to connect to that server.
+
+- To stop the game contacting any lobby server, set *Online codes and games* to No in *Setup*, *Network*.
+- To choose a server for one run, start the game from the command line with `Crateris.exe -- --lobby ADDRESS`, or with `-- --no-lobby` for none. The first `--` is required.
+- Whoever runs a lobby server can see its players' internet addresses, so use one run by someone you trust.
 
 ## Choosing the network
 
-A computer can be on several networks at once: a cable and Wi-Fi, a VPN, those that Docker and virtual machines make. The game tells friends the address your computer goes out with first, which is right for most. If friends can't reach you, choose one in *Setup*, *Network*, **Network to use**, or for one run with `-- --network NAME` after the game's name (`Wi-Fi`, `eth0`; `--network ""` is Automatic).
+A computer can be on several networks at once: cable and Wi-Fi, a VPN, or the virtual networks that Docker and virtual machines create. By default the game gives friends the address your computer uses to reach the internet first, which works for most people. If friends can't reach you, choose a network in *Setup*, *Network*, **Network to use**. To choose one for a single run, add `-- --network NAME` after the game's name on the command line (for example `Wi-Fi` or `eth0`; `--network ""` means Automatic).
 
-- **A game you host** is then on that network alone: the host screen, the code and the router's port are its address's. A second copy on your own computer joins by that address too, not by `127.0.0.1`. (On one home network twice, by cable and Wi-Fi, a strict router may refuse to open the port for the one your computer doesn't prefer: the host screen says so, and a code mostly works without it.)
-- **Joining by a code or from the list** goes over it as well. Joining by an address doesn't need it: the address says which network it's on.
-- **If it isn't there** when you host or join (Wi-Fi off, say), any is used. The host screen says so, and so does a join that fails.
-- **It doesn't change your computer's routes.** On Linux, with a VPN that everything goes through, choosing the cable gives no code, as the packets still go to the VPN: the host screen and the list of open games say that only that network is used. Turn the VPN off, or leave it at Automatic.
+- **A game you host** is then available on that network only. The host screen, the code and the router's open port all use its address. A second copy of the game on your own computer must also join by that address, not by `127.0.0.1`. (If your computer is on one home network twice, by cable and by Wi-Fi, a strict router may refuse to open the port for the connection your computer doesn't prefer. The host screen tells you if that happens; joining by code usually works without the open port.)
+- **Joining by code or from the list** uses the chosen network too. Joining by address doesn't, because the address already determines the network.
+- **If the chosen network is unavailable** when you host or join, for example because Wi-Fi is off, the game uses any network. The host screen shows a note about it, and so does the error message if a join fails.
+- **The setting doesn't change your computer's routing.** On Linux, if a VPN carries all your traffic, choosing the cable gives you no code, because the traffic still goes through the VPN. The host screen and the list of open games then point out that only the chosen network is in use. Turn the VPN off, or leave the setting at Automatic.
 
 ## Hosting
 
-*New Game*, *Host* (or a save, or *Super Melee*). The host screen shows the code and the addresses, and has two choices:
+Choose *New Game*, *Host* (or load a save, or open *Super Melee*). The host screen shows the code and the addresses, and offers two choices, a password and advertising:
 
 | | No password | Password |
 | --- | --- | --- |
-| **Not advertised** | Friends with the code or the address get in | The same, and they type the password |
-| **Advertised** | Anyone gets in | Anyone sees the game; those who know the password get in |
+| **Not advertised** | Friends who have the code or the address can join | The same, but they must also enter the password |
+| **Advertised** | Anyone can join | Anyone can see the game, but only those who know the password can join |
 
-A game advertised without a password gives your internet address to whoever joins it. Each hosting starts with neither. Both can be changed during the game: *Settings*, *hosting* in a story game, *Net...* in Super Melee, or `/set` in the chat.
+If you advertise a game without a password, anyone who joins it receives your internet address. Every new hosting starts without a password and not advertised. You can change both during the game: in *Settings*, *hosting* in a story game, in *Net...* in Super Melee, or with `/set` in the chat.
 
 ## Joining
 
-*New Game*, *Join*. The open games come first: Enter joins the lit one. For a code or an address choose the first line, *Enter a code or an address*.
+Choose *New Game*, *Join*. The list of open games appears first: press Enter to join the highlighted game. To enter a code or an address, choose the first line, *Enter a code or an address*.
 
 ## Who's in charge
 
-In the chat (**T**) the host has `/kick NAME`, `/ban NAME`, `/ban NAME 2h`, `/bans`, `/unban NAME` and `/set`; `/help` lists them, and Tab completes them ([chat](chat.md)). A ban also changes the code.
+The host has these commands in the chat (**T**): `/kick NAME`, `/ban NAME`, `/ban NAME 2h`, `/bans`, `/unban NAME` and `/set`. `/help` lists them, and Tab completes them ([chat](chat.md)). Banning a player also changes the game's code.
 
-**Your ship is yours:** a key on your computer proves it's you. If you join from another computer, the host has to let you have your ship: tell them the sign your screen shows ([menus](menus.md)).
+**Nobody else can take your ship:** a key stored on your computer proves who you are. If you join from another computer, the host has to approve you before you get your ship back: give the host the sign shown on your screen ([menus](menus.md)).
 
 ## When it doesn't work
 
-| What's said | What to do |
+| Message or problem | What to do |
 | --- | --- |
-| "Couldn't connect: your router or the host's won't allow it." | Some routers, mostly on mobile networks and at work, can't be got through. Let another of you host, or use Tailscale or ZeroTier |
-| No game has that code | The code changes with each hosting, and with a ban: ask for the one on the host's screen now |
-| No code on the host screen | The *Code* line says so if codes are turned off; else the lines under *Play* say why. Joining by address still works |
-| "Only the network ... is used" | *Setup*, *Network* has one chosen that may not lead to the internet: try Automatic |
-| "Couldn't get the list." | The service can't be reached (is a network chosen in *Setup*, *Network* that doesn't lead there?), or its free allowance for the day is used up: that's over at midnight UTC. A code or an address may still work |
-| "The lobby service is busy. Try again in a minute." | Too many tries from your internet address within a minute; or, if it stays so, the day's allowance |
+| "Couldn't connect: your router or the host's won't allow it." | Direct connections aren't possible through some routers, mostly on mobile networks and at work. Let someone else host, or use Tailscale or ZeroTier |
+| No game has that code | The code changes each time a game is hosted, and after a ban. Ask the host for the code on their screen now |
+| No code on the host screen | If codes are turned off, the *Code* line shows it; otherwise the lines under *Play* explain why. Joining by address still works |
+| "Only the network ... is used" | The network chosen in *Setup*, *Network* may not lead to the internet. Try Automatic |
+| "Couldn't get the list." | The game can't reach the lobby server (is a network chosen in *Setup*, *Network* that doesn't lead to the internet?), or the server has used up its free allowance for the day, which is renewed at midnight UTC. A code or an address may still work |
+| "The lobby service is busy. Try again in a minute." | There were too many attempts from your internet address within a minute. If the message stays, the server's daily allowance may be used up |
 | "Someone plays another version" or a dimmed game | Everyone needs the same version of the game |
-| A friend is refused over and over with the right password | 10 wrong tries from one internet address shut it out for 10 minutes |
+| The host keeps refusing a friend who enters the right password | After 10 wrong passwords from one internet address, that address is blocked for 10 minutes |
 
 ## Trying it on one computer
 
@@ -73,13 +77,13 @@ In the chat (**T**) the host has `/kick NAME`, `/ban NAME`, `/ban NAME 2h`, `/ba
 cd server/lobby && npm ci && npm run home
 ```
 
-Then, with `ADDRESS` this computer's on your home network (not `localhost`: friends couldn't reach that, so the game gives no code for it):
+Then start the game twice. Replace `ADDRESS` with this computer's address on your home network. Don't use `localhost`: friends couldn't reach it, so the game shows no code for it.
 
 ```
 godot --path game -- --lobby http://ADDRESS:8787 --name Hal
 godot --path game -- --lobby http://ADDRESS:8787 --name Gus --id gus --port 24901
 ```
 
-(`--id` makes the second another player: the two share their settings.) Host on the first, with *Advertise* at Yes; join from the second's list. Pings and places are `?` there, as only Cloudflare's own servers know them.
+(Both copies share one settings file, so `--id` is what makes the second one a different player.) Host on the first copy with *Advertise* set to Yes, then join from the list on the second. The list shows `?` for pings and continents, because only Cloudflare's own servers can estimate where players are.
 
-`python3 tools/test_codes.py` plays it all without a window on simulated home networks (Linux): codes, passwords, bans, the list, `/set`, and routers that can't be got through. `--help` names its cases.
+`python3 tools/test_codes.py` tests all of this on Linux, without opening a window, on simulated home networks: codes, passwords, bans, the list, `/set`, and routers that block direct connections. `--help` lists its test cases.

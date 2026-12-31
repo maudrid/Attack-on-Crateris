@@ -30,8 +30,8 @@ export interface Env {
 /**
  * The service's address, answered without waking the lobby: `/` says what it
  * is (its greeting), `/list` the open games, `/host` and `/join` are the
- * WebSockets of a host's game and of a guest's. What's said on them:
- * README.md, "What's said".
+ * WebSockets of a host's game and of a guest's. README.md, "Protocol",
+ * describes the messages.
  */
 export default {
 	async fetch(request, env): Promise<Response> {

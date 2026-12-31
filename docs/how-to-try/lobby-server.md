@@ -1,93 +1,90 @@
 # Hosting your own lobby server
 
-A lobby server (the game calls it a **lobby service**) introduces players to each other: it gives a hosted game its code, and keeps the list of open games. The games themselves go straight between the players, never through it. What codes and the list are for a player is in [playing over the internet](online.md).
+A lobby server (called *Lobby service* in the game's settings) introduces players to each other. It creates the code for each hosted game and maintains the list of open games. During a game, data travels directly between the players, never through the lobby server. [Playing over the internet](online.md) explains codes and the list from a player's point of view.
 
-**You don't need one to play.** The project runs one, and the game uses it by itself. Run your own if you'd rather not depend on the project's, want a list of open games for your own group, or want to know who sees the players' internet addresses: you.
+**You don't need your own server to play.** A public lobby server, hosted by the maintainers, is used by default. Host your own if you'd rather not depend on that one, if you want a list of open games for your own group, or if you want to be the only one who can see the players' internet addresses.
 
-> [!IMPORTANT]
-> Codes, the list of open games, passwords and lobby servers are newer than the release `v0.1.0-alpha.1`, which joins by address alone. Until the next release, everyone who wants them has to [build the game](../../README.md#build-it-yourself).
-
-There are two ways:
+You can host it in two ways:
 
 | | On Cloudflare | At home |
 | --- | --- | --- |
-| **For** | Friends anywhere | Everyone on one home network, a LAN party, or trying it out |
+| **Suitable for** | Friends anywhere | Players on one home network, a LAN party, or trying the server out |
 | **You need** | A free [Cloudflare](https://dash.cloudflare.com/sign-up) account | A computer that stays on |
-| **Address** | `crateris-lobby.YOUR-NAME.workers.dev`, or one at your own domain | `http://192.168.1.20:8787` |
-| **Pings and continents in the list** | Yes | No, `?` |
+| **Address** | `crateris-lobby.YOUR-NAME.workers.dev`, or an address at your own domain | `http://192.168.1.20:8787` |
+| **Pings and continents in the list** | Yes | No, the list shows `?` |
 
-It's written for Cloudflare Workers, and there's no other way to have it on the internet: don't open the home one to it, which has no https and trusts what it's told.
+The server is written for Cloudflare Workers, and Cloudflare is the only supported way to run it on the internet. Don't open a server at home to the internet: it has no https, and it can't verify the addresses that players send it.
 
-## What you need for both
+## What you need
 
-- A computer with Windows 11, macOS 13.5 or later, or a 64-bit Linux from about 2022 on (with glibc 2.35: Ubuntu 22.04, Debian 12). Cloudflare doesn't support its tools on older ones, and they may not run. For a service on Cloudflare it needn't stay on: it's only needed to put the service up, change it or take it down.
-- [Node.js](https://nodejs.org) 22.19 or later (`node --version` says which you have).
-- The project's source: `git clone https://github.com/maudrid/Attack-on-Crateris.git`, or *Code*, *Download ZIP* on [its page](https://github.com/maudrid/Attack-on-Crateris).
+- A computer with Windows 11, macOS 13.5 or later, or a 64-bit Linux from about 2022 on (with glibc 2.35: Ubuntu 22.04, Debian 12). Cloudflare doesn't support its tools on older systems, and they may not run there. If you host on Cloudflare, this computer doesn't have to stay on: you only need it to install, change or remove the server.
+- [Node.js](https://nodejs.org) 22.19 or later (`node --version` shows your version).
+- The project's source code: run `git clone https://github.com/maudrid/Attack-on-Crateris.git`, or choose *Code*, *Download ZIP* on [the project's page](https://github.com/maudrid/Attack-on-Crateris).
 
-Then, in a terminal, in the folder you have it in (on Windows the *Command Prompt*, `cmd`: PowerShell may refuse `npm`, saying that running scripts is disabled):
+Then open a terminal in the folder with the source code. On Windows, use the *Command Prompt* (`cmd`), because PowerShell may refuse to run `npm` with the message that running scripts is disabled. Enter:
 
 ```sh
 cd server/lobby
 npm ci
 ```
 
-This fetches Cloudflare's tools into that folder. It may end with a warning about "vulnerabilities": those are in the tools on your computer, and nothing of them goes into the service on Cloudflare. Don't run the `npm audit fix --force` it suggests, which can break them. The tools also recommend another program of Cloudflare's, `cf`; you don't need it.
+This installs Cloudflare's tools in that folder. The command may end with a warning about "vulnerabilities". They are in the tools on your computer, which are not part of the server on Cloudflare. Don't run the suggested `npm audit fix --force`, which can break the tools. The tools also recommend another Cloudflare program, `cf`; you don't need it.
 
 ## On Cloudflare
 
-1. **Make an account** on [Cloudflare](https://dash.cloudflare.com/sign-up), and confirm your email address. The free plan is enough, and asks for no payment.
-2. **Sign in** from the terminal. A browser opens, where you allow it:
+1. **Create an account** on [Cloudflare](https://dash.cloudflare.com/sign-up), and confirm your email address. The free plan is enough and requires no payment.
+2. **Sign in** from the terminal. The command opens a browser, where you allow the access:
 
    ```sh
    npx wrangler login
    ```
 
-3. **Put the service up:**
+3. **Install the server:**
 
    ```sh
    npx wrangler deploy
    ```
 
-   If it's your account's first, it asks you to choose a name for its `workers.dev` address. **Everyone who gets one of your codes sees that name,** so don't choose one you wouldn't tell them. At the end it says the service's address:
+   If this is the first Worker on your account, the command asks you to choose a name for your `workers.dev` address. **Everyone who receives one of your codes can see that name,** so choose one you don't mind sharing. When the command finishes, it shows the server's address:
 
    ```
    https://crateris-lobby.YOUR-NAME.workers.dev
    ```
 
-4. **Look whether it's there:** open that address in a browser. It answers with a line like this (a new `workers.dev` name can take a few minutes to work):
+4. **Check that the server is running:** open that address in a browser. You should see a line like this (a new `workers.dev` name can take a few minutes to work):
 
    ```
    {"service":"crateris-lobby","version":1,"stun":"stun.cloudflare.com:3478"}
    ```
 
-5. **[Tell the game](#telling-the-game).**
+5. **[Set the game to use your server](#set-the-game-to-use-your-server).**
 
 ### An address of your own
 
-With a domain that's on your Cloudflare account, the service can be at `lobby.example.org` instead. In `server/lobby/wrangler.jsonc`, change `"workers_dev": true,` to:
+If your Cloudflare account manages a domain, the server can use an address such as `lobby.example.org` instead. In `server/lobby/wrangler.jsonc`, change `"workers_dev": true,` to:
 
 ```jsonc
 "workers_dev": false,
 "routes": [{ "pattern": "lobby.example.org", "custom_domain": true }],
 ```
 
-and run `npx wrangler deploy` again. Cloudflare makes the DNS entry and the certificate itself; the name mustn't have a CNAME entry yet ([its guide](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/)). The first line takes the `workers.dev` address away, as everyone has to use the same one: to the game two addresses are two services, even if they lead to the same.
+Then run `npx wrangler deploy` again. Cloudflare creates the DNS entry and the certificate for you. The name must not have a CNAME entry already ([Cloudflare's guide](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/)). The first line turns the `workers.dev` address off, because all your players have to use the same address: the game treats two addresses as two different servers, even if both lead to the same one.
 
-Choose before you tell your friends: whoever has the old address in their Setup has to change it.
+Decide on the address before you share it. If you change it later, everyone who entered the old address in Setup has to change it too.
 
 ### What it costs
 
-Nothing on the free plan, which allows 100,000 requests a day, for all the account's Workers together. A join takes a few. Someone with the list of open games before them takes one every 15 seconds, 240 an hour, and none after two minutes without a key. When the day's are used up there are no codes and no list until midnight UTC; games already going aren't disturbed, and joining by address goes on working. The *Workers & Pages* page of Cloudflare's dashboard shows how many it has had.
+Nothing on the free plan, which allows 100,000 requests a day for all the Workers on your account together. A join uses a few requests. A player with the list of open games on screen uses one every 15 seconds, which is 240 an hour; the game stops refreshing the list after two minutes without a key press. When the day's requests are used up, codes and the list stop working until midnight UTC. Games in progress continue, and joining by address still works. The *Workers & Pages* page of Cloudflare's dashboard shows how many requests your server has received.
 
 ## At home
 
-In `server/lobby`, once `npm ci` is done:
+After `npm ci`, enter this in `server/lobby`:
 
 ```sh
 npm run home
 ```
 
-It runs until you press Ctrl-C or close the terminal. Once it's up it says its addresses, one on each of this computer's networks:
+The server runs until you press Ctrl-C or close the terminal. When it's ready, it lists its addresses, one for each of this computer's networks:
 
 ```
 Ready on http://0.0.0.0:8787
@@ -95,54 +92,60 @@ Ready on http://0.0.0.0:8787
 - http://192.168.1.20:8787
 ```
 
-The one to use is that on your home network, mostly 192.168.x; the game's host screen shows the computer's address there too ("On your network"). Open it in a browser **on another computer**. If nothing answers there, let TCP port 8787 through this computer's firewall. For another port: `npm run home -- --port 9000`.
+Use the address on your home network, which usually starts with 192.168. The game's host screen shows this computer's address on that network too ("On your network"). Open the server's address in a browser **on another computer** to check it. If there's no answer, allow TCP port 8787 through this computer's firewall. To use another port, enter `npm run home -- --port 9000`.
 
-- **Use the computer's own address, not `localhost`:** friends' games couldn't reach that, so a host with it gets no code.
-- **The `http://` belongs to the address:** without it the game tries https.
-- **The address may change** when the router gives out new ones. Most routers can keep one for a computer.
-- **It's for home networks only.** The game takes an address without https only if it's 10.x, 172.16-31.x, 192.168.x or 169.254.x, so not Tailscale's 100.x: join by address there.
-- **The internet is still needed,** for codes and the list alike: players' games ask a server there for their public address. Without it, join by address.
-- What it keeps (codes, for an hour after their host has gone) is in `server/lobby/.wrangler/`, which may be deleted while it isn't running.
+- **Don't use `localhost`.** Your friends' games can't reach it, so the game shows no code for a server at that address.
+- **Include `http://`** when you enter the address in the game. Without it, the game tries https.
+- **The address may change** when your router assigns new ones. Most routers can reserve an address for a computer.
+- **It works on home networks only.** The game accepts an address without https only if it starts with 10, 172.16-31, 192.168 or 169.254. That excludes Tailscale's addresses, which start with 100: join by address there.
+- **You still need the internet,** both for codes and for the list, because the players' games contact a server there to find out their public addresses. Without the internet, join by address.
+- The server stores its data (each code, for an hour after its host disconnects) in `server/lobby/.wrangler/`. You can delete that folder while the server isn't running.
 
-## Telling the game
+## Set the game to use your server
 
-Whoever wants to host through your service, or see its list, types its address once: *Setup*, *Network*, **Lobby service**. The `https://` may be left out. The line says "Works." if all's well. For one run, start the game with `-- --lobby ADDRESS` after its name (`Crateris.exe -- --lobby ADDRESS`; the first `--` belongs there).
+Everyone who wants to host through your server, or see its list of games, enters its address once in the game: *Setup*, *Network*, **Lobby service**. You can leave out `https://`. The line shows "Works." if the game can reach the server. To use a server for one run only, start the game from the command line with `-- --lobby ADDRESS` after its name (`Crateris.exe -- --lobby ADDRESS`; the first `--` is required).
 
-- **Codes** from your service have its address in them: `K7M 2QX@crateris-lobby.your-name.workers.dev`. A friend types all of it, and needs no setting: their game says which service it is and asks before it uses it.
-- **The list** has only your service's games. Those of the project's own, and of anyone else's, aren't in it, and yours aren't in theirs.
-- **Back to the project's own:** empty the line.
+- **Codes** from your server include its address: `K7M 2QX@crateris-lobby.your-name.workers.dev`. A friend enters the whole code and doesn't have to change any setting: the game shows the server's address and asks for permission before connecting to it.
+- **The list** shows only games hosted through your server. It doesn't include games on the public server or anyone else's, and their lists don't include yours.
+- **To go back to the public server,** clear the line.
 
-To give a game you build yourself your service from the start, change `LobbyAddress.Default` in `src/Crateris.Core/Net/LobbyAddress.cs`. Its codes without an `@` are then your service's, so they don't work in the project's builds, nor the other way round.
+If you build the game yourself, you can make your server the default: change `LobbyAddress.Default` in `src/Crateris.Core/Net/LobbyAddress.cs`. Codes without an `@` then belong to your server, so they don't work in the released game, and the released game's codes don't work in yours.
 
-## Settings
+## Server settings
 
-They're in `server/lobby/wrangler.jsonc`. A change takes `npx wrangler deploy` again (at home, a new start).
+The settings are in `server/lobby/wrangler.jsonc`. After changing one, run `npx wrangler deploy` again (at home, restart the server).
 
-| Setting | What it does | As it comes |
+| Setting | What it does | Default |
 | --- | --- | --- |
-| `HIDE` | Names not shown in the list, with commas between them: a game whose host's name has one of them in it isn't listed. Its code goes on working | None |
-| `PLACES` | `no`: the list tells neither the games' continents nor about how far they are | `yes` |
-| `HOST_LIMIT`, `JOIN_LIMIT`, `LIST_LIMIT` | How often one internet address may host, join and look at the list, in 60 seconds (`limit`) | 10, 30 and 30 |
-| `STUN` | The server players' games ask for their own public address | Cloudflare's, free |
+| `HIDE` | A list of names, separated by commas. If a host's name contains one of them, the game doesn't appear in the list of open games. Its code still works | Empty |
+| `PLACES` | Set to `no` to remove continents and pings from the list | `yes` |
+| `HOST_LIMIT`, `JOIN_LIMIT`, `LIST_LIMIT` | How many times one internet address may host, join and request the list in 60 seconds (`limit`) | 10, 30 and 30 |
+| `STUN` | The server that players' games contact to find out their own public address | Cloudflare's, free |
 
-At home everyone's place is unknown, whatever `PLACES` says. There are no accounts and no password for the service itself: anyone who knows its address can use it. A game can have a password, and its host can kick and ban players ([who's in charge](online.md#whos-in-charge)).
+A server at home never shows continents and pings, whatever the value of `PLACES`. The lobby server has no accounts and no password of its own: anyone who knows its address can use it. Each game can have a password, and its host can kick and ban players ([who's in charge](online.md#whos-in-charge)).
 
-## Looking after it
+## Updating it and taking it down
 
-- **Keep it up to date:** get the new source (`git pull`, or a new ZIP), then `npm ci` and `npx wrangler deploy` (at home: stop it, `npm ci`, and `npm run home` again). If you've changed `wrangler.jsonc`, note what, take the new file (`git checkout wrangler.jsonc` before the `git pull`) and make your changes in it again: it has more in it than your settings, which has to fit the new source. Keep its `name` as it is, or it becomes a second service. Hosts' connections break for a moment and come back by themselves with the same codes; someone just then joining tries again. If a later version of the game speaks another version of the service's language, it says "That service is for another version of the game." until you've done this.
-- **Take it down:** `npx wrangler delete`, which deletes what it keeps too (at home: Ctrl-C). Games already going aren't disturbed.
-- **What you're trusted with:** the service sees its players' internet addresses and roughly where they are. It writes none of it down, and keeps a code only until an hour after its host has gone. As its owner you could change that, so your players have to trust you, as you'd have to trust someone else's. All of it: [what it sees and keeps](../../server/lobby/README.md#what-it-sees-and-keeps).
+- **To update the server,** get the new source code (`git pull`, or a new ZIP). Then run `npm ci` and `npx wrangler deploy`. At home, stop the server, run `npm ci`, and start it with `npm run home` again.
+  - If you've changed `wrangler.jsonc`, make a note of your changes first. Take the new version of the file (run `git checkout wrangler.jsonc` before `git pull`), and make your changes again in that. The file also contains configuration that has to match the new source code. Don't change its `name`, or you'll create a second server.
+  - Hosts lose their connection to the server for a moment, then reconnect automatically and keep their codes. Anyone who is joining at that moment has to try again.
+  - A future version of the game may need a newer server. It then shows "That service is for another version of the game." until you update.
+- **To take the server down,** run `npx wrangler delete`, which also deletes the data it stores. At home, press Ctrl-C. Games in progress continue.
+
+## What it sees of your players
+
+The server sees its players' internet addresses and rough locations. It doesn't log them, and it stores only each game's code, until an hour after the host disconnects. As the owner of the server you could change that, so your players have to trust you, just as you'd have to trust the owner of any other server. The full details are in [what it sees and keeps](../../server/lobby/README.md#what-it-sees-and-keeps).
 
 ## When it doesn't work
 
-| What's said | What to do |
+| Message or problem | What to do |
 | --- | --- |
-| "Nothing answers there." (Setup) | For one at home, is the `http://` there? Then open the address in a browser on the same computer. No answer there either: is the service up, the address right, the firewall open (at home)? A new `workers.dev` name needs a few minutes |
-| "That isn't a lobby service." | Something else answers at that address: a typing mistake, or another program on that port |
-| "That service is for another version of the game." | Update whichever is older, the service (above) or the game |
-| "A lobby service without https has to be on your home network." | An `http://` address only works at home. On Cloudflare leave the `http://` out |
-| "Works, but only on this computer." | The address is `localhost` or 127.x: put this computer's address on your network in its place |
-| "The lobby service is busy. Try again in a minute." | Too many tries from one internet address within a minute; or, if it stays so, the day's free requests are used up |
-| Friends don't see a game in the list | Its host has to choose *Advertise*, and you all need the same service in Setup |
+| "Nothing answers there." (Setup) | If the server is at home, check that you included `http://`. Then open the address in a browser on the same computer. If that doesn't work either, check that the server is running, that the address is right and, at home, that the firewall allows the port. A new `workers.dev` name needs a few minutes |
+| "That isn't a lobby service." | Another program is running at that address. Check the address and the port for typing mistakes |
+| "That service is for another version of the game." | Update whichever is older, the server (see above) or the game |
+| "A lobby service without https has to be on your home network." | Addresses that start with `http://` work only at home. For a server on Cloudflare, leave out `http://` |
+| "Works, but only on this computer." | The address is `localhost` or starts with 127. Use this computer's address on your home network instead |
+| "The lobby service is busy. Try again in a minute." | There were too many attempts from one internet address within a minute. If the message stays, the server's free requests for the day may be used up |
+| Friends don't see a game in the list | The host has to turn on *Advertise*, and all of you need the same server in Setup |
 
-The service's own tests, and what games and service say to each other, are in [`server/lobby/README.md`](../../server/lobby/README.md).
+[`server/lobby/README.md`](../../server/lobby/README.md) describes the server's tests and its protocol.

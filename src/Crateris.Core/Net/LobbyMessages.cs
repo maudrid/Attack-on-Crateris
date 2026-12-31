@@ -16,7 +16,7 @@ namespace Crateris.Core.Net;
 /// <summary>
 /// Where a game can be reached: its public address as a STUN server saw it,
 /// the port its router opened there if it did, and its own addresses on the
-/// home network (server/lobby/README.md, "What's said").
+/// home network (server/lobby/README.md, "Protocol").
 /// </summary>
 public sealed record LobbyPlace(IPEndPoint Address, int? Router, IReadOnlyList<IPEndPoint> Local)
 {

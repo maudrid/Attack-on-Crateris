@@ -15,10 +15,10 @@ using Crateris.Core.Session;
 namespace Crateris.Core.Net;
 
 /// <summary>
-/// What a listed game says of itself (server/lobby/README.md, "What's
-/// said"): its host's name, the year in a story game (0 in Super Melee),
-/// how many play and how many may, whether it has a password, and the
-/// version of what the games say to each other.
+/// A game's entry in the list (server/lobby/README.md, "Protocol"): its
+/// host's name, the year in a story game (0 in Super Melee), the number of
+/// players and seats, whether it has a password, and the version of the
+/// protocol between the games.
 /// </summary>
 public sealed record LobbyGame(string Name, GameMode Mode, int Year, int Players, int Seats, bool Password, int Protocol)
 {

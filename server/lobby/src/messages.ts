@@ -6,7 +6,7 @@
 // the Free Software Foundation; either version 2 of the License, or
 // (at your option) any later version.
 
-/** What's said on the WebSockets, a JSON object a message (README.md, "What's said"), and what's taken of it. */
+/** The messages on the WebSockets, one JSON object each (README.md, "Protocol"), and their validation. */
 
 /** The version of all this: a game that knows another says so rather than going on. */
 export const VERSION = 1;

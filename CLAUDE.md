@@ -13,6 +13,20 @@ Before reporting any piece of work as complete (a plan item, a fix, a review's f
 3. The fixes are work too: commit them and have a fresh subagent review that commit the same way. Repeat until a review finds nothing that holds up (if rounds keep finding things after five, stop and tell the user rather than looping on).
 4. Only then report the work complete, saying what each round found and what was done about it.
 
+## Write idiomatic English
+
+For everything people read: documents, the README, release notes, the game's own text, code comments and commit messages (the owner, 2026-12-31).
+
+- **Use the verb that normally goes with the noun.** A password is *sent*, *entered* or *revealed*, not "said"; a setting is *changed*; a server *receives*, *stores* or *forwards* data.
+- **Don't write about software as if it talked or listened.** "Is said to it", "is told", "asks" and "knows" are for people. An established technical use is fine ("the client requests the list").
+- **Name who does what.** Prefer the active voice, and repeat the noun when "it" could mean more than one thing or its noun is more than a sentence back.
+- **Use the usual technical word where there is one** (salt, token, hash, default, public key), with a short explanation if players will read it, not a homemade paraphrase ("what the password is stretched with").
+- **Headings say what the section is for,** in words that make sense without having read it: "Set the game to use your server", not "Telling the game".
+
+Bad: "A game's password isn't said to it." Good: "A game's password is never sent to the server."
+
+Before committing text, reread it as someone new to the project, and rewrite any sentence you wouldn't find in a well-edited manual. Older text that breaks this rule is fixed when it's next edited.
+
 ## Project rules
 
 - The UQM content package and its add-ons must never be committed to the repository.

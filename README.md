@@ -40,9 +40,9 @@
 - **Drop in, drop out.** Start alone and let friends join mid-game. The host's save keeps everyone's ship, crew and cargo until they're back.
 - **Go your own way.** Mine a moon while a friend talks to aliens three stars away, or fly into their battle and help.
 - **A ship of your own.** Every escort lands, mines, trades, fights and upgrades. If yours is wrecked, a friend can fly over and revive you.
-- **Easy to meet.** Friends join with a short code, or pick your game from the list of open games. A password, kick and ban keep it yours.
+- **Easy to join.** Friends enter a short code or pick your game from the list of open games. You decide who plays: set a password, or kick and ban players.
 - **Super Melee.** Ship against ship: against the computer, two at one keyboard, or up to four online.
-- **True to the original.** The rules are ported from The Ur-Quan Masters' own C source code (version 0.8.0), and [every difference is written down](docs/differences.md).
+- **True to the original.** The rules are ported from The Ur-Quan Masters' own C source code (version 0.8.0), and [every deliberate difference is documented](docs/differences.md).
 
 <table>
   <tr>
@@ -61,16 +61,16 @@
 
 1. Get the zip for your system from the [Releases page](https://github.com/maudrid/Attack-on-Crateris/releases), and unpack it.
 2. Start `Crateris.exe` (Windows) or `Crateris.x86_64` (Linux).
-3. The first time, choose **Download** (mouse or keyboard): the game fetches The Ur-Quan Masters' official content (11.5 MB) and keeps it; then choose **Play**. The 3DO version's voices and music are optional extras.
+3. The first time, choose **Download** (mouse or keyboard): the game downloads The Ur-Quan Masters' official content (11.5 MB) and stores it. Then choose **Play**. The 3DO version's voices and music are optional extras.
 
-Windows may say it protected your PC, as the game isn't signed: choose *More info*, then *Run anyway*. If nothing happens on Linux, install the ICU library (`libicu`).
+Windows may show a warning that it protected your PC, because the game isn't signed: choose *More info*, then *Run anyway*. If nothing happens on Linux, install the ICU library (`libicu`).
 
-The game keeps the content, your saves, settings and Super Melee teams in one folder. Every version you download shares it, so the game asks for the content only once:
+The game keeps the content, your saves, settings and Super Melee teams in one folder. All versions of the game share this folder, so you download the content only once:
 
 - Windows: `%APPDATA%\Godot\app_userdata\Attack on Crateris`
 - Linux: `~/.local/share/godot/app_userdata/Attack on Crateris`
 
-The content is in the `content` folder inside it, with the 3DO voices and music if you added them. To download it all again, delete only the `content` folder, start the game and tick the extras you want.
+The content is in its `content` subfolder, along with the 3DO voices and music if you added them. To download it all again, delete only the `content` folder, start the game and tick the extras you want.
 
 | Key | What it does |
 | --- | --- |
@@ -78,28 +78,38 @@ The content is in the `content` folder inside it, with the 3DO voices and music 
 | Enter | Select |
 | Space, Shift | Fire, special weapon |
 | Esc | Open the menu, or go back. **In a battle: retreat**, where that's allowed |
-| T | Write to the other players |
-| G | Give another player something |
+| T | Chat with the other players |
+| G | Give something to another player |
 | P, Pause | Pause the game (the host) |
 | F1, F11, F10 | All the keys, fullscreen, quit |
 
 ## Play with friends
 
-Everyone needs the same version of the game.
+Everyone needs the same version of the game. One player hosts. The others can join at any time, and appear beside the flagship. There are two ways to join, and the host's screen shows what your friends need for both.
 
-> [!IMPORTANT]
-> Codes, the list of open games and passwords are newer than the release `v0.1.0-alpha.1`, which joins by address alone. Until the next release, [build the game yourself](#build-it-yourself) to have them.
+### With a lobby server
 
-1. **One player hosts:** *New Game*, then *Host*. The host screen shows what to share: a code, and the address and port. Set a password there if you like, or advertise the game in the list of open games, then *Play*.
-2. **The others join:** *New Game*, then *Join*, and pick the game from the list, or type in the code or the address. They appear beside the flagship.
+This is the easy way: your friends enter a short code or pick your game from a list, and you usually don't have to set up a router.
 
-With a code, or from the list, no router needs setting up, mostly. The project's lobby service brings you together, and the game itself goes straight between you. The service sees the internet address, and roughly the place, of the host for as long as the game is hosted, and of anyone who opens the list of open games or joins, while they do. You can turn it off in Setup, or [host your own lobby server](docs/how-to-try/lobby-server.md).
+1. **One player hosts:** *New Game*, then *Host*. The screen shows a code, such as `K7M 2QX`, to give to your friends. You can also set a password, or advertise the game in the list of open games. Then choose *Play*.
+2. **The others join:** *New Game*, then *Join*. They pick the game from the list, or choose *Enter a code or an address* and enter the code.
 
-More on codes, the list, passwords, kicking and banning, and what to do when a friend can't get in: [playing over the internet](docs/how-to-try/online.md).
+A public lobby server, hosted by the maintainers, is used by default, but you can [host your own](docs/how-to-try/lobby-server.md). The lobby server only introduces players to each other; the game itself runs directly between your computers. The server sees the internet address and rough location of the host for as long as the game is hosted, and of anyone who opens the list or joins, while they do.
 
-By address, over the internet, the host's router must let UDP port 24642 through. The game asks it to (UPnP), and the host screen says whether it did. If it didn't, forward the port by hand. If the screen shows no address for friends on the internet, give them your public one (a "what is my IP" website shows it).
+### Without a lobby server
 
-If the router can't be opened, or your provider shares one internet address among its customers, put everyone on a private network of your own with [Tailscale](https://tailscale.com/) or [ZeroTier](https://www.zerotier.com/) (both free for a few friends), and join with the host's address there.
+The host gives the others an address instead of a code.
+
+1. **One player hosts:** *New Game*, then *Host*. The screen shows two kinds of address to give to your friends: one for those on your own network, and one for those on the internet. Then choose *Play*.
+2. **The others join:** *New Game*, *Join*, *Enter a code or an address*, and enter the address.
+
+- **On the same home network,** nothing else is needed.
+- **Over the internet,** the host's router must let UDP port 24642 through. The game requests this from the router (UPnP), and the host screen shows whether it worked. If it didn't, forward the port by hand. If the screen shows no address for the internet, give your friends your public address (a "what is my IP" website shows it).
+- **If the router can't be opened,** or if your provider shares one internet address among its customers, create a private network for your group with [Tailscale](https://tailscale.com/) or [ZeroTier](https://www.zerotier.com/) (both free for a few friends), and join by the host's address on that network.
+
+To stop the game from ever contacting a lobby server, set *Online codes and games* to No in *Setup*, *Network*. *Join* then goes straight to the address.
+
+[Playing over the internet](docs/how-to-try/online.md) has more on both ways, on passwords, kicking and banning, and on what to do when a friend can't join.
 
 ## Build it yourself
 
@@ -121,14 +131,14 @@ python3 -m unittest discover -s tools/extract  # data checks
 python3 tools/build_release.py                 # the zips players download
 ```
 
-- The tests that need UQM's content read it from the package `CRATERIS_CONTENT` names, and are skipped without it.
-- `godot --path game -- --host` hosts at once, and `-- --join ADDRESS` joins a friend's game, skipping the menu ([menus](docs/how-to-try/menus.md)).
+- Some tests need UQM's content. Set `CRATERIS_CONTENT` to the path of the content package, or those tests are skipped.
+- `godot --path game -- --host` hosts a game immediately, and `-- --join ADDRESS` joins a friend's game; both skip the menu ([menus](docs/how-to-try/menus.md)).
 - [Hosting your own lobby server](docs/how-to-try/lobby-server.md), on Cloudflare or at home.
 - [How the builds and releases are made](docs/how-to-try/builds.md).
 
 </details>
 
-| To read | What it has |
+| Document | Contents |
 | --- | --- |
 | [Design](docs/design.md) | The co-op rules, the architecture and what's still open |
 | [Differences](docs/differences.md) | Every deliberate difference from The Ur-Quan Masters 0.8.0 |
@@ -147,4 +157,4 @@ The code is written by an AI coding assistant (Claude). The project's owner desi
 **The Ur-Quan Masters** was created by Paul Reiche III and Fred Ford of Toys for Bob, and is kept alive by [The Ur-Quan Masters project](https://sc2.sourceforge.net/). Attack on Crateris is a separate, non-commercial project. It is not The Ur-Quan Masters and is not made or endorsed by any of them.
 
 - **The engine** is free software under the GNU General Public License, version 2 or (at your option) any later version: see [COPYING](COPYING). Parts are ported from The Ur-Quan Masters' source code (also GPL). The MOD music player is ported from the libmikmod it bundles (GNU LGPL, version 2 or later, used under the GPL as the LGPL allows).
-- **The content**, which is not included and which the pictures above show, is copyright © 1992, 1993, 2002 Toys for Bob, Inc. or its respective creators, under [CC BY-NC-SA 2.5](https://creativecommons.org/licenses/by-nc-sa/2.5/).
+- **The content** is not included. It appears in the pictures above, and is copyright © 1992, 1993, 2002 Toys for Bob, Inc. or its respective creators, under [CC BY-NC-SA 2.5](https://creativecommons.org/licenses/by-nc-sa/2.5/).

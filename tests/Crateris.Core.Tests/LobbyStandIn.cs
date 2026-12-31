@@ -20,7 +20,7 @@ namespace Crateris.Core.Tests;
 /// <summary>
 /// A lobby service and a STUN server in the test's own hands: the game's
 /// connections come out of <see cref="Next"/>, and the test says what the
-/// service would (server/lobby/README.md, "What's said"; the real one is
+/// service would (server/lobby/README.md, "Protocol"; the real one is
 /// tried by its own tests and tools/test_codes.py).
 /// </summary>
 internal sealed class LobbyStandIn : IDisposable
