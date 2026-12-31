@@ -275,8 +275,19 @@ public class JoinScreenTests
         Assert.Equal("K7M 2QX@other.example.org", s.Target!.ToString());
     }
 
+    [Fact]
+    public void ABareCodeIsTheGamesOwnServicesWhateverThePlayerHasSetAndIsntAskedAbout()
+    {
+        foreach (var lobby in new[] { new LobbyUse(), Own })
+        {
+            var s = new JoinScreen("k7m 2qx", "24642", "Ann", lobby: lobby);
+            Assert.Equal((JoinPress.Connect, true), (Connect(s), s.Connecting));
+            Assert.Equal((new JoinCode("K7M2QX", LobbyAddress.Default), "K7M 2QX"), (s.Target!.Code, s.Target.ToString()));
+        }
+    }
+
     [Theory]
-    [InlineData("K7M2QX", null, LobbyUse.NeedsService)]   // (till the game has a service of its own, a bare code says too little)
+    [InlineData("K7M2QX", LobbyUse.OffInSetup, LobbyUse.OffInSetup)]
     [InlineData("K7M2QX@other.example.org", LobbyUse.OffInSetup, LobbyUse.OffInSetup)]
     [InlineData("K7M2QX@lobby.example.org", LobbyUse.OffForRun, LobbyUse.OffForRun)]
     [InlineData("K7M2QA@lobby.example.org", null, "\"K7M2QA@lobby.example.org\" isn't a code: six letters and numbers, and after the @ its lobby service's address.")]

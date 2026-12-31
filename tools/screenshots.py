@@ -300,7 +300,7 @@ def start(folder, who, options, frames, port, recipe, display):
     name = recipe.get("names", ("Host", "Guest"))[who == "guest"]
     at = ["--position", "960,0" if who == "guest" else "0,0"] if recipe.get("moments") else []   # side by side
     command = [GODOT, "--audio-driver", "Dummy", *fast, *at, "--path", os.path.join(ROOT, "game"), "--",
-               *options, "--no-upnp", "--port" if who == "host" else "--id", str(port) if who == "host" else "guest-1",
+               *options, "--no-upnp", "--no-lobby", "--port" if who == "host" else "--id", str(port) if who == "host" else "guest-1",
                "--name", name, "--settings", settings,
                "--quit-after", str(frames), "--screenshot", picture]
     teams = recipe.get("melee" if who == "host" else "guest_melee")

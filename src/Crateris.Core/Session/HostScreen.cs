@@ -412,7 +412,6 @@ public sealed class HostScreen
     {
         { Off: LobbyUse.OffForRun } => "off (--no-lobby)",
         { Off: not null } => "off (Setup, Network)",
-        { Service: not { } } => "no lobby service set",
         { Service.IsThisComputer: true } => "none",
         _ => _code switch
         {

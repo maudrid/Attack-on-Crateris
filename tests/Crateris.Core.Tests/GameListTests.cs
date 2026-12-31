@@ -268,7 +268,7 @@ public class GameListTests
     [Fact]
     public void TheMainMenuShowsTheListOnlyWithAServiceToAsk()
     {
-        foreach (var (lobby, listed) in new[] { (new LobbyUse(Service), true), (new LobbyUse(), LobbyAddress.Default is not null), (new LobbyUse(Service, LobbyUse.OffInSetup), false) })
+        foreach (var (lobby, listed) in new[] { (new LobbyUse(Service), true), (new LobbyUse(), true), (new LobbyUse(Service, LobbyUse.OffInSetup), false) })
         {
             var menu = MainMenu.AfterGame(null);
             menu.Lobby = () => lobby;

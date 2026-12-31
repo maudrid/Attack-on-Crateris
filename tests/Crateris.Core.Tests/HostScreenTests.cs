@@ -48,13 +48,13 @@ public class HostScreenTests
         Assert.Equal(UpnpState.Asking, s.Upnp);
         Assert.Equal(new[]
         {
-            "Hosting your game", "Code: no lobby service set", "On your network: 192.168.1.5:24642, [2001:db8::5]:24642",
-            "On the internet: asking the router...", "Advertise: no", "Password: none", "Play", JustAddress,
+            "Hosting your game", "Code: asking for one...", "On your network: 192.168.1.5:24642, [2001:db8::5]:24642",
+            "On the internet: asking the router...", "Advertise: no", "Password: none", "Play", CodeOrAddress,
         }, s.Lines());
         s.UpnpAnswered(UpnpState.Opened, "203.0.113.9");
         Assert.Equal((UpnpState.Opened, "203.0.113.9"), (s.Upnp, s.ExternalAddress));
         Assert.Equal("On the internet: 203.0.113.9:24642", s.Lines()[3]);
-        Assert.Equal(new[] { JustAddress }, s.Notes());
+        Assert.Equal(new[] { CodeOrAddress }, s.Notes());
         // Taken only while asking: a second answer changes nothing.
         s.UpnpAnswered(UpnpState.Refused);
         Assert.Equal(UpnpState.Opened, s.Upnp);
@@ -75,8 +75,8 @@ public class HostScreenTests
         Assert.Equal(UpnpState.Off, off.Upnp);
         off.UpnpAnswered(UpnpState.Opened, "1.2.3.4");   // not asked: nothing
         Assert.Equal(UpnpState.Off, off.Upnp);
-        Assert.Equal(new[] { "Hosting your game", "Code: no lobby service set", "On your network: no address found", "On the internet: UPnP is off", "Advertise: no", "Password: none", "Play", JustAddress,
-            "For friends on the internet, forward UDP port 7 on your router by hand." }, off.Lines());
+        Assert.Equal(new[] { "Hosting your game", "Code: asking for one...", "On your network: no address found", "On the internet: UPnP is off", "Advertise: no", "Password: none", "Play", CodeOrAddress,
+            "If friends can't join by the code, forward UDP port 7 on your router by hand." }, off.Lines());
         var asking = new HostScreen(7, null, Array.Empty<string>(), upnp: true);
         asking.UpnpAnswered(UpnpState.Asking);   // not an answer
         asking.UpnpAnswered(UpnpState.Off);
@@ -130,6 +130,7 @@ public class HostScreenTests
             s.CodeIs(LobbyState.Open, "K7M2QX", null, false);
             return s;
         }
+        Assert.Equal("K7M 2QX", With(new LobbyUse()).CodeText);   // (the game's own service goes without saying)
         Assert.Equal("off (Setup, Network)", With(new LobbyUse(Own.Own, LobbyUse.OffInSetup)).CodeText);
         Assert.Equal("off (--no-lobby)", With(new LobbyUse(null, LobbyUse.OffForRun)).CodeText);
         var here = With(new LobbyUse(LobbyAddress.TryParse("http://localhost:8787")));

@@ -164,7 +164,7 @@ public class SetupScreenTests
             return tried[^1].Said.Task;
         };
         To(s, SetupLine.Lobby);
-        Assert.Equal(("(none)", (string?)null), (s.ValueText(SetupLine.Lobby), s.NoteOf(SetupLine.Lobby)));
+        Assert.Equal(("(the game's own)", (string?)null), (s.ValueText(SetupLine.Lobby), s.NoteOf(SetupLine.Lobby)));
         void Set(string text)
         {
             s.Press(TextKey.Select);

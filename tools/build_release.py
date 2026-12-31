@@ -91,9 +91,17 @@ PLAY WITH FRIENDS
 
 Everyone needs the same version of the game.
 
-One player hosts: New Game, then Host. The host screen shows the address and
-port to give the others. They choose New Game, then Join, and type them in.
-Over the internet the host's router must let UDP port {port} through. The
+One player hosts: New Game, then Host. The host screen shows a code to give
+the others. They choose New Game, then Join, then "Enter a code or an
+address", and type it in. A host can also put the game in the list of open
+games that Join shows, with or without a password.
+
+The game's lobby service (on Cloudflare) brings you together, and sees your
+internet addresses while you meet; Setup, Network turns it off. The game
+itself goes straight between you.
+
+Without a code, the others type the address and port the host screen shows.
+Over the internet the host's router must let UDP port {port} through then. The
 game asks the router to (UPnP), and the host screen says whether it did. If
 it didn't, forward the port by hand. If the screen shows no address for
 friends on the internet, give them your public one (a "what is my IP"

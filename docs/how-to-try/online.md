@@ -4,8 +4,8 @@ Four ways for friends to get into your game, easiest first, and how to let stran
 
 | | You need | Friends type |
 | --- | --- | --- |
-| **From the list of open games** | A lobby service, the game advertised | Nothing: they pick it |
-| **By a code** | A lobby service | `K7M 2QX@lobby.example.org`, as the host's screen shows it |
+| **From the list of open games** | The game advertised | Nothing: they pick it |
+| **By a code** | Nothing more | `K7M 2QX`, as the host's screen shows it |
 | **By address, over the internet** | UDP port 24642 let through by the host's router | `203.0.113.9:24642` |
 | **By address, at home or over a private network** | The same home network, or [Tailscale](https://tailscale.com/) or [ZeroTier](https://www.zerotier.com/) | `192.168.1.20:24642` |
 
@@ -13,9 +13,11 @@ The game itself always goes straight from each friend to the host. A **lobby ser
 
 ## The lobby service
 
-**The project has none of its own running yet.** Until it does, someone among you runs one, on their Cloudflare account (the free plan is enough) or, at home, on their own computer: `server/lobby/README.md`. Each of you then types its address in *Setup*, *Network*, **Lobby service**. Friends type the whole code, the service after the `@` with it (without one, it's a code of the project's own service). One who hasn't the service in their Setup can join by code all the same, once they've said yes to using it.
+The game uses the project's own, `crateris-lobby.maudrid.workers.dev`, and there's nothing to set up. It sees the internet address of whoever hosts, looks at the list or joins through it, and keeps none of them once a game is over.
 
-- *Setup*, *Network* also turns online codes and games off.
+**Your own:** anyone may run one, on their Cloudflare account (the free plan is enough) or, at home, on their own computer: `server/lobby/README.md`. Each of you types its address in *Setup*, *Network*, **Lobby service**. The codes then have it after an `@` (`K7M 2QX@lobby.example.org`), and friends type all of it. One who hasn't the service in their Setup can join by code all the same, once they've said yes to using it.
+
+- *Setup*, *Network* also turns online codes and games off: then no service is ever contacted.
 - From the command line: `--lobby ADDRESS`, or `--no-lobby` for none.
 - Whoever runs a service sees its players' internet addresses, so use one run by someone you trust.
 
@@ -32,7 +34,7 @@ A game advertised without a password gives your internet address to whoever join
 
 ## Joining
 
-*New Game*, *Join*. With a lobby service set, the open games come first: Enter joins the lit one. For a code or an address choose the first line, *Enter a code or an address*.
+*New Game*, *Join*. The open games come first: Enter joins the lit one. For a code or an address choose the first line, *Enter a code or an address*.
 
 ## Who's in charge
 
@@ -46,7 +48,7 @@ In the chat (**T**) the host has `/kick NAME`, `/ban NAME`, `/ban NAME 2h`, `/ba
 | --- | --- |
 | "Couldn't connect: your router or the host's won't allow it." | Some routers, mostly on mobile networks and at work, can't be got through. Let another of you host, or use Tailscale or ZeroTier |
 | No game has that code | The code changes with each hosting, and with a ban: ask for the one on the host's screen now |
-| No code on the host screen | The *Code* line says so if no service is set, or if codes are turned off; else the lines under *Play* say why. Joining by address still works |
+| No code on the host screen | The *Code* line says so if codes are turned off; else the lines under *Play* say why. Joining by address still works |
 | "Couldn't get the list." | The service can't be reached, or its free allowance for the day is used up |
 | "Someone plays another version" or a dimmed game | Everyone needs the same version of the game |
 | A friend is refused over and over with the right password | 10 wrong tries from one internet address shut it out for 10 minutes |

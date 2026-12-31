@@ -133,8 +133,8 @@ public sealed class SetupScreen
     /// <summary>The Lobby service line's: the longest address as it may be typed, with its <c>https://</c>.</summary>
     public const int LobbyMaxSize = LobbyAddress.MostChars + 9;
 
-    /// <summary>What an empty Lobby service line stands for: the game's own, once there is one.</summary>
-    public static string NoLobby => LobbyAddress.Default is null ? "none" : "the game's own";
+    /// <summary>What an empty Lobby service line stands for (<see cref="LobbyAddress.Default"/>).</summary>
+    public const string NoLobby = "the game's own";
 
     private readonly JoystickAlphabet? _joystick;
     private readonly Func<SetupLine, AddonState>? _addons;

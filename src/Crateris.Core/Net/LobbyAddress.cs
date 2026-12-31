@@ -22,8 +22,13 @@ public sealed record LobbyAddress
     /// <summary>The longest address taken, in characters.</summary>
     public const int MostChars = 200;
 
-    /// <summary>The project's own service, which the game uses unless the player sets another; none until it's put up.</summary>
-    public static LobbyAddress? Default => null;
+    /// <summary>
+    /// The project's own service (server/lobby, on the owner's Cloudflare
+    /// account), which the game uses unless the player sets another. Players
+    /// of a release with another here wouldn't meet those of this one, as
+    /// each looks at its own service.
+    /// </summary>
+    public static LobbyAddress Default { get; } = TryParse("crateris-lobby.maudrid.workers.dev")!;
 
     private LobbyAddress(bool plain, string name, int? port, string path) => (Plain, Name, Port, Path) = (plain, name, port, path);
 
@@ -143,17 +148,12 @@ public sealed record LobbyUse(LobbyAddress? Own = null, string? Off = null)
     /// <summary>Why there's none: turned off for good, or for a run.</summary>
     public const string OffInSetup = "Online codes and games are turned off in Setup.", OffForRun = "Online codes and games are off for this run (--no-lobby).";
 
-    /// <summary>What's said of a code with no service after it, while the game has none of its own.</summary>
-    public const string NeedsService = "That code needs its lobby service after it: type all of it, with the @ and what follows.";
-
     /// <summary>The service the games hosted here get their codes from, or null for none.</summary>
     public LobbyAddress? Service => Off is null ? Own ?? LobbyAddress.Default : null;
 
     /// <summary>A code with the service it's of (one with none written after it is always the game's own, whatever the player has set), or why it can't be asked.</summary>
     public (JoinCode? Code, string? Problem) Take(JoinCode code) =>
-        Off is not null ? (null, Off)
-        : (code.Service ?? LobbyAddress.Default) is { } service ? (code with { Service = service }, null)
-        : (null, NeedsService);
+        Off is not null ? (null, Off) : (code with { Service = code.Service ?? LobbyAddress.Default }, null);
 
     /// <summary>Whether the player is asked before this service is contacted: it's neither the game's nor their own.</summary>
     public bool AsksFirst(LobbyAddress service) => service != LobbyAddress.Default && service != Own;
