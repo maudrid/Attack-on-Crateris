@@ -127,7 +127,7 @@ cat > /tmp/melee.json <<'END'
 END
 XDG_DATA_HOME=/tmp/crateris-xdg godot --headless --fixed-fps 24 --path game -- --melee --no-lobby --melee-setup /tmp/melee.json \
   --melee-script "select,until:pick,fire,until:battle,thrust:30,right+thrust:20,fire:10,until:pick,none:5,fire,until:over,none:20,select,until:setup,none:5,f10,none:3,menuleft,select" \
-  --settings /tmp/crateris-melee-settings.json --no-upnp --no-lobby --report /tmp/melee-report.json --quit-after 60000
+  --settings /tmp/crateris-melee-settings.json --no-upnp --report /tmp/melee-report.json --quit-after 60000
 ```
 
 The first ship is picked by "?" and flown a little, the second picked and left to its fate; the computer wins, Enter leaves the game over, and F10's Yes on the setup screen ends the run. The report's `melee.results` has the battle.
