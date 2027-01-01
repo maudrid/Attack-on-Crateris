@@ -27,7 +27,7 @@ public static class IpGeometry
     public const int MaxZoomRadius = 128 << 6;               // MAX_ZOOM_RADIUS, 8192
     public const int MinZoomRadius = MaxZoomRadius >> 3;     // MIN_ZOOM_RADIUS, 1024
     public const int DisplayFactor = (ScreenWidth >> 1) - 8; // DISPLAY_FACTOR, 113
-    private const int DisplayToLoc = DisplayFactor >> 1;
+    public const int DisplayToLoc = DisplayFactor >> 1;
 
     public static IpPoint LocationToDisplay(IpPoint pt, int scaleRadius) => new(
         (short)((ScreenWidth >> 1) + (long)pt.X * DisplayToLoc / scaleRadius),

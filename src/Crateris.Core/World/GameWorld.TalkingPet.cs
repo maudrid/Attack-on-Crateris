@@ -247,6 +247,7 @@ public sealed partial class GameWorld
             f.StarJustLeft = ship.Flight.StarJustLeft;
             f.ResetFuelCounters();
             p.Ship.ArilouSpaceSide = 0;
+            p.Ship.UndockFramesLeft = Undocks ? UndockFrames : 0;
             AppearsAsLoaded(p);
             _journeyNews.Add((Frame, p.Id, JourneyNews.Undocked));
         }
@@ -337,7 +338,7 @@ public sealed partial class GameWorld
             var ship = p.Ship;
             if (!p.InWorld || !ship.Hypnotized || ship.Destroyed || ship.Activity != Activity.Hyperspace || ship.InQuasiSpace
                 || ship.Meeting is not null || ship.Visit is not null || ship.Battle is not null || ship.Entry is not null
-                || ship.Spin is not null || ship.AppearFrames > 0)
+                || ship.Spin is not null || ship.AppearFrames > 0 || ship.UndockFramesLeft > 0)
                 continue;
             MeetTheUrquanHypnotised(p);
         }

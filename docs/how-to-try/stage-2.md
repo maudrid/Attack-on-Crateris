@@ -123,7 +123,7 @@ xvfb-run -a -s "-screen 0 1024x768x24" godot --rendering-driver opengl3 --path g
 - **No aliens:** systems are empty of alien ships until conversations (stage 3) and combat (stage 4), including Fwiffo at Pluto. Starbases, the Sa-Matra, the Umgah homeworld and the Slylandro gas giant can't be orbited.
 - **Contact uses circles** instead of UQM's sprite masks until the content stage, so a ship may touch a star or world a frame or two earlier or later than in UQM (`docs/differences.md` rows 23 to 25). There's no star-entry animation yet (row 24). Both came with content stage item 9.
 - **No autopilot or star map**, and Starmap, Manifest and Game menu in orbit say they come later (the Manifest and the game menu have come since, and the star map and its autopilot since stage 6b item 7).
-- **Placeholder undocking scene and escort,** as in stage 1.
+- **Placeholder undocking scene and escort,** as in stage 1 *[the escort is seen undocking since 2027-01-01]*.
 
 ## Bugs
 

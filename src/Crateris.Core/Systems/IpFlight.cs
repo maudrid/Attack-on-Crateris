@@ -138,6 +138,16 @@ public sealed class IpFlight
 
     public bool ContactSolid { get; private set; }
 
+    /// <summary>
+    /// Whether the system's groups can't touch the ship for now, whatever
+    /// else holds: a new escort's while it undocks (the world sets it;
+    /// <see cref="Back"/>). Not saved.
+    /// </summary>
+    internal bool Untouchable { get; set; }
+
+    /// <summary>The scale of the view the ship is in: its zoom in the outer system; an inner system has one.</summary>
+    internal int ScaleRadius => InnerPlanet is null ? ZoomRadius : IpGeometry.MaxZoomRadius;
+
     /// <summary>Whether the last frame was the ship's element's first (<see cref="Appearing"/>).</summary>
     public bool ContactAppearing { get; private set; }
 
@@ -284,6 +294,43 @@ public sealed class IpFlight
         var joined = Restore(System, AtRest(Save()), thrusters, jets, _shapes, kind);
         joined.PetsWorldOpen = PetsWorldOpen;
         return joined;
+    }
+
+    /// <summary>
+    /// Moves a ship at rest a little, as its undocking from the host's does:
+    /// by (<paramref name="dx"/>, <paramref name="dy"/>) in the system's
+    /// units. It stays where it is instead if that would put it out of its
+    /// view, or on a world or one of <paramref name="groups"/> (the places
+    /// of the groups of ships in its view) that it isn't on already.
+    /// </summary>
+    internal void Back(int dx, int dy, IReadOnlyList<IpPoint> groups)
+    {
+        var (location, screen, wait) = (Location, Screen, WaitIntersect);
+        var was = OnGroups(groups);
+        Location = new IpPoint((short)(Location.X + dx), (short)(Location.Y + dy));
+        Screen = IpGeometry.LocationToDisplay(Location, ScaleRadius);
+        if (!InView(Screen) || OnGroups(groups).Except(was).Any()
+            || CheckIntersect() is not null)
+            (Location, Screen, WaitIntersect) = (location, screen, wait);
+    }
+
+    /// <summary>Whether the ship, moved by (<paramref name="dx"/>, <paramref name="dy"/>) in the system's units, would still be in its view, at its zoom.</summary>
+    internal bool HasRoom(int dx, int dy) =>
+        InView(IpGeometry.LocationToDisplay(new IpPoint((short)(Location.X + dx), (short)(Location.Y + dy)), ScaleRadius));
+
+    // Whether a place on the screen is in the ship's view, where its flight doesn't change the view or its zoom (CheckShipLocation).
+    private bool InView(IpPoint at) => at.X is >= 0 and < IpGeometry.ScreenWidth && at.Y is >= 0 and < IpGeometry.ScreenHeight
+        && (InnerPlanet is not null || !_scaleRect.Contains(at));
+
+    // Those of some groups (by their number in the list) that the ship touches where it is on the screen.
+    private List<int> OnGroups(IReadOnlyList<IpPoint> groups)
+    {
+        var ship = new IntersectControl(_shapes.Ip(_kind)[Facing], Screen.X, Screen.Y);
+        return Enumerable.Range(0, groups.Count).Where(i =>
+        {
+            var at = IpGeometry.LocationToDisplay(groups[i], ScaleRadius);
+            return Intersection.DrawablesIntersect(ship, new IntersectControl(_shapes.IpPoint, at.X, at.Y), Intersection.MaxTimeValue) != 0;
+        }).ToList();
     }
 
     /// <summary>
@@ -449,7 +496,7 @@ public sealed class IpFlight
         {
             ContactFrom = ContactTo = appearedAt;
             ContactFacing = appearedFacing;
-            ContactSolid = escapeBefore == 0;
+            ContactSolid = escapeBefore == 0 && !Untouchable;
             return;
         }
         int radius = InnerPlanet is null ? ZoomRadius : IpGeometry.MaxZoomRadius;
@@ -459,7 +506,7 @@ public sealed class IpFlight
         ContactFacing = Facing;
         bool viewChanged = _elementView != View;
         _elementView = View;
-        ContactSolid = !viewChanged && escapeBefore == 0;
+        ContactSolid = !viewChanged && escapeBefore == 0 && !Untouchable;
     }
 
     /// <summary>

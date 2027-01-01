@@ -93,8 +93,8 @@ public sealed partial class PlayerSession
     /// <summary>How many frames the action key is held after Navigate is chosen, so a lost packet can't lose it.</summary>
     public const int LeaveFrames = 4;
 
-    /// <summary>The placeholder undocking scene's length (a message), in world frames.</summary>
-    public const int UndockFrames = 2 * GameClock.FramesPerSecond;
+    /// <summary>The undocking scene's length, in world frames: as long as the world's undocking of the escort.</summary>
+    public const int UndockFrames = GameWorld.UndockFrames;
 
     private readonly SystemCatalog _systems;
     private readonly Names? _names;
@@ -2340,7 +2340,8 @@ public sealed partial class PlayerSession
             _undockFrames = 0;
             Log("Undocking");
         }
-        if (++_undockFrames < UndockFrames)
+        // In a pause the escort waits too (the world stands still).
+        if (StoryPaused || HostPaused || ++_undockFrames < UndockFrames)
             return false;
         UndockDone = true;
         Notify("Undocked. You're flying your escort.");

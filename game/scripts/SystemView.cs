@@ -352,10 +352,10 @@ public partial class SystemView : Control
         // A ship whose entry into the star still plays is shown in hyperspace until it ends.
         // In the outer system a ship at another zoom (another player's: a ship waiting in a battle, a wreck) is
         // put at this view's (an inner system has one zoom, its own); a wreck lies still, dimmed, and a ship in a
-        // battle is said to be.
+        // battle is said to be. An escort undocking is drawn first, so that it comes out from under the host's ship.
         foreach (var s in _snapshot.Ships.Where(s => (InFlightOrBattle(me.Activity) ? InFlightOrBattle(s.Activity) : s.Activity == me.Activity)
                      && s.SystemStar == star
-                     && s.InnerPlanet == me.InnerPlanet && s.Entry is null))
+                     && s.InnerPlanet == me.InnerPlanet && s.Entry is null).OrderByDescending(s => s.UndockPending))
         {
             double x, y;
             if (me.InnerPlanet is null && s.Id != me.Id && s.ZoomRadius != me.ZoomRadius && me.ZoomRadius > 0)

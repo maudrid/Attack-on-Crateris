@@ -166,11 +166,12 @@ public partial class HyperspaceView : Control
 
         // Only ships in this ship's space are drawn here (stage 2, decision 3; hyperspace's or QuasiSpace's, stage
         // 3c item 9), and only those near enough to be on the screen. As in UQM, a ship
-        // shows no thrust outside battle (ion trails are battle only).
+        // shows no thrust outside battle (ion trails are battle only). An escort undocking is drawn first, so that
+        // it comes out from under the host's ship.
         var font = ThemeDB.FallbackFont;
         foreach (var ship in _snapshot!.Ships.Where(s => InHyperspace(s) && s.InQuasiSpace == quasi
                      && _entries.Of(s.Id) is null && !(_met && s.Id == me.Id)
-                     && StarContact.InReach(s.UniverseX, s.UniverseY, ux, uy)))
+                     && StarContact.InReach(s.UniverseX, s.UniverseY, ux, uy)).OrderByDescending(s => s.UndockPending))
         {
             var (x, y) = HyperScreen.Ship(ship.LogX, ship.LogY, ship.ViewX, ship.ViewY, logX, logY);
             var image = space.Space(quasi, true, ship.Facing);

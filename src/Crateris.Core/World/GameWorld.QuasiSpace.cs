@@ -386,6 +386,7 @@ public sealed partial class GameWorld
         if (ship.Activity != Activity.Hyperspace || ship.Entry is not null || ship.Meeting is not null)
             throw new InvalidOperationException($"the player is in {ship.Activity}, not hyperspace");
         ship.AppearFrames = 0;
+        ship.UndockFramesLeft = 0;
         ship.Portal = null;   // a spawner's portal is hyperspace's: one left open by a loaded game goes
         ship.Flight.PlaceAtUniverse(x, y);
         ship.Flight.Stop();

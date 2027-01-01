@@ -458,9 +458,9 @@ public sealed partial class GameWorld
 
     // A present player's ship flying (in hyperspace or a system, not entering
     // a star, not spinning into a group it met or back in after a meeting,
-    // not in a battle, not destroyed): one that may fly into a marker.
+    // not in a battle, not destroyed, not undocking): one that may fly into a marker.
     private static bool Flying(Player player) => player.InWorld && !player.Ship.Destroyed && player.Ship.Battle is null
-        && player.Ship.Entry is null && player.Ship.Spin is null && player.Ship.AppearFrames == 0
+        && player.Ship.Entry is null && player.Ship.Spin is null && player.Ship.AppearFrames == 0 && player.Ship.UndockFramesLeft == 0
         && player.Ship.Activity is Activity.Hyperspace or Activity.OuterSystem or Activity.InnerSystem;
 
     // Whether a ship is in a battle's (a wreck's, a container's) place: hyperspace, or QuasiSpace (stage 3c

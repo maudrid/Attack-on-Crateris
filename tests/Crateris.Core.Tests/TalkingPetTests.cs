@@ -609,6 +609,7 @@ public class TalkingPetTests
         // journey is aboard the flagship, unseen and out of the world, shown the host's log; it undocks beside the
         // host as the host comes out at the Ur-Quan. A guest who was in the game comes back where it left.
         var world = NewGame("g");
+        world.Undocks = true;
         world.Story!.Set("UMGAH_ZOMBIE_BLOBBIES", 1);
         Hypnotised(world, "h");
         Assert.Equal(JoinResult.Joined, world.Join("k", "k"));   // during the host's fade
@@ -657,6 +658,9 @@ public class TalkingPetTests
         Assert.Contains(world.TakeJourneyNews(), n => n.Player == "k" && n.News == GameWorld.JourneyNews.Undocked);
         Assert.True(world.MeetingOf("h") is { Hypnosis: true });
         Assert.Null(world.MeetingOf("k"));
+        Assert.Equal(GameWorld.UndockFrames, k.UndockFramesLeft);   // backing out from under the flagship from here
+        world.Step();
+        Assert.Equal(GameWorld.UndockFrames - 1, k.UndockFramesLeft);
     }
 
     [ContentFact]

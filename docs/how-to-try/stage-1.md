@@ -56,7 +56,7 @@ godot --path game -- --join 127.0.0.1 --name Guest --id guest-1
 
 What should happen:
 
-1. The guest's window says "Joined. Your escort is undocking from the flagship." and shows "Undocking from Host's flagship..." for 2 seconds. Their escort (cyan) appears at the host's flagship (gold).
+1. The guest's window says "Joined. Your escort is undocking from the flagship." and shows "Undocking from Host's flagship..." for 2 seconds. Their escort (cyan) appears at the host's flagship (gold) *[since 2027-01-01 it backs out from under the flagship meanwhile, and the guest steers it once it has stopped]*.
 2. Each player flies their own ship and sees the other move.
 3. Close the guest's window. The guest's ship disappears from the host's view.
 4. Start the guest again with the same `--id`. It says "Welcome back", with no undocking, and the ship is where it was left, stopped.
@@ -70,7 +70,7 @@ Without `--id`, each machine makes up its own player id once and keeps it in the
 - **No UQM content:** no star names, ship art or sound.
 - **Hyperspace only:** no solar systems, QuasiSpace, encounters or autopilot. The flagship starts in hyperspace at Sol, rather than inside the Sol system as in UQM *[since 2026-12-23 inside it]*.
 - **Placeholder escort:** a guest's escort has the flagship's starting drives, one fuel tank and 10 fuel (its kit, a host setting; since stage 3a it buys more at the starbase, `docs/how-to-try/escort-upgrades.md`).
-- **Placeholder undocking scene:** a 2-second message.
+- **Placeholder undocking scene:** a 2-second message *[the escort is seen undocking since 2027-01-01]*.
 - **No pause or chat yet.**
 
 ## Bugs

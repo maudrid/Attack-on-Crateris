@@ -205,7 +205,7 @@ public static class HostSave
         FlightState Flight, int? SystemStar = null, IpFlightState? System = null, HoldState? Hold = null,
         string? ShipName = null, string? CaptainName = null, ModulesState? Modules = null, bool Wrecked = false,
         MelnormeState? Melnorme = null, QuasiState? Quasi = null, bool Hypnotized = false, JourneyState? Journey = null,
-        bool Aboard = false, Dictionary<string, Story.KnownSphere>? Spheres = null, string? Key = null);
+        bool Aboard = false, Dictionary<string, Story.KnownSphere>? Spheres = null, string? Key = null, int UndockFramesLeft = 0, int UndockToward = 0);
 
     /// <summary>
     /// A hypnotised ship's journey to the Ur-Quan: the star it
@@ -361,7 +361,8 @@ public static class HostSave
                     : new MelnormeState(p.Ship.MelnormeRescueRefused, p.Ship.MelnormeRescueCount, p.Ship.UsedBroadcaster),
                 QuasiFor(p.Ship), p.Ship.Hypnotized,
                 journey is null ? null : new JourneyState(journey.From, start.Date.Year, start.Date.Month, start.Date.Day, start.Frames),
-                p.Ship.Aboard, Key: p.Key);
+                p.Ship.Aboard, Key: p.Key, UndockFramesLeft: p.Ship.UndockFramesLeft,
+                UndockToward: p.Ship.UndockToward);
         }).ToList();
         var c = world.Clock;
         var worlds = world.Planets.Worlds
@@ -740,6 +741,11 @@ public static class HostSave
                     throw new InvalidDataException($"Player {ps.Id}: a bad escort aboard the flagship.");
                 ship.Aboard = true;
             }
+            // A new escort's undocking under way: what's left of it (none in a save from before 2027-01-01).
+            if (ps.UndockFramesLeft < 0 || ps.UndockFramesLeft > GameWorld.UndockFrames || ps.UndockToward is < 0 or > 15)
+                throw new InvalidDataException($"Player {ps.Id}: a bad undocking ({ps.UndockFramesLeft} frames left, toward {ps.UndockToward}).");
+            ship.UndockFramesLeft = ps.UndockFramesLeft;
+            ship.UndockToward = ps.UndockToward;
             ship.Name = ps.ShipName;
             if (ps.Wrecked)
             {

@@ -597,6 +597,7 @@ public sealed partial class GameWorld
         ship.Flight.Facing = host.Facing;
         ship.Flight.StarJustLeft = host.StarJustLeft;   // undocking on a star doesn't drop into it
         ship.Flight.ResetFuelCounters();
+        ship.UndockFramesLeft = Undocks ? UndockFrames : 0;
         // In the host's space (stage 3c item 9): QuasiSpace's, on its portal as the host is; a portal it undocks
         // on puts it on that portal, as a loaded game's ship.
         ship.ArilouSpaceSide = hostShip.Ip is null ? hostShip.ArilouSpaceSide : 0;
@@ -877,7 +878,7 @@ public sealed partial class GameWorld
             switch (p.Ship.Activity)
             {
                 case Activity.Hyperspace:
-                    StepHyperspace(p.Ship, input);
+                    StepHyperspace(p.Ship, UndockStep(p) ? ShipInput.None : input);
                     break;
                 case Activity.Battle:
                     // The battles step after everyone's flight (StepBattles).
@@ -923,7 +924,7 @@ public sealed partial class GameWorld
                     EndSpin(p);
                     // The system frames come after everyone's input is in,
                     // each with the system's groups (StepSystems).
-                    _systemInput[p.Id] = input;
+                    _systemInput[p.Id] = UndockStep(p) ? ShipInput.None : input;
                     break;
             }
         }
@@ -932,6 +933,7 @@ public sealed partial class GameWorld
         JoinBattles();
         FlyIntoWrecks();
         FlyIntoContainers();
+        EndUndockSteps();
         StepBattles();
         AfterMeetingBattles();
         ForgetToldTalking();
@@ -1028,8 +1030,8 @@ public sealed partial class GameWorld
         // DEFY_PHYSICS for the ship's first frame back as it appears (a loaded game's, a rejoin's, a join's, a
         // start option's): spent on this frame whatever it does (a rejoining ship still spinning back in after a
         // meeting, a crossing or leaving a system spends it on a spin frame; the spin's last frame touches as
-        // appearing anyway).
-        bool appearing = ship.DefyPhysics;
+        // appearing anyway). A ship undocking appears throughout: a portal it's on doesn't take it through.
+        bool appearing = ship.DefyPhysics || ship.UndockFramesLeft > 0;
         ship.DefyPhysics = false;
         if (ship.Meeting is { Step: MeetingStep.Spin } spinning)
         {
@@ -1115,7 +1117,7 @@ public sealed partial class GameWorld
         // group it touches, if any (a star touched in the same frame comes first).
         if (TouchPortals(player, before, appearing))
             return;
-        if (InHyperspace(player))
+        if (InHyperspace(player) && ship.UndockFramesLeft == 0)
             TouchEncounters(player, before);
     }
 
@@ -1828,6 +1830,7 @@ public sealed partial class GameWorld
         FollowSystemStory();   // a story changed since the frame began (a start option's, a talk's): its systems
         ship.Entry = null;
         ship.AppearFrames = 0;   // put in a system while spinning into hyperspace (the Chmmr's move, a start option): no more
+        ship.UndockFramesLeft = 0;
         // ExploreSolarSys: the hyperspace position becomes the star's, so the
         // ship comes back out on it.
         ship.Flight.PlaceAtUniverse(star.X, star.Y);

@@ -18,5 +18,11 @@ internal static class TestAssembly
 #pragma warning disable CA2255   // a test assembly's own set-up
     [ModuleInitializer]
 #pragma warning restore CA2255
-    internal static void Init() => Crateris.Core.Combat.SilhouetteMarks.KeepAllByDefault = true;
+    internal static void Init()
+    {
+        Crateris.Core.Combat.SilhouetteMarks.KeepAllByDefault = true;
+        // A new escort is free at the host's place at once, without the two seconds of its undocking, so a test's
+        // guest can steer from the frame it joins in. UndockingTests turn it on in their worlds.
+        Crateris.Core.World.GameWorld.UndocksByDefault = false;
+    }
 }

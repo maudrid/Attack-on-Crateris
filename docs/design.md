@@ -54,7 +54,7 @@ Every rule below has been decided, and has been built unless its row says otherw
 | --- | --- | --- |
 | Saving | Host keeps the save | Guests' ships live in the host's save. Only the host saves and loads (since stage 6a). There are UQM's 50 named slots with their summaries, plus an autosave for each game, written every 60 s and on quitting (the autosaves of the newest three games are kept). When the host loads a save in a running game, the connected guests are carried over into the loaded game |
 | Drop-in / drop-out | Players join and leave at any time; a game can go solo → co-op → solo | No lobby-only start; joining is a normal in-game event |
-| Joining | The first time a player joins a host's game, their new escort starts where the host is. Only the joining player sees their ship undock from the host's flagship (a two-second message for now; a drawn scene is still to come); the host and other players aren't interrupted | Needs a basic escort loadout and an undocking scene (new; UQM has none). If the host isn't flying (battle, talk, orbit, planet, starbase), the escort appears at the host's position in the surrounding hyperspace or solar system. Rejoining players return to where they left |
+| Joining | The first time a player joins a host's game, their new escort starts where the host is and undocks: in the normal flight view, it backs out from under the host's ship and stops just behind it, which takes two seconds. Its player can't steer until it ends, and nothing can touch the escort meanwhile. The host and other players aren't interrupted; those nearby see the escort come out | Needs a basic escort loadout and the undocking (new; UQM has none). If the host isn't flying (battle, talk, orbit, planet, starbase), the escort appears at the host's position in the surrounding hyperspace or solar system. Rejoining players return to where they left |
 | Leaving | Ship, crew and cargo wait in the host's save until that player rejoins | Players need a stable identity per host save |
 | Disconnect | The player's ship vanishes, and returns when they rejoin | The host's game releases any dialogue lock the player held; a dead player's wreck stays |
 | Disconnect mid-battle | Counts as a retreat, with its fuel cost (see Retreat) | Never a loss, as in UQM. Also applies where UQM forbids retreat, because a disconnected ship has to leave |
@@ -248,7 +248,6 @@ To do:
 - [ ] **Contact the UQM community.** Meant to come before going public; the first alpha went out without it, and the list of open games won't wait for it either (the owner's decisions, 2026-12-30)
 - [ ] **Consult a lawyer**, on the content notice, and on the license of the builds: Godot includes parts under Apache-2.0, which goes with GPLv3 but not GPLv2, while the zips' README says "version 2 or later" (see Licensing). Also meant to come before a public release; the list of open games won't wait for it (the owner's decision, 2026-12-30)
 - [ ] **The name:** search the USPTO and EUIPO trademark registers for Attack on Crateris, and register a domain. The name itself was checked for collisions on 2026-10-31
-- [ ] **The undocking scene** that a joining player sees: for now a message takes its place
 
 To set by playtesting (each is a placeholder now, and the host can change it in the game with `/set`):
 

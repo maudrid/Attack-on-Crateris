@@ -158,7 +158,8 @@ public sealed partial class GameWorld
             return StarMapRefusal.NotInFlight;
         if (ship.Lander is not null || ship.Hold.LanderOut is not null)
             return StarMapRefusal.LanderDown;
-        if (ship.Meeting is not null || ship.Entry is not null || ship.AppearFrames > 0 || BombShipHeld(player))
+        if (ship.Meeting is not null || ship.Entry is not null || ship.AppearFrames > 0 || ship.UndockFramesLeft > 0
+            || BombShipHeld(player))
             return StarMapRefusal.InTheWay;
         return StarMapRefusal.None;
     }

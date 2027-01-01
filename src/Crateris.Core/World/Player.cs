@@ -147,6 +147,21 @@ public sealed class PlayerShip
     internal int AppearFrames { get; set; }
 
     /// <summary>
+    /// World frames left of a new escort's undocking from the host's ship
+    /// (GameWorld.Undocking.cs): it backs out from under that ship, and
+    /// takes no keys and touches nothing meanwhile. 0 for any other ship.
+    /// Saved, and kept while its player is away.
+    /// </summary>
+    public int UndockFramesLeft { get; internal set; }
+
+    /// <summary>
+    /// The way an undocking escort goes, as a facing (0 to 15): straight
+    /// back, or where its view has no room behind it (a ship just arrived
+    /// in a system is at the view's bottom edge), to a side. Saved.
+    /// </summary>
+    internal int UndockToward { get; set; }
+
+    /// <summary>
     /// ARILOU_SPACE_SIDE, this ship's own (StoryState.NotShared): whether
     /// it's in hyperspace (0, or 1 while on a portal it came out of) or
     /// QuasiSpace (3, or 2 on its portal), which the Arilou's talk reads
