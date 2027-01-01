@@ -585,8 +585,8 @@ public sealed partial class GameWorld
             return JoinResult.Joined;
         }
 
-        // First join: a new escort at the host's position, shown undocking
-        // from the flagship to this player only (docs/differences.md row 14).
+        // First join: a new escort at the host's position, undocking from
+        // the host's ship (docs/differences.md row 14; GameWorld.Undocking.cs).
         // In a system the escort undocks there; with the host in orbit, in
         // the inner system next to the host's world (stage 2, decision 6).
         var hostShip = Host.Ship;

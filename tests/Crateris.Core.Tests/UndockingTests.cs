@@ -204,6 +204,43 @@ public class UndockingTests
     }
 
     [ContentFact]
+    public void AWorldItStartsOnDoesntTakeItIn()
+    {
+        // The host's ship over the Moon without having touched it (on its autopilot it touches no world).
+        var world = NewGame();
+        world.PutInOrbit("h", Sol, 2);
+        Frames(world, 1, host: ShipInput.Action);
+        var moon = world.Host.Ship.Ip!.ScreenOf((2, 1))!.Value;
+        PutAt(world, moon.X, moon.Y);
+        var ship = Join(world);
+        for (int i = 0; i < GameWorld.UndockFrames; ++i)
+        {
+            Frames(world, 1, host: ShipInput.Left);
+            Assert.Equal(Activity.InnerSystem, ship.Activity);
+        }
+        Assert.InRange(ship.Ip!.Screen.Y - moon.Y, GameWorld.UndockSystemPixels - 1, GameWorld.UndockSystemPixels + 1);
+        Frames(world, 24);
+        Assert.Equal(Activity.InnerSystem, ship.Activity);
+    }
+
+    [ContentFact]
+    public void OneJoiningDuringTheHostsEntryIntoAStarUndocksOnceInTheSystem()
+    {
+        var world = InHyperspace(1752, 1430);   // just south of Sol
+        for (int i = 0; i < 200 && world.Host.Ship.Entry is null; ++i)
+            Frames(world, 1, host: ShipInput.Thrust);
+        var ship = Join(world);
+        for (int i = 0; i < 100 && ship.Entry is not null; ++i)
+        {
+            Assert.Equal(GameWorld.UndockFrames, ship.UndockFramesLeft);
+            Frames(world, 1);
+        }
+        Assert.Equal(GameWorld.UndockFrames - 1, ship.UndockFramesLeft);
+        Frames(world, GameWorld.UndockFrames - 1);
+        Assert.Equal((Activity.OuterSystem, 0), (ship.Activity, ship.UndockFramesLeft));
+    }
+
+    [ContentFact]
     public void ItStopsShortOfAStarBehindIt()
     {
         var star = Systems.Value.Map.Stars.First(s => s.X is > 1000 and < 9000 && s.Y is > 1000 and < 9000
@@ -317,6 +354,28 @@ public class UndockingTests
         Assert.InRange(more, left - 2, left + 1);
         Assert.Equal(0, ship.UndockFramesLeft);
         Assert.Equal("Undocked. You're flying your escort.", player.Notice);
+    }
+
+    [ContentFact]
+    public void AfterARejoinTheMessageLastsAsLongAsWhatsLeft()
+    {
+        var world = InHyperspace(Empty, Empty);
+        var ship = Join(world);
+        Frames(world, 40);
+        world.Leave("g");
+        Assert.Equal(JoinResult.Rejoined, world.Join("g", "Guest"));
+        var player = new PlayerSession(Systems.Value, null, "g", TestContent.Shapes.HyperFlagship.Count, null);
+        player.Observe(world.Snapshot());
+        for (int i = 0; i < GameWorld.UndockFrames - 40; ++i)
+        {
+            Assert.False(player.UndockTick());
+            Assert.True(player.Undocking);
+            Frames(world, 1);
+            player.Observe(world.Snapshot());
+        }
+        Assert.Equal(0, ship.UndockFramesLeft);
+        Assert.True(player.UndockTick());
+        Assert.False(player.Undocking);
     }
 
     [ContentFact]

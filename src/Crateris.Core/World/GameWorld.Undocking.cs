@@ -142,7 +142,11 @@ public sealed partial class GameWorld
                 continue;
             if (_undocking.Contains(p) && ship.Battle is null
                     && ship.Activity is Activity.Hyperspace or Activity.OuterSystem or Activity.InnerSystem)
-                --ship.UndockFramesLeft;
+            {
+                // Undocked: its player's message goes, if it hasn't yet (a player back from leaving mid-undocking had less to see).
+                if (--ship.UndockFramesLeft == 0)
+                    p.UndockPending = false;
+            }
             else
                 ship.UndockFramesLeft = 0;
             if (ship.UndockFramesLeft == 0)

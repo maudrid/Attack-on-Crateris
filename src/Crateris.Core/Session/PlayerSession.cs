@@ -2333,15 +2333,15 @@ public sealed partial class PlayerSession
     public bool UndockTick()
     {
         var me = Me;
-        if (me == null || !me.UndockPending || UndockDone || Entering)
+        if (me == null || UndockDone || Entering || !me.UndockPending && _undockFrames < 0)
             return false;   // while an entry plays, the scene waits for the system
         if (_undockFrames < 0)
         {
             _undockFrames = 0;
             Log("Undocking");
         }
-        // In a pause the escort waits too (the world stands still).
-        if (StoryPaused || HostPaused || ++_undockFrames < UndockFrames)
+        // Done once the escort has undocked. In a pause it waits, as the world stands still.
+        if (me.UndockPending && (StoryPaused || HostPaused || ++_undockFrames < UndockFrames))
             return false;
         UndockDone = true;
         Notify("Undocked. You're flying your escort.");

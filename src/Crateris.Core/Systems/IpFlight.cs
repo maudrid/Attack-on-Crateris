@@ -139,8 +139,8 @@ public sealed class IpFlight
     public bool ContactSolid { get; private set; }
 
     /// <summary>
-    /// Whether the system's groups can't touch the ship for now, whatever
-    /// else holds: a new escort's while it undocks (the world sets it;
+    /// Whether nothing in the system, neither its groups nor its worlds, can
+    /// touch the ship for now, whatever else holds: a new escort while it undocks (the world sets it;
     /// <see cref="Back"/>). Not saved.
     /// </summary>
     internal bool Untouchable { get; set; }
@@ -724,7 +724,8 @@ public sealed class IpFlight
         {
             // World -1 is the inner system's planet itself.
             hit = InnerPlanet is int inner ? (inner, touched < 0 ? null : touched) : (touched, null);
-            if (keptFrom?.Invoke(hit.Value) == true)
+            // A ship undocking enters nothing: a world it starts on is then, as one left, not touched until it's clear.
+            if (Untouchable || keptFrom?.Invoke(hit.Value) == true)
                 hit = null;
         }
         if (hit is { } world)
