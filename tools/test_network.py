@@ -528,13 +528,13 @@ def scenario_rejoin(t):
                  "--start-at", "1752:1450", "--script", "thrust:200,none:500", "--quit-after", "288")
     time.sleep(1)
     a1 = start(out, "a1", "--join", f"127.0.0.1:{PORT}", "--name", "A",
-               "--id", "guest-a", "--script", "right:12,thrust:40,none:100",
-               "--quit-after", "72")
+               "--id", "guest-a", "--script", "none:52,right:12,thrust:40,none:100",   # (its escort undocks for 48 frames first)
+               "--quit-after", "120")
     time.sleep(1)
     b = start(out, "b", "--join", f"127.0.0.1:{PORT}", "--name", "B",
               "--id", "guest-b", "--script", "none:500", "--quit-after", "150")
     a1.wait(timeout=60)
-    time.sleep(6 - 2 - 72 / 24 + 1)
+    time.sleep(6 - 1 - 120 / 24 + 1)
     a2 = start(out, "a2", "--join", f"127.0.0.1:{PORT}", "--name", "A",
                "--id", "guest-a", "--script", "none:500", "--quit-after", "72")
     for p in (b, a2, host):
@@ -715,7 +715,7 @@ def scenario_lossy(t):
                   "--quit-after", "360")
     time.sleep(1)
     e = start(out, "e", "--join", f"127.0.0.1:{RELAY_PORT}", "--name", "E",
-              "--id", "guest-e", "--script", "right:12,thrust:60,none:500", "--quit-after", "240")
+              "--id", "guest-e", "--script", "none:60,right:12,thrust:60,none:500", "--quit-after", "240")
     for p in (e, host5):
         p.wait(timeout=90)
     relay.close()

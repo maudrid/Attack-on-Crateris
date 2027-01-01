@@ -1830,7 +1830,7 @@ public sealed partial class GameWorld
         FollowSystemStory();   // a story changed since the frame began (a start option's, a talk's): its systems
         ship.Entry = null;
         ship.AppearFrames = 0;   // put in a system while spinning into hyperspace (the Chmmr's move, a start option): no more
-        ship.UndockFramesLeft = 0;
+        StopUndocking(ship);
         // ExploreSolarSys: the hyperspace position becomes the star's, so the
         // ship comes back out on it.
         ship.Flight.PlaceAtUniverse(star.X, star.Y);

@@ -368,6 +368,19 @@ public class UndockingTests
         Assert.Same(wb, ship.Battle);
     }
 
+    [Fact]
+    public void AGuestLetIntoTheHostsBattleJoinsItAtOnce()
+    {
+        // --guests-in-battle: no undocking first.
+        var world = WorldBattleTests.NewWorld();
+        world.Undocks = true;
+        var wb = world.StartBattle("host", WorldBattleTests.Ilwrath);
+        Assert.Equal(JoinResult.Joined, world.Join("g", "Guest"));
+        Assert.True(world.LetIntoBattle("g"));
+        WorldBattleTests.RunDisarmed(world, wb, 1);
+        Assert.Same(wb, world.Find("g")!.Ship.Battle);
+    }
+
     [ContentFact]
     public void AShipPutSomewhereElseHasNoMoreOfIt()
     {

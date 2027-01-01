@@ -145,9 +145,17 @@ public sealed partial class GameWorld
                 --ship.UndockFramesLeft;
             else
                 ship.UndockFramesLeft = 0;
-            if (ship.UndockFramesLeft == 0 && ship.Ip is { } ip)
-                ip.Untouchable = false;
+            if (ship.UndockFramesLeft == 0)
+                StopUndocking(ship);
         }
         _undocking.Clear();
+    }
+
+    // No more of a ship's undocking: it's free where it is.
+    private static void StopUndocking(PlayerShip ship)
+    {
+        ship.UndockFramesLeft = 0;
+        if (ship.Ip is { } ip)
+            ip.Untouchable = false;
     }
 }

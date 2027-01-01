@@ -445,13 +445,15 @@ public sealed partial class GameWorld
     /// <summary>
     /// Testing (--guests-in-battle): a player's ship by a battle's marker
     /// counts as having been out of its reach, so it joins the battle on the
-    /// next frame it's in reach, as if it had flown in. False if no battle
-    /// is in its place.
+    /// next frame it's in reach, as if it had flown in. A new escort stays
+    /// by the marker for it, rather than undocking. False if no battle is in
+    /// its place.
     /// </summary>
     public bool LetIntoBattle(string id)
     {
         if (Find(id) is not { } player || _battles.FirstOrDefault(b => InPlace(b.Place, player.Ship)) is not { } wb)
             return false;
+        StopUndocking(player.Ship);
         wb.SeenOutOfReach.Add(id);
         return true;
     }
