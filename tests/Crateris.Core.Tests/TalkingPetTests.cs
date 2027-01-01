@@ -588,8 +588,11 @@ public class TalkingPetTests
         Assert.True(gm.Hypnosis);
         Assert.NotSame(hm.Encounter, gm.Encounter);
         Assert.Equal((PetsWorld.UrquanX, PetsWorld.UrquanY), (gm.Encounter!.LocX, gm.Encounter.LocY));
-        // The host's talk over frees the host alone; the guest's goes on.
+        // The host's talk over frees the host alone; the guest's goes on, still a first talk (review round 1).
         Choose(world, "h", "bye_init_hypno");
+        Assert.Equal(1, world.Story.Get("URQUAN_HYPNO_VISITS"));
+        Choose(world, "g", "where_am_i");
+        Assert.Contains("YOU_ARE_HERE", Lines(gm.Talk!));
         MeetingTests.HearClosing(world, "h");
         Frames(world, 1);
         Assert.Equal((false, true), (host.Hypnotized, guest.Hypnotized));

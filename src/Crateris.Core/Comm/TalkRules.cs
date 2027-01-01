@@ -27,7 +27,7 @@ public static class TalkRules
         ["comandr"] = _ => true,
         // The Ilwrath ship at Earth, which the opening brings, is story;
         // stage 3b, decision 6: every other Ilwrath talk (met in space, at
-        // their homeworld) is ordinary, under the Ilwrath's lock.
+        // their homeworld) is ordinary, at their homeworld under their lock.
         ["ilwrath"] = story => story.Get("PROBE_ILWRATH_ENCOUNTER") != 0,
         // The allied commander: story when VisitStarBase starts him on
         // arrival (the starbase ready, the Chmmr's bomb installed); from
@@ -35,7 +35,8 @@ public static class TalkRules
         ["starbas"] = story => story.Get("MOONBASE_ON_SHIP") != 0 || story.Get("CHMMR_BOMB_STATE") == 2,
         // Stage 3b, decision 6: no talk with a race's ships is story, the
         // drone's (which runs the Ur-Quan's script) included: each is its
-        // answerer's, under the race's dialogue lock.
+        // answerer's, under the race's dialogue lock or, for some, without
+        // it (LockFreeInSpace).
         ["urquan"] = _ => false,
         // The Kohr-Ah met, the same; but once they've destroyed every race
         // (KOHR_AH_KILLED_ALL, stage 3c item 4) their talk is the game's end,
@@ -64,7 +65,7 @@ public static class TalkRules
         ["zoqfot"] = _ => false,
         // Stage 3b-2 item 6: the VUX (in space, at home, Admiral ZEX at the
         // Maidens' world) and the Yehat (in space, at home), ordinary, each
-        // under its race's lock; the Yehat rebels' under the Yehat's
+        // under its race's lock but the VUX's in space; the Yehat rebels' under the Yehat's
         // (RACE_SHIP_FOR_COMM).
         ["vux"] = _ => false,
         ["yehat"] = _ => false,
@@ -77,7 +78,8 @@ public static class TalkRules
         ["pkunk"] = _ => false,
         // Stage 3b-2 item 8: the Druuge (in space, at their trade world, at
         // the bomb's moon) and the Mycon (in space, at home, at the Sun
-        // Device's world), ordinary, each under its race's lock.
+        // Device's world), ordinary, each under its race's lock but the
+        // Mycon's in space.
         ["druuge"] = _ => false,
         ["mycon"] = _ => false,
         // Stage 3b-2 item 9: the Utwig (in space, at home, at the bomb's
@@ -127,18 +129,21 @@ public static class TalkRules
     // docs/differences.md row 17), by their script.
     private static readonly Dictionary<string, Func<StoryState, bool>> LockFreeInSpace = new()
     {
-        // Nothing a player says to these in space changes how the talk ends or what the race does next: only which
-        // line comes next and what the players have learned. Their talks with a choice in them (the Mycon tricked,
-        // Admiral ZEX, the Ilwrath's gods, the Slylandro at home) aren't with ships met in space.
+        // Nothing a player says to these in space changes what the race does next: only which line comes next and
+        // what the players have learned. (How the talk ends is that player's own affair: a fight, a peace, the
+        // probe's destruct code, a surrender to the Ur-Quan.) Their talks that do change something (the Mycon
+        // tricked, Admiral ZEX, the Ilwrath's gods, the Slylandro at home) aren't with ships met in space.
         ["slyland"] = _ => true,
         ["blackur"] = _ => true,
         ["mycon"] = _ => true,
         ["vux"] = _ => true,
         ["ilwrath"] = _ => true,
         ["urquan"] = _ => true,
-        // These only once they've turned on the players for good: their greeting is then the whole talk. (The Supox
-        // and the Utwig aren't here: the Ultron makes them forgive.)
+        // These only once they've turned on the players for good: their greeting is then the whole talk, but for the
+        // Melnorme's two replies, to fight or to leave. (The Supox and the Utwig aren't here: the Ultron makes them
+        // forgive.)
         ["druuge"] = story => story.Get("DRUUGE_MANNER") != 0 || story.Get("ATTACKED_DRUUGE") != 0,
+        ["melnorm"] = story => story.Get("MELNORME_ANGER") == 3,
         ["orz"] = story => story.Get("ORZ_MANNER") == 2,
         ["pkunk"] = story => story.Get("PKUNK_MANNER") == 2,
         ["thradd"] = story => story.Get("AQUA_HELIX") != 0,

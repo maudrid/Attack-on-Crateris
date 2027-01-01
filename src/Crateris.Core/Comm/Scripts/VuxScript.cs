@@ -56,7 +56,7 @@ public sealed class VuxScript : CommScript
         {
             NPCPhrase("NOPE");
 
-            SetGameState("VUX_STACK_1", 4);
+            RaiseGameState("VUX_STACK_1", 4);
         }
         else if (PlayerSaid(r, "kill_you_squids_1") || PlayerSaid(r, "kill_you_squids_2")
                  || PlayerSaid(r, "kill_you_squids_3") || PlayerSaid(r, "kill_you_squids_4"))
@@ -382,19 +382,19 @@ public sealed class VuxScript : CommScript
         {
             NPCPhrase("URQUAN_SLAVES");
 
-            SetGameState("VUX_STACK_1", 1);
+            RaiseGameState("VUX_STACK_1", 1);
         }
         else if (PlayerSaid(r, "deeper_reason"))
         {
             NPCPhrase("OLD_INSULT");
 
-            SetGameState("VUX_STACK_1", 2);
+            RaiseGameState("VUX_STACK_1", 2);
         }
         else if (PlayerSaid(r, "if_we_apologize"))
         {
             NPCPhrase("PROBABLY_NOT");
 
-            SetGameState("VUX_STACK_1", 3);
+            RaiseGameState("VUX_STACK_1", 3);
         }
         else if (PlayerSaid(r, "whats_up_hostile"))
         {

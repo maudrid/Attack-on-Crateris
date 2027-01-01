@@ -61,19 +61,19 @@ public sealed class BlackUrquanScript : CommScript
         {
             NPCPhrase("BONE_PILE");
 
-            SetGameState("KOHR_AH_INFO", 1);
+            RaiseGameState("KOHR_AH_INFO", 1);
         }
         else if (PlayerSaid(r, "you_sure_are_creepy"))
         {
             NPCPhrase("YES_CREEPY");
 
-            SetGameState("KOHR_AH_INFO", 2);
+            RaiseGameState("KOHR_AH_INFO", 2);
         }
         else if (PlayerSaid(r, "stop_that_gross_blinking"))
         {
             NPCPhrase("DIE_HUMAN");
 
-            SetGameState("KOHR_AH_INFO", 3);
+            RaiseGameState("KOHR_AH_INFO", 3);
         }
         else if (PlayerSaid(r, "threat_1") || PlayerSaid(r, "threat_2")
             || PlayerSaid(r, "threat_3") || PlayerSaid(r, "threat_4"))

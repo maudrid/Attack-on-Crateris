@@ -104,6 +104,19 @@ public abstract class CommScript
 
     protected void SetGameState(string field, int value) => T.Set(field, value);
 
+    /// <summary>
+    /// Sets a count of how far the players have got with a race, unless it's
+    /// already further on: with talks that take no dialogue lock
+    /// (<see cref="TalkRules.IsLockFreeInSpace"/>), another player's talk may
+    /// have passed the reply chosen here since it was offered. With one
+    /// player it does what UQM's SET_GAME_STATE does.
+    /// </summary>
+    protected void RaiseGameState(string field, int value)
+    {
+        if (GetGameState(field) < value)
+            SetGameState(field, value);
+    }
+
     protected ITalkShip Sis => T.Ship;
 }
 

@@ -90,7 +90,7 @@ public sealed class ScreenFade
         if (journeyOver && !talkShown)
         {
             // The journey over with no talk to fade in (a guest aboard the flagship undocking, a hypnotised ship
-            // waiting for the Ur-Quan's lock): its screen fades back in from the black over the two seconds it
+            // not yet meeting the Ur-Quan): its screen fades back in from the black over the two seconds it
             // faded out in (review round 2; FadeAllToColor, as UQM's fade back after a skip).
             FadeTo(0, TimePassingTicks, now);
             return;

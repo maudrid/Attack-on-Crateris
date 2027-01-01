@@ -500,7 +500,7 @@ public sealed partial class GameWorld
 
     /// <summary>
     /// The encounter screen's choice (InitEncounter's DoSelectAction): hail,
-    /// and the race's talk runs (under its lock); attack, and the battle
+    /// and the race's talk runs (under its lock, if it takes one); attack, and the battle
     /// starts against the group's ships; during the host's pause or a
     /// story talk's, made as the pause ends (true; another choice before
     /// then replaces it). False, changing nothing, if the player isn't at
@@ -575,7 +575,7 @@ public sealed partial class GameWorld
     // message whole), the meeting waits at its closing lines (Closing) for
     // that player to go through them on their communication screen
     // (DoCommunication's last replay; the owner, 2026-11-21, question 10),
-    // the race's lock held meanwhile; then, or at once without them, it
+    // the race's lock, if taken, held meanwhile; then, or at once without them, it
     // goes on (AfterTalk).
     private void TalkOver(Meeting m)
     {

@@ -164,9 +164,15 @@ public sealed class UrquanScript : CommScript
             Response("why_explain", MentionCompulsion);
     }
 
+    // Whether this hypnosis talk is the first: read as it starts, where urquanc.c reads it at every reply. In
+    // UQM only the talk's end changes it; here another hypnotised captain's talk may end meanwhile.
+    private bool _firstHypnosis;
+
     private void UrquanHypno(int r)
     {
-        if (GetGameState("URQUAN_HYPNO_VISITS") == 0)
+        if (r == 0)
+            _firstHypnosis = GetGameState("URQUAN_HYPNO_VISITS") == 0;
+        if (_firstHypnosis)
         {
             if (r == 0)
                 NPCPhrase("INIT_URQUAN_WAKE_UP");

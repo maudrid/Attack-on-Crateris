@@ -19,7 +19,7 @@ namespace Crateris.Core.Tests;
 /// owner's decision of 2027-01-01, docs/differences.md row 17): the races
 /// whose talk there changes nothing (<see cref="TalkRules.IsLockFreeInSpace"/>),
 /// and those that have turned on the players for good; the lock kept
-/// everywhere else, with the players told who's talking again and again.
+/// everywhere else, with the players told again at intervals who's talking.
 /// </summary>
 [Trait("Topic", "world")]
 public class LockFreeTalkTests
@@ -123,6 +123,7 @@ public class LockFreeTalkTests
     [InlineData("ZOQFOTPIK_SHIP", "ZOQFOT_HOSTILE=1")]
     [InlineData("ARILOU_SHIP", "ARILOU_MANNER=2,MET_ARILOU=1")]
     [InlineData("SPATHI_SHIP", "SPATHI_MANNER=2,FOUND_PLUTO_SPATHI=2")]
+    [InlineData("MELNORME_SHIP", "MET_MELNORME=1,MELNORME_ANGER=3")]
     public void TwoPlayersMeetTheRaceInSpaceAtOnceWithoutItsLock(string race, string fields)
     {
         var world = NewGame("g");
@@ -139,14 +140,15 @@ public class LockFreeTalkTests
         Assert.NotNull(g.Conversation);
         Assert.Null(world.DialogueLocks!.Holder(g.Conversation!));
         Assert.Empty(Told(world, "g"));
-        // Both hail: two talks side by side, each its own; where the race is hostile for good the greeting is all.
+        // Both hail: two talks side by side, each its own; where the race is hostile for good the greeting is
+        // all, but for the Melnorme's two replies (to fight or to leave).
         Hail(world, h);
         Hail(world, g);
         Assert.NotSame(h.Talk, g.Talk);
         foreach (var m in new[] { h, g })
         {
             Assert.NotEmpty(m.Talk!.Events.OfType<LineQueued>());
-            Assert.Equal(fields != "", m.Talk.Ended);
+            Assert.Equal(fields != "" && race != "MELNORME_SHIP", m.Talk.Ended);
         }
     }
 
@@ -163,7 +165,7 @@ public class LockFreeTalkTests
     [InlineData("SPATHI_SHIP", "SPATHI_MANNER=2,FOUND_PLUTO_SPATHI=1")]   // his talk is still to come
     [InlineData("SUPOX_SHIP", "SUPOX_HOSTILE=1")]   // the Ultron makes them forgive
     [InlineData("UTWIG_SHIP", "UTWIG_HOSTILE=1")]
-    [InlineData("MELNORME_SHIP", "MELNORME_ANGER=3")]
+    [InlineData("MELNORME_SHIP", "MET_MELNORME=1,MELNORME_ANGER=2")]   // an apology may still be taken
     [InlineData("YEHAT_SHIP", "YEHAT_CIVIL_WAR=1")]
     public void AnyOtherRaceIsStillMetByOnePlayerAtATime(string race, string fields)
     {
@@ -363,5 +365,54 @@ public class LockFreeTalkTests
         Choose(world, g, "apology_10");
         Assert.Equal((1, 14), (Said(g, "TRUTH"), world.Story.Get("VUX_STACK_1")));
         Assert.Equal((Segue.Hostile, Segue.Hostile), (h.Talk!.Segue, g.Talk!.Segue));
+    }
+
+    [ContentFact]
+    public void AReplyOfferedBeforeAnotherPlayerWentFurtherTakesNoProgressBack()
+    {
+        // Review round 1. The VUX: the guest asks what the host has asked since, and got past.
+        var world = NewGame("g");
+        InHyperspace(world);
+        MeetingTests.GroupBy(world, "h", "VUX_SHIP");
+        MeetingTests.GroupBy(world, "g", "VUX_SHIP");
+        var (h, g) = (Meet(world, "h"), Meet(world, "g"));
+        Hail(world, h);
+        Hail(world, g);
+        foreach (string asked in new[] { "why_so_mean", "deeper_reason", "if_we_apologize", "try_any_way" })
+            Choose(world, h, asked);
+        Assert.Equal(4, world.Story!.Get("VUX_STACK_1"));
+        Choose(world, g, "why_so_mean");
+        Assert.Equal((1, 4), (Said(g, "URQUAN_SLAVES"), world.Story.Get("VUX_STACK_1")));
+        // The Kohr-Ah the same.
+        world = NewGame("g");
+        InHyperspace(world);
+        MeetingTests.GroupBy(world, "g", "BLACK_URQUAN_SHIP");
+        g = Meet(world, "g");
+        Hail(world, g);
+        world.Story!.Set("KOHR_AH_INFO", 3);
+        Choose(world, g, "what_are_you_hovering_over");
+        Assert.Equal((1, 3), (Said(g, "BONE_PILE"), world.Story.Get("KOHR_AH_INFO")));
+    }
+
+    [ContentFact]
+    public void APlayerLeavingATalkWithoutTheLockLeavesTheOthersAsItIs()
+    {
+        var world = NewGame("g");
+        InHyperspace(world);
+        MeetingTests.GroupBy(world, "h", "ILWRATH_SHIP");
+        var e = MeetingTests.GroupBy(world, "g", "ILWRATH_SHIP");
+        var (h, g) = (Meet(world, "h"), Meet(world, "g"));
+        Hail(world, h);
+        Hail(world, g);
+        // A save meanwhile has both groups and neither meeting.
+        var saved = HostSave.FromJson(HostSave.ToJson(world), world.Systems!, TestContent.Shapes);
+        Assert.Equal(2, saved.Encounters!.List.Count);
+        Assert.All(saved.Players, p => Assert.Null(p.Ship.Meeting));
+        world.Leave("g");
+        Assert.Null(world.MeetingOf("g"));
+        Assert.Null(e.MeetingPlayer);
+        Assert.Same(h, world.MeetingOf("h"));
+        Choose(world, h, "bye_space");
+        Assert.Equal(1, Said(h, "GOODBYE_AND_DIE_SPACE"));
     }
 }

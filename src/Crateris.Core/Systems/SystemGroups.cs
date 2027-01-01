@@ -110,7 +110,7 @@ public sealed class SystemFlyer
     internal IpGroup? Meeting;
     internal bool Started;
 
-    /// <summary>The race of a group the flyer touched this frame but may not meet (another player holds its lock), or null.</summary>
+    /// <summary>The race of a group the flyer touched this frame but may not meet (another player holds its lock or is meeting that group), or null.</summary>
     public int? PassedThrough { get; internal set; }
 
     /// <summary>The player meeting the group that passed through (<see cref="PassedThrough"/>), if one is.</summary>

@@ -25,15 +25,15 @@ public enum MeetingStep
     /// <summary>The encounter screen (InitEncounter): the group's ships, Hail or Attack.</summary>
     Encounter,
 
-    /// <summary>The race's talk (HailAlien), under its dialogue lock.</summary>
+    /// <summary>The race's talk (HailAlien), under its dialogue lock if it takes one (<see cref="Meeting.Conversation"/>).</summary>
     Talk,
 
     /// <summary>
     /// The talk over, its closing lines on the player's communication screen
     /// (the alien's lines after the last reply, the drone's message whole:
     /// DoCommunication's last replay, num_responses 0), the meeting waiting
-    /// for that player alone until they've gone through them, under the
-    /// race's lock still, before its battle or flight (the owner,
+    /// for that player alone until they've gone through them, the race's
+    /// lock still held if the talk took it, before its battle or flight (the owner,
     /// 2026-11-21, question 10; stage 3b-1 item 11).
     /// </summary>
     Closing,
@@ -71,7 +71,7 @@ public enum EncounterEntry
 /// meets it alone): in hyperspace the ship's spin into the group, then
 /// RaceCommunication's order: the race's talk loaded (its init sets
 /// whether it's hostile), the encounter screen if it is (Hail or Attack),
-/// the talk (an ordinary one, under the race's dialogue lock), the battle
+/// the talk (an ordinary one, under the race's dialogue lock unless it takes none), the battle
 /// against the group's ships with their crew if the talk ends hostile or
 /// the player attacks (at a race's world, its infinite fleet: <see cref="World"/>),
 /// and the group written back: re-forming with the
