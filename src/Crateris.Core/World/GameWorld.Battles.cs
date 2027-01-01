@@ -469,17 +469,21 @@ public sealed partial class GameWorld
         ? ship.Ip is null && ship.InQuasiSpace == place.Quasi
         : ship.SystemStar == place.Star && ship.Ip is { } ip && ip.InnerPlanet == place.InnerPlanet;
 
-    // The reach of battles and wrecks was raised (Change): a ship the new reach takes in hasn't flown into it, so it
-    // counts as first seen inside (JoinBattles, FlyIntoWrecks), and has to fly out and come back.
-    private void ReachGrew()
+    // The reach of battles, wrecks and containers was raised (Change): a ship that only the new reach takes in hasn't
+    // flown in, so it counts as first seen inside (JoinBattles, FlyIntoWrecks, FlyIntoContainers) and has to fly out
+    // and come back. One that was inside the old reach already may be waiting to join a battle, and waits on.
+    private void ReachGrew(int from)
     {
+        bool TakenIn(BattlePlace place, PlayerShip ship) =>
+            InPlace(place, ship) && InReach(place, ship) && !Within(OffsetOf(place, ship), from);
         foreach (var player in _players)
         {
-            foreach (var wb in _battles.Where(b => InPlace(b.Place, player.Ship) && InReach(b.Place, player.Ship)))
+            foreach (var wb in _battles.Where(b => TakenIn(b.Place, player.Ship)))
                 wb.SeenOutOfReach.Remove(player.Id);
-            foreach (var wreck in _players.Where(w => w != player && IsWreck(w)))
-                if (PlaceOf(wreck.Ship) is var place && InPlace(place, player.Ship) && InReach(place, player.Ship))
-                    _seenOutOfWreck.Remove((player.Id, wreck.Id));
+            foreach (var wreck in _players.Where(w => w != player && IsWreck(w) && TakenIn(PlaceOf(w.Ship), player.Ship)))
+                _seenOutOfWreck.Remove((player.Id, wreck.Id));
+            foreach (var c in _containers.Where(c => TakenIn(c.Place, player.Ship)))
+                _seenOutOfContainer.Remove((player.Id, c.Id));
         }
     }
 

@@ -45,11 +45,11 @@ public sealed partial class HostSession
             HostSetting.Number("journey", "how many days a ship the Talking Pet hypnotises is gone", 1, GameSettings.MostJourneyDays, Starts.JourneyDays,
                 () => $"{World.Settings.JourneyDays}", n => Done(s => s with { JourneyDays = n }, $"A hypnotised ship is gone for {Counted(n, "day")} now.")),
             HostSetting.Number("portal", "how many seconds a portal stays open for the others to follow", 1, LongestPortal, (int)Starts.PortalCloseSeconds,
-                () => Said(World.Settings.PortalCloseSeconds), n => Done(s => s with { PortalCloseSeconds = n }, $"A portal stays open for {Counted(n, "second")} after a ship goes through now.")),
+                () => Said(World.Settings.PortalCloseSeconds), n => Done(s => s with { PortalCloseSeconds = n }, $"A portal now stays open for {Counted(n, "second")} after a ship goes through.")),
             HostSetting.Decimal("arena", "how many times UQM's size a battle's space is, each way", 1, Combat.ArenaSize.MaxScale, Starts.BattleArenaScale,
                 () => Said(World.Settings.BattleArenaScale), n => Done(s => s with { BattleArenaScale = n }, $"The next battle's space is {Said(n)} times UQM's each way.")),
-            HostSetting.Number("reach", "how close to a battle or a wreck a ship must fly to join or rescue, in pixels", 1, GameSettings.MostBattleMarkerReach, Starts.BattleMarkerReach,
-                () => $"{World.Settings.BattleMarkerReach}", n => Done(s => s with { BattleMarkerReach = n }, $"A ship reaches a battle or a wreck from {Counted(n, "pixel")} away now.")),
+            HostSetting.Number("reach", "how close a ship must fly to a battle, a wreck or a container to reach it, in pixels", 1, GameSettings.MostBattleMarkerReach, Starts.BattleMarkerReach,
+                () => $"{World.Settings.BattleMarkerReach}", n => Done(s => s with { BattleMarkerReach = n }, $"A ship now reaches battles, wrecks and containers from {Counted(n, "pixel")} away.")),
             HostSetting.Group("kit", "what the escort of a player who's new to the game starts with", new[]
             {
                 Kit("thrusters", "a new escort's fusion thrusters", 1, ShipModules.DriveSlotCount - 1, k => k.Thrusters, (k, n) => k with { Thrusters = n }),

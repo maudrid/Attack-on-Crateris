@@ -20,7 +20,7 @@ namespace Crateris.Core.Session;
 /// <param name="Values">What it may be, as it's written: <c>on|off</c>, <c>1-4</c>.</param>
 /// <param name="Now">What it is now (a password only as set or none).</param>
 /// <param name="Offers">The values offered, and what's to be said of each.</param>
-/// <param name="Problem">Why something typed isn't a value of it, or null. Never says a password again: what's answered is in the log.</param>
+/// <param name="Problem">Why something typed isn't a value of it, or null; for a part of a <see cref="Group"/> typed without a number, what the part is. Never says a password again: what's answered is in the log.</param>
 /// <param name="Set">Changes it: what to answer.</param>
 /// <param name="Could">Whether something typed may be the start of a value that isn't offered (none given: never).</param>
 public sealed record HostSetting(string Name, string About, string Values, Func<string> Now, IReadOnlyList<(string Text, string? About)> Offers,

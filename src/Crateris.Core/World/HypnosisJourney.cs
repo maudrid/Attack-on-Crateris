@@ -98,8 +98,19 @@ public sealed class HypnosisJourney
     /// (none during the fade), on a journey of <paramref name="days"/>: their
     /// days, written for one of <see cref="Days"/>, are spread over it, so
     /// all of them show before its end, several at once on a shorter one.
+    /// Never fewer than were shown as the length changed
+    /// (<see cref="KeepEntries"/>).
     /// </summary>
-    public int Entries(GameClock clock, int days) => CaptainsLog.Entries.Count(e => Reached(clock, e.Day * days / Days));
+    public int Entries(GameClock clock, int days) => Math.Max(_kept, CaptainsLog.Entries.Count(e => Reached(clock, e.Day * days / Days)));
+
+    private int _kept;
+
+    /// <summary>
+    /// The journey's length changes, from <paramref name="days"/>: the
+    /// entries shown so far stay, so a longer one takes none away. Not
+    /// saved: a loaded game's log starts from its length then.
+    /// </summary>
+    internal void KeepEntries(GameClock clock, int days) => _kept = Entries(clock, days);
 
     /// <summary>Whether its days (<see cref="GameSettings.JourneyDays"/>) have passed on the clock.</summary>
     public bool Over(GameClock clock, int days) => Reached(clock, days);

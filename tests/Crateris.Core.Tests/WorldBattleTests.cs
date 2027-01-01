@@ -334,6 +334,8 @@ public class WorldBattleTests
         Run(world, 2);
         Assert.Single(wb.Fighters);
         Assert.Equal(new[] { ("g1", "The battle is too crowded to join just now.") }, world.TakeBattleNotices());
+        // A longer reach meanwhile leaves it waiting: it has flown in.
+        world.Change(s => s with { BattleMarkerReach = 20 });
         foreach (var e in taken)
             wb.Battle.List.Free(e);
         Run(world, 1);   // still in the marker: tried again

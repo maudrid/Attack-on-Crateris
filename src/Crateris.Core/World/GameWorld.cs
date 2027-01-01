@@ -200,7 +200,10 @@ public sealed partial class GameWorld
         if (_encounters is { } encounters)
             encounters.Cap = now.MaxHyperspaceEncounters;
         if (now.BattleMarkerReach > was.BattleMarkerReach)
-            ReachGrew();
+            ReachGrew(was.BattleMarkerReach);
+        if (now.JourneyDays != was.JourneyDays)
+            foreach (var player in Players)
+                player.Ship.Journey?.KeepEntries(Clock, was.JourneyDays);
         if (now.EscortCaps != was.EscortCaps)
             foreach (var player in Players)
                 if (!player.IsHost && player.Ship.Visit?.Menu is { Outfit: { } outfit } menu)

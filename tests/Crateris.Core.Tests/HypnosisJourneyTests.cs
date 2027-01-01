@@ -77,7 +77,20 @@ public class HypnosisJourneyTests
         world.Clock.NextDay();
         Frames(world, 1);
         Assert.NotNull(world.Find("g")!.Ship.Journey);
-        world.Change(s => s with { JourneyDays = 2 });
+        // The log goes by it too: a longer journey takes no entry away, and the next come on its own days (3, 6, 9, 12).
+        Assert.Equal(3, world.JourneyEntries("g"));
+        world.Change(s => s with { JourneyDays = 15 });
+        Assert.Equal(3, world.JourneyEntries("g"));
+        for (int day = 3; day <= 8; ++day)
+            world.Clock.NextDay();
+        Assert.Equal(3, world.JourneyEntries("g"));
+        world.Clock.NextDay();
+        Assert.Equal(4, world.JourneyEntries("g"));
+        world.Change(s => s with { JourneyDays = 11 });   // a shorter one: sooner (day 8)
+        Assert.Equal(5, world.JourneyEntries("g"));
+        Frames(world, 1);
+        Assert.NotNull(world.Find("g")!.Ship.Journey);
+        world.Change(s => s with { JourneyDays = 9 });
         Frames(world, 1);
         Assert.Null(world.Find("g")!.Ship.Journey);
     }

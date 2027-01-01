@@ -39,9 +39,9 @@ public class WorldSettingTests
         Assert.Equal("Alien ships may come in hyperspace every 1 second now.", Told("/set encounters 1"));
         Assert.Equal("Up to 30 groups of alien ships may be in hyperspace now.", Told("/set groups 30"));
         Assert.Equal("A hypnotised ship is gone for 15 days now.", Told("/set journey 15"));
-        Assert.Equal("A portal stays open for 20 seconds after a ship goes through now.", Told("/set portal 20"));
+        Assert.Equal("A portal now stays open for 20 seconds after a ship goes through.", Told("/set portal 20"));
         Assert.Equal("The next battle's space is 2.25 times UQM's each way.", Told("/set arena 2.25"));
-        Assert.Equal("A ship reaches a battle or a wreck from 12 pixels away now.", Told("/set reach 12"));
+        Assert.Equal("A ship now reaches battles, wrecks and containers from 12 pixels away.", Told("/set reach 12"));
         Assert.Equal("An escort may buy fusion thrusters up to 10 now. One that has more keeps them.", Told("/set caps thrusters 10"));
         foreach (string line in new[] { "jets 7", "tanks 0", "pods 3" })
             Told($"/set caps {line}");

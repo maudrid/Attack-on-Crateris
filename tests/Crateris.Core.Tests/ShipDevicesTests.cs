@@ -294,6 +294,25 @@ public class ShipDevicesTests
     }
 
     [ContentFact]
+    public void ALongerReachTakesNoContainerAShipHasntFlownTo()
+    {
+        var world = NewGame();
+        var guest = world.Find("guest")!.Ship;
+        world.SetDevice("guest", "ROSY_SPHERE_ON_SHIP");
+        guest.Flight.LogX = world.Host.Ship.Flight.LogX + 30 * 4;   // 30 pixels from the host
+        guest.Flight.LogY = world.Host.Ship.Flight.LogY;
+        Run(world, 1);
+        world.Leave("guest");
+        Run(world, 1);
+        world.Change(s => s with { BattleMarkerReach = 64 });
+        Run(world, 3);
+        Assert.Single(world.Containers);
+        FlyOutAndBack(world, "host");
+        Assert.Empty(world.Containers);
+        Assert.Equal(new[] { Rosy }, world.Host.Ship.Hold.Devices);
+    }
+
+    [ContentFact]
     public void ARejoiningLeaverGetsTheirContainerBackIfItsStillThere()
     {
         var world = NewGame(guests: 2);
