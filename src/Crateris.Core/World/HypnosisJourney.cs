@@ -108,7 +108,7 @@ public sealed class HypnosisJourney
     /// <summary>
     /// The journey's length changes, from <paramref name="days"/>: the
     /// entries shown so far stay, so a longer one takes none away. Not
-    /// saved: a loaded game's log starts from its length then.
+    /// saved: after loading, the log shows the entries the length gives.
     /// </summary>
     internal void KeepEntries(GameClock clock, int days) => _kept = Entries(clock, days);
 

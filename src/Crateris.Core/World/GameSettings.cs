@@ -104,7 +104,8 @@ public sealed record GameSettings
 
     /// <summary>
     /// How near a battle's marker a ship must fly to join the battle (stage
-    /// 4, decision 6), in pixels of the screen it's on: hyperspace's, or its
+    /// 4, decision 6), and how near a wreck or a leaver's container to reach
+    /// it, in pixels of the screen it's on: hyperspace's, or its
     /// system's view at the zoom it's at. Placeholder.
     /// </summary>
     public int BattleMarkerReach { get; init; } = 8;

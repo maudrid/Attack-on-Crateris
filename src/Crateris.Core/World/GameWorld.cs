@@ -182,8 +182,10 @@ public sealed partial class GameWorld
     /// <c>/set</c>): the save has them from then on. Most are read anew each
     /// time. Two are also kept elsewhere and are changed there too: the cap
     /// on hyperspace's groups, and the escorts' caps in an open outfitting
-    /// screen. A battle and a portal that is closing keep what they began
-    /// with. The input delay can't change: each guest gets it on joining.
+    /// screen. A longer reach takes in no ship by itself
+    /// (<see cref="ReachGrew"/>), and a journey of another length keeps the
+    /// log's entries shown so far (<see cref="HypnosisJourney.KeepEntries"/>).
+    /// A battle and a portal that is closing keep what they began with. The input delay can't change: each guest gets it on joining.
     /// Throws for settings out of range, changing nothing.
     /// </summary>
     public void Change(Func<GameSettings, GameSettings> change)

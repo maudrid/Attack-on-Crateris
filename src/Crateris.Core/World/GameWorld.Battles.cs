@@ -471,7 +471,8 @@ public sealed partial class GameWorld
 
     // The reach of battles, wrecks and containers was raised (Change): a ship that only the new reach takes in hasn't
     // flown in, so it counts as first seen inside (JoinBattles, FlyIntoWrecks, FlyIntoContainers) and has to fly out
-    // and come back. One that was inside the old reach already may be waiting to join a battle, and waits on.
+    // and come back. One that was inside the old reach already may be waiting to join a battle, and waits on
+    // (unless the new reach puts a wreck in the same place: then its player is asked what to go to, as anywhere).
     private void ReachGrew(int from)
     {
         bool TakenIn(BattlePlace place, PlayerShip ship) =>
