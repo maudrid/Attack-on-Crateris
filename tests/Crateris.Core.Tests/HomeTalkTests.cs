@@ -385,7 +385,7 @@ public class HomeTalkTests
         Assert.Equal(0, world.Host.Ship.Ip!.EscapeCounter);
         Assert.Equal(MeetingStep.Talk, m.Step);
         Assert.True(Said(talk, "HELLO_1"));
-        // The probes' lock (RACE_SHIP_FOR_COMM): nobody else talks to a probe meanwhile.
+        // The probes' lock (RACE_SHIP_FOR_COMM), though a probe met in space takes none (LockFreeTalkTests).
         Assert.Equal("h", world.DialogueLocks!.Holder("SLYLANDRO_HOME_CONVERSATION"));
         Assert.Equal("h", world.DialogueLocks.Holder("SLYLANDRO_CONVERSATION"));
         Assert.Contains(world.TakeNotices(), n => (n.PlayerId, n.Text) == ("g", "Host is meeting the Slylandro."));
