@@ -1554,7 +1554,7 @@ def scenario_load(t):
                    env=dict(os.environ, XDG_DATA_HOME=os.path.join(out, "xdg-load-first")))
     time.sleep(1.5)
     guestl1 = start(out, "load-a1", "--join", "127.0.0.1", "--port", PORT, "--name", "A", "--id", "guest-a",
-                    "--script", "none:24,right:6,thrust:40,none:2000", "--quit-after", "2400")
+                    "--script", "none:52,right:6,thrust:40,none:2000", "--quit-after", "2400")
     hostl1.wait(timeout=120)
     guestl1.wait(timeout=120)
     hl1 = [line.split("] ", 1)[1] for line in report(out, "load-host1")["log"]]

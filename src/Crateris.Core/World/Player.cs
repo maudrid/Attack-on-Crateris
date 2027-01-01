@@ -407,7 +407,7 @@ public sealed class Player
     /// </summary>
     public string? Key { get; internal set; }
 
-    /// <summary>Set on a guest's first join until their client has shown the undocking scene.</summary>
+    /// <summary>Set on a guest's first join until their escort has undocked, or their client has shown the undocking scene, whichever comes first.</summary>
     public bool UndockPending { get; set; }
 
     public Player(string id, string name, bool isHost, PlayerShip ship)
