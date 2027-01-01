@@ -93,7 +93,7 @@ public sealed partial class PlayerSession
     /// <summary>How many frames the action key is held after Navigate is chosen, so a lost packet can't lose it.</summary>
     public const int LeaveFrames = 4;
 
-    /// <summary>The most the undocking scene lasts, in world frames: as long as the world's undocking of the escort.</summary>
+    /// <summary>The longest the undocking scene lasts, in world frames, not counting pauses: the length of the world's undocking of the escort.</summary>
     public const int UndockFrames = GameWorld.UndockFrames;
 
     private readonly SystemCatalog _systems;
