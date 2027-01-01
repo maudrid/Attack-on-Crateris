@@ -80,7 +80,7 @@ Tried headless, each with `--host --no-upnp --no-lobby --id host --name Host --s
 
 ### The Slylandro gas giant
 
-Orbiting the Slylandro's gas giant (star 497, planet 3) meets the Slylandro at home: no ships, no encounter screen, straight to the communication screen, always at peace. While a player talks to them, the probes are theirs too (the same lock): nobody else talks to a probe meanwhile. The gas giant is never orbited.
+Orbiting the Slylandro's gas giant (star 497, planet 3) meets the Slylandro at home: no ships, no encounter screen, straight to the communication screen, always at peace. While a player talks to them, the probes are theirs too (the same lock): nobody else talks to a probe meanwhile *[until 2027-01-01; since then the probes take no lock, and other players can meet them meanwhile]*. The gas giant is never orbited.
 
 Their questions come in stacks: the visitors they've had (the Taalo, the Precursors), the Slylandro themselves, the humans, and once they've mentioned them, the probes. Once a probe has attacked you (`PROBE_EXHIBITED_BUG`) and you've learnt how the probes' programming works, you can show them the bug, and ask for the self-destruct code: it's aboard from then on (`DESTRUCT_CODE_ON_SHIP`: a probe met is destroyed by it, an instant victory), and the probes ramp down: `SLYLANDRO_MULTIPLIER` up by one, then at once down by one, and by one again every 23 days until none come. On the next visit they greet you with the recall program, once.
 

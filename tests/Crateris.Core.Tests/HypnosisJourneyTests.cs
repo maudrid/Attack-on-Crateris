@@ -278,7 +278,7 @@ public class HypnosisJourneyTests
         fade.Follow(urquan, false, me.TalkShown, 200, me.JourneyShown);
         Assert.Equal(1, fade.Black(200));
         Assert.Equal(0.5, fade.Black(200 + 5 * 420), 3);
-        // Seen again with no talk (the guest undocked at the Ur-Quan, or the host waiting for the Ur-Quan's lock):
+        // Seen again with no talk (the guest undocked at the Ur-Quan, or the host not yet meeting the Ur-Quan):
         // its own screen, the log over.
         var other = new PlayerSession(systems, null, "g", TestContent.Shapes.HyperFlagship.Count);
         other.Observe(now);
@@ -342,7 +342,7 @@ public class HypnosisJourneyTests
         var back = new ScreenFade();
         back.Follow(null, false, false, 0, journey: 3);
         Assert.Equal(1, back.Black(0));
-        // The journey over with no talk (a guest aboard undocking, a ship waiting for the lock): back in over the
+        // The journey over with no talk (a guest aboard undocking, a ship not yet meeting the Ur-Quan): back in over the
         // two seconds it faded out in (review round 2).
         back.Follow(null, false, false, 100, journey: null);
         Assert.Equal(1, back.Black(100));

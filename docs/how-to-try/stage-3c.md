@@ -423,7 +423,7 @@ Tried headless, each host with `--host --no-upnp --no-lobby --id host --name Hos
 
 - `--start-state PLAYER_HYPNOTIZED=1 --start-at 4000:4000 --meeting-replies 0 --seconds-per-day 5 --quit-after 150`: "Starting with 1 story field set (PLAYER_HYPNOTIZED=1)", "host talks to the Ur-Quan" at once, "...in addition, your refusal to answer our transmissions is taken as an insult ...", "Hey!? Where am I?", "Your insubordination is intolerable! ..."; the save (made mid-talk) is version 17 as the item was built (18 since its change, run again with item 12) with the host's `"hypnotized": true`.
 
-Not tried by hand: the zombies beaten (a fight with ten ships), the Taalo protector's "I can't compel you", two players (a guest hypnotised and gone from the host's screen while the host flies on, another player holding the Ur-Quan's lock, a guest leaving mid-journey and coming back), the tests run them all. Run windowed only for the log's screenshot.
+Not tried by hand: the zombies beaten (a fight with ten ships), the Taalo protector's "I can't compel you", two players (a guest hypnotised and gone from the host's screen while the host flies on, another player talking to the Ur-Quan, a guest leaving mid-journey and coming back), the tests run them all. Run windowed only for the log's screenshot.
 
 ### What's different from UQM
 

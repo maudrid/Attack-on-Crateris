@@ -56,7 +56,8 @@ public static class TalkRules
         ["slyhome"] = _ => false,
         // Stage 3b-2 item 4: the Melnorme, met in hyperspace and at the super
         // giants, ordinary, under their lock (but the rescue-only talk, which
-        // takes none: the owner's question 7).
+        // takes none: the owner's question 7; and, once they hate the players
+        // for good, their talk in space: LockFreeInSpace).
         ["melnorm"] = _ => false,
         // Stage 3b-2 item 5: Tanaka (or Katana) at the Shofixti's system, and
         // the Zoq-Fot-Pik (their scout, their homeworld), ordinary, each under
@@ -130,8 +131,9 @@ public static class TalkRules
     private static readonly Dictionary<string, Func<StoryState, bool>> LockFreeInSpace = new()
     {
         // Nothing a player says to these in space changes what the race does next: only which line comes next and
-        // what the players have learned. (How the talk ends is that player's own affair: a fight, a peace, the
-        // probe's destruct code, a surrender to the Ur-Quan.) Their talks that do change something (the Mycon
+        // what the players have learned. (How the talk ends concerns that player alone: a fight, a peace, the
+        // probe's destruct code, a guest's surrender to the Ur-Quan. The host's surrender ends the game for
+        // everyone, as it did under the lock.) Their talks that do change something (the Mycon
         // tricked, Admiral ZEX, the Ilwrath's gods, the Slylandro at home) aren't with ships met in space.
         ["slyland"] = _ => true,
         ["blackur"] = _ => true,

@@ -448,7 +448,7 @@ public class SaMatraTests
         Frames(world, 1);
         var d = Draw(world);
         var guard = d.Groups[3];
-        var met = MeetGuard(world, "h", guard);   // its encounter screen up, under the Ur-Quan's lock
+        var met = MeetGuard(world, "h", guard);   // its encounter screen up
         // The Pet's talk under the Umgah's: the bomb ship there, in its meeting.
         var m = UsePet(world, "g");
         Assert.Equal(new[] { "I_SENSE_MY_SLAVES" }, Lines(m.Talk!));

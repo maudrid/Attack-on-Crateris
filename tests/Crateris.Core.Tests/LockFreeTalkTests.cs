@@ -367,31 +367,48 @@ public class LockFreeTalkTests
         Assert.Equal((Segue.Hostile, Segue.Hostile), (h.Talk!.Segue, g.Talk!.Segue));
     }
 
-    [ContentFact]
-    public void AReplyOfferedBeforeAnotherPlayerWentFurtherTakesNoProgressBack()
+    [ContentTheory]
+    // Each reply that counts how far the players have got, offered at the count before its own. (The Kohr-Ah's third
+    // sets the highest count there is, so it can't lower it.)
+    [InlineData("VUX_SHIP", "VUX_STACK_1", 0, 14, "why_so_mean")]
+    [InlineData("VUX_SHIP", "VUX_STACK_1", 1, 14, "deeper_reason")]
+    [InlineData("VUX_SHIP", "VUX_STACK_1", 2, 14, "if_we_apologize")]
+    [InlineData("VUX_SHIP", "VUX_STACK_1", 3, 14, "try_any_way")]
+    [InlineData("BLACK_URQUAN_SHIP", "KOHR_AH_INFO", 0, 3, "what_are_you_hovering_over")]
+    [InlineData("BLACK_URQUAN_SHIP", "KOHR_AH_INFO", 1, 3, "you_sure_are_creepy")]
+    public void AReplyOfferedBeforeAnotherPlayerWentFurtherTakesNoProgressBack(string race, string field, int offeredAt,
+        int further, string reply)
     {
-        // Review round 1. The VUX: the guest asks what the host has asked since, and got past.
+        // The guest chooses a reply that another player's talk has since moved on from (review rounds 1 and 2).
         var world = NewGame("g");
+        world.Story!.Set(field, offeredAt);
         InHyperspace(world);
-        MeetingTests.GroupBy(world, "h", "VUX_SHIP");
-        MeetingTests.GroupBy(world, "g", "VUX_SHIP");
+        MeetingTests.GroupBy(world, "g", race);
+        var g = Meet(world, "g");
+        Hail(world, g);
+        world.Story.Set(field, further);
+        int lines = g.Talk!.Events.OfType<LineQueued>().Count();
+        Choose(world, g, reply);
+        Assert.Equal(lines + 1, g.Talk.Events.OfType<LineQueued>().Count());
+        Assert.Equal(further, world.Story.Get(field));
+    }
+
+    [ContentFact]
+    public void TheMelnormeWhoHateThePlayersAreFoughtByOneAndLeftByAnotherAtOnce()
+    {
+        var world = NewGame("g");
+        Set(world, "MET_MELNORME=1,MELNORME_ANGER=3");
+        InHyperspace(world);
+        MeetingTests.GroupBy(world, "h", "MELNORME_SHIP");
+        MeetingTests.GroupBy(world, "g", "MELNORME_SHIP");
         var (h, g) = (Meet(world, "h"), Meet(world, "g"));
         Hail(world, h);
         Hail(world, g);
-        foreach (string asked in new[] { "why_so_mean", "deeper_reason", "if_we_apologize", "try_any_way" })
-            Choose(world, h, asked);
-        Assert.Equal(4, world.Story!.Get("VUX_STACK_1"));
-        Choose(world, g, "why_so_mean");
-        Assert.Equal((1, 4), (Said(g, "URQUAN_SLAVES"), world.Story.Get("VUX_STACK_1")));
-        // The Kohr-Ah the same.
-        world = NewGame("g");
-        InHyperspace(world);
-        MeetingTests.GroupBy(world, "g", "BLACK_URQUAN_SHIP");
-        g = Meet(world, "g");
-        Hail(world, g);
-        world.Story!.Set("KOHR_AH_INFO", 3);
-        Choose(world, g, "what_are_you_hovering_over");
-        Assert.Equal((1, 3), (Said(g, "BONE_PILE"), world.Story.Get("KOHR_AH_INFO")));
+        Choose(world, h, "well_if_thats_the_way_you_feel");
+        Choose(world, g, "you_hate_us_so_we_go_away");
+        Assert.Equal((1, 1), (Said(h, "WE_FIGHT_AGAIN"), Said(g, "HATE_YOU_GOODBYE")));
+        Assert.Equal((Segue.Hostile, Segue.Peace), (h.Talk!.Segue, g.Talk!.Segue));
+        Assert.Equal(3, world.Story!.Get("MELNORME_ANGER"));
     }
 
     [ContentFact]

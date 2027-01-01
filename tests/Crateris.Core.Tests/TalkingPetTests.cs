@@ -28,8 +28,8 @@ namespace Crateris.Core.Tests;
 /// journey to the Ur-Quan (the owner's decision of 2026-11-29: its player's
 /// fade and captain's log, the ship gone from the world and every other
 /// screen while the clock runs on, then put at the Ur-Quan and charged),
-/// the Ur-Quan's group made beside it and meeting it under their lock (or
-/// waiting), their talk clearing the field; the zombies beaten and the Pet's
+/// the Ur-Quan's group made beside it and meeting it whoever else is
+/// talking to them, their talk clearing the field; the zombies beaten and the Pet's
 /// deal bringing it aboard the answerer's ship; the Pet alone with the Umgah
 /// gone, and their ruins once it's taken; the hypnosis saved with the ship
 /// and its group made afresh on coming back; the zombies back with the Pet
@@ -378,7 +378,7 @@ public class TalkingPetTests
         // The 5th day (the port's 5, not UQM's 15: the owner's decision of 2026-11-29): ZapToUrquanEncounter's end. The ship at (5288, 4892) in hyperspace, stopped, the way
         // charged (35.3 units from the Umgah's star), and, the same frame, the Ur-Quan's group, the guest's
         // alone, meets it: one ship, one-shot, at its place, their sphere's as rolled; the hypnosis branch (the
-        // five seconds' fade in), at peace, under their lock. The host untouched.
+        // five seconds' fade in), at peace. The host untouched.
         Days(world, 1);
         Assert.Null(guest.Journey);
         Assert.Null(world.JourneyEntries("g"));

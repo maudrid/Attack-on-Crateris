@@ -320,8 +320,9 @@ public sealed partial class GameWorld
     /// not spinning back in, not a wreck) meets
     /// the Ur-Quan: their group made beside the ship (ZapToUrquanEncounter's:
     /// one ship of theirs, one-shot, at the ship's place, their sphere's
-    /// centre and strength as rolled), the ship stopped, whoever else is
-    /// talking to them (<see cref="LockFree"/>). The group is the ship's alone: not saved, and gone if the
+    /// centre and strength as rolled), the ship stopped. The meeting begins
+    /// even while another player is talking to them (<see cref="LockFree"/>).
+    /// The group is the ship's alone: not saved, and gone if the
     /// meeting is dropped; a ship coming back hypnotised (its player leaving
     /// after the journey's end, or a save made before the meeting loaded)
     /// meets one made afresh (the plan's question 10).
