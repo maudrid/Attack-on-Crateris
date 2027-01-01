@@ -140,8 +140,15 @@ public sealed partial class GameWorld
     }
 
     // Who has been told that another player is talking to a race (decision
-    // 5): told once while that player holds the lock.
-    private readonly HashSet<(string Player, string Holder, string Conversation)> _toldTalking = new();
+    // 5), and on which frame: told once while that talk goes on, and again
+    // when a group passes through them TalkingToldAgainFrames or more later.
+    private readonly Dictionary<(string Player, string Holder, string Conversation), long> _toldTalking = new();
+
+    /// <summary>
+    /// How long after a player was told who's talking to a race a group of
+    /// it passing through them tells them again: 10 seconds.
+    /// </summary>
+    internal const int TalkingToldAgainFrames = 10 * GameClock.FramesPerSecond;
 
     // The conversation a group of a race starts, if any.
     private string? ConversationOf(int race) =>
@@ -166,12 +173,22 @@ public sealed partial class GameWorld
 
     /// <summary>
     /// Whether a player may meet a group of a race now, its lock held by
-    /// another or not: <see cref="MayMeet"/>, or the Melnorme's rescue-only
-    /// talk (<see cref="RescueOnly"/>); never where no talk can be made
-    /// (<see cref="HasTalk"/>): the group passes through them.
+    /// another or not: <see cref="MayMeet"/>, or a talk that takes no lock
+    /// (<see cref="LockFree"/>, unless the race's talk is story now), or the
+    /// Melnorme's rescue-only talk (<see cref="RescueOnly"/>); never where no
+    /// talk can be made (<see cref="HasTalk"/>): the group passes through them.
     /// </summary>
-    internal bool MayMeetOrRescue(Player player, int race) =>
-        HasTalk(race) && !BombShipHeld(player) && (MayMeet(player, race) || RescueOnly(player, race));
+    internal bool MayMeetGroup(Player player, int race) =>
+        HasTalk(race) && !BombShipHeld(player)
+        && (MayMeet(player, race) || LockFree(race) && !IsStoryNow(ConversationOf(race)!) || RescueOnly(player, race));
+
+    /// <summary>
+    /// Whether a group of a race met in space now is talked to without the
+    /// race's dialogue lock (<see cref="TalkRules.IsLockFreeInSpace"/>), so
+    /// several players can be meeting the race at once.
+    /// </summary>
+    internal bool LockFree(int race) =>
+        RaceScript(race, 0) is { } script && TalkRules.IsLockFreeInSpace(script, Story!);
 
     /// <summary>
     /// The Melnorme's rescue-only talk (the owner's question 7): a group of
@@ -225,7 +242,18 @@ public sealed partial class GameWorld
         return TalkRules.Scripts.Contains(script) && TalkRules.IsStory(script, story);
     }
 
-    // The player is told once who is talking to the race of a group passing through them.
+    // The player is told who is talking to the race of a group passing through them, and again every
+    // TalkingToldAgainFrames while groups pass: the one meeting that group (by), if someone is and their talk isn't
+    // over, else the lock's holder.
+    private void TellWhoPassesThrough(Player player, int race, string? by)
+    {
+        if (ConversationOf(race) is not { } c)
+            return;
+        string? talker = by is not null && IsTalking(by, c) ? by : TalkHolder(c);
+        Tell(player, talker, c, race, again: true);
+    }
+
+    // The player is told once who is talking to a race they'd have met.
     private void TellWhoIsTalking(Player player, int race)
     {
         if (ConversationOf(race) is { } c)
@@ -233,18 +261,31 @@ public sealed partial class GameWorld
     }
 
     // The same for a conversation of the race's (a world's talk: the Syreen's, the Slylandro at home).
-    private void TellWhoIsTalking(Player player, string c, int race)
+    private void TellWhoIsTalking(Player player, string c, int race) =>
+        Tell(player, TalkHolder(c), c, race, again: false);
+
+    private void Tell(Player player, string? talker, string c, int race, bool again)
     {
-        if (TalkHolder(c) is not { } holder || holder == player.Id)
+        if (talker is null || talker == player.Id)
             return;
-        if (!_toldTalking.Add((player.Id, holder, c)))
+        var key = (player.Id, talker, c);
+        if (_toldTalking.TryGetValue(key, out long told) && !(again && Frame - told >= TalkingToldAgainFrames))
             return;
-        Notice(player, NoticeEvent.Talking, holder, RaceNameOf(race));
+        _toldTalking[key] = Frame;
+        Notice(player, NoticeEvent.Talking, talker, RaceNameOf(race));
     }
 
-    // Forget who was told about locks let go since.
-    private void ForgetToldTalking() =>
-        _toldTalking.RemoveWhere(t => DialogueLocks is null || TalkHolder(t.Conversation) != t.Holder);
+    // Whether a player is in a meeting whose talk (not over yet) is with a conversation's race, its lock taken or not.
+    private bool IsTalking(string id, string c) =>
+        Find(id)?.Ship.Meeting?.Conversation is { } with && DialogueLocks!.RaceOf(with) == DialogueLocks.RaceOf(c);
+
+    // Forget who was told about talks that are over.
+    private void ForgetToldTalking()
+    {
+        foreach (var t in _toldTalking.Keys.ToList())
+            if (DialogueLocks is null || TalkHolder(t.Conversation) != t.Holder && !IsTalking(t.Holder, t.Conversation))
+                _toldTalking.Remove(t);
+    }
 
     // A group's ships as the battle takes them: the race's ship with each one's crew (and captain).
     private IReadOnlyList<EnemyFleetShip> FleetShips(int race, IEnumerable<(int Crew, int? Captain)> ships)
@@ -261,7 +302,8 @@ public sealed partial class GameWorld
     /// ship spins into it (init_transition), still in hyperspace for the
     /// encounters until the spin's last frame (as into a star:
     /// <see cref="PlayerShip.Spin"/>). The player's dialogue lock for the
-    /// race is taken now, so the race's groups pass through others meanwhile.
+    /// race is taken now, so the race's groups pass through others meanwhile
+    /// (but a race's whose talk takes none: <see cref="LockFree"/>).
     /// </summary>
     private void MeetInHyperspace(Player player, HyperEncounter met)
     {
@@ -378,12 +420,13 @@ public sealed partial class GameWorld
     // of the race in one frame), so the take doesn't fail; if it did, no
     // meeting begins (no talk runs without the lock) and the player is told
     // who's talking, as a touch passing through is.
-    // The Melnorme's rescue-only talk (rescueOnly) takes none: the lock held by another, it begins without it.
+    // A talk that takes no lock (LockFree) has its conversation without it, and the Melnorme's rescue-only talk
+    // (rescueOnly) no conversation: the lock held by another, it begins without it.
     private bool TakeMeetingLock(Player player, int race, out string? conversation, out bool rescueOnly)
     {
         rescueOnly = false;
         conversation = ConversationOf(race);
-        if (conversation is null || DialogueLocks!.TryTake(conversation, player.Id, out _))
+        if (conversation is null || LockFree(race) || DialogueLocks!.TryTake(conversation, player.Id, out _))
             return true;
         conversation = null;
         if (RescueOnly(player, race))
@@ -398,7 +441,7 @@ public sealed partial class GameWorld
     private void ReleaseMeetingLock(Meeting m)
     {
         if (m.Conversation is { } c)
-            DialogueLocks?.Release(c, m.Player.Id);
+            DialogueLocks?.Release(c, m.Player.Id);   // nothing, if the talk took none
         m.Conversation = null;
     }
 

@@ -35,8 +35,8 @@ namespace Crateris.Core.World;
 /// and charged the fuel for the way (topped up to a random 5 to 9 units
 /// under 5). The Ur-Quan's group is that ship's alone, made beside it once
 /// it's free in hyperspace (the journey over, or as it comes back: the
-/// group isn't saved), meeting it under the Ur-Quan's lock or waiting for
-/// it; their talk clears the field. The Pet used as a device: its talk, a
+/// group isn't saved), meeting it at once, as any Ur-Quan met in space
+/// (<see cref="LockFree"/>); their talk clears the field. The Pet used as a device: its talk, a
 /// meeting with no group and no ships under the Umgah's lock, "a ship to
 /// compel" by the groups near its user.
 /// </summary>
@@ -352,12 +352,8 @@ public sealed partial class GameWorld
         int race = rules.RaceIndex("URQUAN_SHIP");
         if (!HasTalk(race) || Encounters is not { } encounters)
             return;
-        string? conversation = ConversationOf(race);
-        if (conversation is not null && !DialogueLocks!.TryTake(conversation, player.Id, out _))
-        {
-            TellWhoIsTalking(player, conversation, race);
+        if (!TakeMeetingLock(player, race, out string? conversation, out _))
             return;
-        }
         var ship = player.Ship;
         var f = ship.Flight;
         var fleet = Story.Fleet("URQUAN_SHIP");

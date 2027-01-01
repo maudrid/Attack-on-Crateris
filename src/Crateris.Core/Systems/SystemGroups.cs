@@ -112,6 +112,9 @@ public sealed class SystemFlyer
 
     /// <summary>The race of a group the flyer touched this frame but may not meet (another player holds its lock), or null.</summary>
     public int? PassedThrough { get; internal set; }
+
+    /// <summary>The player meeting the group that passed through (<see cref="PassedThrough"/>), if one is.</summary>
+    public string? PassedBy { get; internal set; }
 }
 
 /// <summary>
@@ -692,6 +695,7 @@ public sealed class SystemGroups
             f.Meeting = null;
             f.Started = false;
             f.PassedThrough = null;
+            f.PassedBy = null;
             var fl = f.Flight;
             var flags = ElementFlags.PreProcess | ElementFlags.IgnoreVelocity;
             if (fl.ContactAppearing)
@@ -1723,10 +1727,11 @@ public sealed class SystemGroups
                     continue;
                 foreach (var e in List)
                 {
-                    if (e.Group is { InMeeting: not null } g && OnOneScreen(f, e)
+                    if (e.Group is { InMeeting: { } by } g && OnOneScreen(f, e)
                         && Intersection.DrawablesIntersect(OnScreenOf(f, e), OnScreenOf(e, f), Intersection.MaxTimeValue) != 0)
                     {
                         flyer.PassedThrough = g.Race;
+                        flyer.PassedBy = by;
                         break;
                     }
                 }

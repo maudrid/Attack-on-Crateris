@@ -816,8 +816,8 @@ public class ChmmrTests
         // No keys: it doesn't move; no group meets it; no device is used aboard.
         var at = host.Ip.Location;
         int spathi = Rules.RaceIndex("SPATHI_SHIP");
-        Assert.False(world.MayMeetOrRescue(world.Host, spathi));   // a group touching it passes through
-        Assert.True(world.MayMeetOrRescue(guest, spathi));
+        Assert.False(world.MayMeetGroup(world.Host, spathi));   // a group touching it passes through
+        Assert.True(world.MayMeetGroup(guest, spathi));
         for (int i = 0; i < 200; ++i)
         {
             foreach (var p in world.Players.Where(p => p.Present))

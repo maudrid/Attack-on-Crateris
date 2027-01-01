@@ -260,7 +260,8 @@ public sealed partial class GameWorld
     /// any, meets them (decision 5; encounter_collision): their meeting
     /// begins (GameWorld.Meetings.cs). A group another player is meeting, or
     /// whose race another player is talking to (the lock taken), passes
-    /// through them, and they're told who's talking.
+    /// through them, and they're told who's talking, again every
+    /// <see cref="TalkingToldAgainFrames"/> while groups pass.
     /// </summary>
     private void TouchEncounters(Player player, (long X, long Y) before)
     {
@@ -268,15 +269,15 @@ public sealed partial class GameWorld
             return;
         if (player.Ship.Meeting is null
             && encounters.Touch(player.Ship.Flight, Shapes, player.Ship.Kind, before,
-                e => e.Element is { Nonsolid: false, Met: null } && MayMeetOrRescue(player, e.Race)) is { } met)
+                e => e.Element is { Nonsolid: false, Met: null } && MayMeetGroup(player, e.Race)) is { } met)
         {
             MeetInHyperspace(player, met);
             return;
         }
         if (encounters.Touch(player.Ship.Flight, Shapes, player.Ship.Kind, before,
-                e => e.Element is { Nonsolid: false } el && (el.Met is { } by && by != player.Id || !MayMeetOrRescue(player, e.Race)))
+                e => e.Element is { Nonsolid: false } el && (el.Met is { } by && by != player.Id || !MayMeetGroup(player, e.Race)))
             is { } passing)
-            TellWhoIsTalking(player, passing.Race);
+            TellWhoPassesThrough(player, passing.Race, passing.Element!.Met);
     }
 
     /// <summary>

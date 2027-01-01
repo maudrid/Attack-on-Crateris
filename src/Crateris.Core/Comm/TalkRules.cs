@@ -14,8 +14,9 @@ namespace Crateris.Core.Comm;
 /// Which conversations are story (stage 3, decision 6): a story talk
 /// pauses the game for everyone and is shown to all, the player who
 /// started it replying; an ordinary one is its player's alone, under the
-/// dialogue lock (item 7). Each script's rule is here, so 3b and 3c add
-/// theirs the same way. (A table in the code, as data/ holds only what's
+/// dialogue lock (item 7), but for the talks in space that take none
+/// (<see cref="IsLockFreeInSpace"/>). Each script's rule is here, so 3b and
+/// 3c add theirs the same way. (A table in the code, as data/ holds only what's
 /// extracted from UQM.)
 /// </summary>
 public static class TalkRules
@@ -121,6 +122,41 @@ public static class TalkRules
         Rules.TryGetValue(script, out var rule)
             ? rule(story) || (activity == TalkActivity.InLastBattle && LastBattleTalks.Contains(script))
             : throw new KeyNotFoundException($"no rule for the {script} conversation");
+
+    // The races whose ships, met in space, take no dialogue lock (the owner's decision of 2027-01-01,
+    // docs/differences.md row 17), by their script.
+    private static readonly Dictionary<string, Func<StoryState, bool>> LockFreeInSpace = new()
+    {
+        // Nothing a player says to these in space changes how the talk ends or what the race does next: only which
+        // line comes next and what the players have learned. Their talks with a choice in them (the Mycon tricked,
+        // Admiral ZEX, the Ilwrath's gods, the Slylandro at home) aren't with ships met in space.
+        ["slyland"] = _ => true,
+        ["blackur"] = _ => true,
+        ["mycon"] = _ => true,
+        ["vux"] = _ => true,
+        ["ilwrath"] = _ => true,
+        ["urquan"] = _ => true,
+        // These only once they've turned on the players for good: their greeting is then the whole talk. (The Supox
+        // and the Utwig aren't here: the Ultron makes them forgive.)
+        ["druuge"] = story => story.Get("DRUUGE_MANNER") != 0 || story.Get("ATTACKED_DRUUGE") != 0,
+        ["orz"] = story => story.Get("ORZ_MANNER") == 2,
+        ["pkunk"] = story => story.Get("PKUNK_MANNER") == 2,
+        ["thradd"] = story => story.Get("AQUA_HELIX") != 0,
+        ["umgah"] = story => story.Get("UMGAH_HOSTILE") != 0,
+        ["zoqfot"] = story => story.Get("ZOQFOT_HOSTILE") != 0,
+        ["arilou"] = story => story.Get("ARILOU_MANNER") == 2,
+        // Nor while Fwiffo may still be found: any Spathi talk is his while FOUND_PLUTO_SPATHI is 1.
+        ["spathi"] = story => story.Get("SPATHI_MANNER") == 2 && story.Get("FOUND_PLUTO_SPATHI") > 1,
+    };
+
+    /// <summary>
+    /// Whether a talk with this script, with a ship met in space and in the
+    /// story as it stands, takes no dialogue lock and doesn't wait for one:
+    /// several players can be in such talks with one race at once. A talk at
+    /// a race's world or by a device always takes the lock.
+    /// </summary>
+    public static bool IsLockFreeInSpace(string script, StoryState story) =>
+        LockFreeInSpace.TryGetValue(script, out var rule) && rule(story);
 
     /// <summary>The scripts with a rule.</summary>
     public static IReadOnlyCollection<string> Scripts => Rules.Keys;

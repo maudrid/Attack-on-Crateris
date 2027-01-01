@@ -1007,7 +1007,7 @@ public class SaMatraTests
     }
 
     [ContentFact]
-    public void AGuestsTalkWithAKohrAhGuardDoesntKeepTheBombShipsTouchWaiting()
+    public void AGuestsTalkWithAGuardDoesntKeepTheBombShipsTouchWaiting()
     {
         // The guest meets a guard alone in the system, then the bomb ship comes in and touches the Sa-Matra.
         foreach (string race in new[] { "URQUAN_SHIP", "BLACK_URQUAN_SHIP" })
@@ -1023,17 +1023,10 @@ public class SaMatraTests
             Frames(world, 1);
             Told(world);
             var m = Touch(world, "h");
-            if (race == "URQUAN_SHIP")
-            {
-                // An Ur-Quan guard's meeting holds the Ur-Quan's lock: the touch waits, the bomb ship told.
-                Assert.Null(m);
-                Assert.Contains(("h", "g is talking to the Ur-Quan."), Told(world));
-            }
-            else
-            {
-                // A Kohr-Ah guard's holds the Kohr-Ah's: the touch starts the Ur-Quan's talk.
-                Assert.Equal(("infinite urquan", "URQUAN_CONVERSATION"), (Ships(m!), m!.Conversation));
-            }
+            // Neither guard's meeting takes a lock (ships met in space): the touch starts the Ur-Quan's talk, which does.
+            Assert.Equal(("infinite urquan", "URQUAN_CONVERSATION"), (Ships(m!), m!.Conversation));
+            Assert.Equal("h", world.DialogueLocks!.Holder("URQUAN_CONVERSATION"));
+            Assert.Same(guard, world.MeetingOf("g"));
         }
     }
 

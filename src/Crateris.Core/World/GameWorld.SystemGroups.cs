@@ -45,13 +45,13 @@ public sealed partial class GameWorld
             _systemGroups!.Ported = EncounterRaces;
             // A player in a meeting meets no other group, nor does one while
             // another player holds the group's race's lock (decision 5), but
-            // for the Melnorme's rescue-only talk (question 7).
+            // for a talk that takes no lock (LockFree) and the Melnorme's rescue-only talk (question 7).
             // Only a ship flying in the system (one that reached a world in
             // this frame among them: the encounter wins, ReachedWorld).
             _systemGroups.CanMeet ??= (id, race) => Find(id) is { InWorld: true, Ship: { Meeting: null } ship } p
                 && (ship.Activity is Activity.OuterSystem or Activity.InnerSystem || _reachedWorld.ContainsKey(ship))
-                && MayMeetOrRescue(p, race);
-            _systemGroups.OneLock ??= (a, b) => LockOf(a) is { } la && la == LockOf(b);
+                && MayMeetGroup(p, race);
+            _systemGroups.OneLock ??= (a, b) => !LockFree(a) && !LockFree(b) && LockOf(a) is { } la && la == LockOf(b);
             return _systemGroups;
         }
     }
@@ -190,7 +190,7 @@ public sealed partial class GameWorld
             foreach (var f in flyers.Where(f => f.Met is not null))
                 MeetInSystem(sg, d, f);
             foreach (var f in flyers.Where(f => f.PassedThrough is not null))
-                TellWhoIsTalking(Find(f.Id)!, f.PassedThrough!.Value);
+                TellWhoPassesThrough(Find(f.Id)!, f.PassedThrough!.Value, f.PassedBy);
             AfterSystemFrame?.Invoke(d.Star);
         }
     }

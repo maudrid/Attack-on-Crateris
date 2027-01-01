@@ -152,11 +152,10 @@ public class UrquanMeetingTests
         Assert.Equal(Segue.Peace, talk.Segue);
         Assert.Equal(1, world.Story!.Get("PROBE_MESSAGE_DELIVERED"));
         // Its message on the communication screen, the meeting waiting for the player to go through it
-        // (item 11), the lock held meanwhile; then it's over.
-        Assert.Equal("h", world.DialogueLocks!.Holder("URQUAN_CONVERSATION"));
+        // (item 11); then it's over. No lock is taken for it (LockFreeTalkTests).
+        Assert.Null(world.DialogueLocks!.Holder("URQUAN_CONVERSATION"));
         MeetingTests.HearClosing(world, "h");
         Assert.Null(world.MeetingOf("h"));
-        Assert.Null(world.DialogueLocks!.Holder("URQUAN_CONVERSATION"));
         // The drone's race has no sphere to track (InitCommunication skips it), nor the Ur-Quan's from it.
         Assert.False(world.Story.Fleet("URQUAN_SHIP").Tracked);
         // check_probe: the drone flies off, the flagship ignored.
@@ -175,42 +174,32 @@ public class UrquanMeetingTests
     }
 
     [ContentFact]
-    public void TheDroneSharesTheUrQuansLock()
+    public void TheDroneIsMetWhileAnotherPlayerTalksToTheUrQuan()
     {
-        // The drone's URQUAN_DRONE_CONVERSATION is locked with the Ur-Quan's
-        // (DialogueLocks' one change): while the host talks to the Ur-Quan
-        // in hyperspace, the drone passes through a guest by Earth, who's
-        // told who's talking; once the host's talk is over, the guest meets it.
+        // Neither the Ur-Quan met in space nor their drone takes the
+        // Ur-Quan's lock (since 2027-01-01): while the host talks to the
+        // Ur-Quan in hyperspace, a guest by Earth meets the drone.
         var game = NewGame("g");
         var world = game.World;
         InHyperspace(world);
         GroupBy(world, "h", "URQUAN_SHIP");
         var m = Meet(world, "h");
-        Assert.Equal("h", world.DialogueLocks!.Holder("URQUAN_CONVERSATION"));
-        world.TakeNotices();
+        Assert.True(world.EncounterChoice("h", EncounterAction.Hail));
         world.PutInOrbit("g", SolStar, Earth);
         world.Find("g")!.Ship.Ip!.ReturnFromOrbit();   // in Earth's inner system, the drone orbiting there
-        Frames(world, 400);
-        Assert.Empty(world.SystemMeetings);
-        Assert.Null(world.MeetingOf("g"));
-        Assert.Equal(0, world.Story!.Get("PROBE_MESSAGE_DELIVERED"));
-        Assert.Contains(world.TakeNotices(), n => (n.PlayerId, n.Text) == ("g", "Host is talking to the Ur-Quan."));
-        // The host's talk goes on, the drone still passing through.
-        Assert.True(world.EncounterChoice("h", EncounterAction.Hail));
-        Frames(world, 50);
-        Assert.Empty(world.SystemMeetings);
-        // The talk over (a battle), the lock let go: the guest meets the drone.
-        Assert.True(world.ChooseReply("h", Reply(m.Talk!, "you_must_surrender"), m.Round));
-        MeetingTests.HearClosing(world, "h");
-        Assert.Null(world.DialogueLocks.Holder("URQUAN_CONVERSATION"));
         for (int i = 0; i < 600 && world.SystemMeetings.Count == 0; ++i)
             Frames(world, 1);
         var met = Assert.Single(world.SystemMeetings);
         Assert.Equal(Race(world, "URQUAN_DRONE_SHIP"), met.Race);
-        Assert.Equal(1, world.Story.Get("PROBE_MESSAGE_DELIVERED"));
+        Assert.Equal(1, world.Story!.Get("PROBE_MESSAGE_DELIVERED"));
         var droneTalk = game.Talks.Last();
         Assert.True(Said(droneTalk, "SEND_MESSAGE"));
         Assert.Equal(world.Find("g")!.Ship.Hold.Crew, droneTalk.Ship.Crew);   // the guest's talk
+        // The host's talk went on, and ends as it would have.
+        Assert.Same(m, world.MeetingOf("h"));
+        Assert.True(world.ChooseReply("h", Reply(m.Talk!, "you_must_surrender"), m.Round));
+        MeetingTests.HearClosing(world, "h");
+        Assert.Equal(MeetingStep.Battle, m.Step);
     }
 
     [ContentFact]
@@ -259,9 +248,9 @@ public class UrquanMeetingTests
         Assert.Same(talk, Assert.Single(game.Talks));
         Assert.IsType<UrquanScript>(talk.Script);
         Assert.Equal((TalkActivity.InHyperspace, (string?)null), (talk.Activity, talk.BattleGroup));
-        // Hostile: the encounter screen, under the Ur-Quan's lock.
+        // Hostile: the encounter screen, without the Ur-Quan's lock.
         Assert.Equal(MeetingStep.Encounter, m.Step);
-        Assert.Equal("h", world.DialogueLocks!.Holder("URQUAN_CONVERSATION"));
+        Assert.Null(world.DialogueLocks!.Holder("URQUAN_CONVERSATION"));
         Assert.True(world.EncounterChoice("h", EncounterAction.Hail));
         Assert.True(Said(talk, "INIT_HELLO"));
         Assert.Equal(1, world.Story!.Get("URQUAN_VISITS"));
@@ -270,12 +259,10 @@ public class UrquanMeetingTests
         Assert.True(world.ChooseReply("h", Reply(talk, "you_must_surrender"), m.Round));
         Assert.True(Said(talk, "NOPE"));
         Assert.Equal(Segue.Hostile, talk.Segue);
-        // Their last words on the screen first (item 11), then the battle against the group's dreadnoughts,
-        // the lock let go.
+        // Their last words on the screen first (item 11), then the battle against the group's dreadnoughts.
         MeetingTests.HearClosing(world, "h");
         Assert.Equal(MeetingStep.Battle, m.Step);
         Assert.Equal(new[] { "urquan", "urquan" }, m.Battle!.EnemyFleet.Ships.Select(s => s.Ship));
-        Assert.Null(world.DialogueLocks.Holder("URQUAN_CONVERSATION"));
         Assert.Equal("h", group.MeetingPlayer);
     }
 

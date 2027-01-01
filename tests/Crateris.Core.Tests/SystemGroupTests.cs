@@ -755,6 +755,8 @@ public class SystemGroupTests
     }
 
     // A world whose host has met a group in the Ur-Quan's system (its encounter screen up).
+    // The races' own talks aren't loaded here, so every race is under its lock, the Ur-Quan too
+    // (LockFreeTalkTests has their talks without it).
     private static (GameWorld World, SystemDraw Draw, IpGroup Met) MeetInUrQuanSystem(params string[] guests)
     {
         var world = CoopWorld(guests);

@@ -160,7 +160,12 @@ public sealed class Meeting
     /// </summary>
     public int SpinFrames { get; internal set; }
 
-    /// <summary>The conversation whose dialogue lock the meeting holds until its talk is over, or null (none, or no locks).</summary>
+    /// <summary>
+    /// The conversation the meeting's talk is, until the talk is over: under
+    /// its race's dialogue lock, or without it where it takes none
+    /// (<see cref="GameWorld.LockFree"/>); null with no locks, and for the
+    /// Melnorme's rescue-only talk.
+    /// </summary>
     public string? Conversation { get; internal set; }
 
     /// <summary>

@@ -1261,9 +1261,11 @@ public sealed partial class GameWorld
             if (DialogueLocks?.Holder("COMMANDER_CONVERSATION") is { } holder && holder != player.Id)
                 return;
             // Nor while another player talks to the Ilwrath, whose ship the
-            // opening may bring (row 17; stage 3b-1 item 5).
+            // opening may bring (row 17; stage 3b-1 item 5), under their
+            // lock or, met in space, without it.
             if (Story.Get("STARBASE_AVAILABLE") == 0
-                && DialogueLocks?.Holder("ILWRATH_CONVERSATION") is { } ilwrath && ilwrath != player.Id)
+                && (DialogueLocks?.Holder("ILWRATH_CONVERSATION") is { } ilwrath && ilwrath != player.Id
+                    || _players.Any(p => p != player && p.Ship.Meeting?.Conversation == "ILWRATH_CONVERSATION")))
                 return;
         }
         var visit = new StarbaseVisit(this, player, NextRound());

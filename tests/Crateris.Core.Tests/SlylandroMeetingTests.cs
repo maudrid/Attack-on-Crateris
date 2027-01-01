@@ -117,10 +117,10 @@ public class SlylandroMeetingTests
         var world = NewGame();
         ProbesBy(world, "h");
         var m = Meet(world, "h");
-        // Hostile (init_slyland_comm): the encounter screen, under the Slylandro's lock.
+        // Hostile (init_slyland_comm): the encounter screen, without the Slylandro's lock.
         Assert.Equal(MeetingStep.Encounter, m.Step);
         Assert.IsType<SlylandroScript>(m.Talk!.Script);
-        Assert.Equal("h", world.DialogueLocks!.Holder("SLYLANDRO_CONVERSATION"));
+        Assert.Null(world.DialogueLocks!.Holder("SLYLANDRO_CONVERSATION"));
         Assert.True(world.EncounterChoice("h", EncounterAction.Hail));
         Assert.True(Said(m.Talk, "WE_COME_IN_PEACE_1"));
         Assert.Equal(1, world.Story!.Get("SLYLANDRO_PROBE_VISITS"));
@@ -130,12 +130,11 @@ public class SlylandroMeetingTests
         Assert.True(world.ChooseReply("h", Reply(m.Talk, "threat_1")));
         Assert.True(Said(m.Talk, "PROGRAMMED_TO_DEFEND_1") && Said(m.Talk, "HOSTILE"));
         Assert.Equal((1, 1), (world.Story.Get("SLYLANDRO_PROBE_THREAT"), world.Story.Get("PROBE_EXHIBITED_BUG")));
-        // Its last lines on the screen (item 11), then the battle against the probe (stage 4b's slylandr), the lock let go.
+        // Its last lines on the screen (item 11), then the battle against the probe (stage 4b's slylandr).
         MeetingTests.HearClosing(world, "h");
         Assert.Equal(MeetingStep.Battle, m.Step);
         Assert.Equal("slylandr", m.Battle!.EnemyShip.Id);
         Assert.False(m.InstantVictory);
-        Assert.Null(world.DialogueLocks.Holder("SLYLANDRO_CONVERSATION"));
     }
 
     [ContentFact]

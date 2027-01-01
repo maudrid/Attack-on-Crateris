@@ -114,7 +114,7 @@ public class IlwrathSpathiMeetingTests
         // Hostile (init_ilwrath_comm): the encounter screen; hailed, their space hello.
         Assert.Equal(MeetingStep.Encounter, m.Step);
         Assert.IsType<IlwrathScript>(m.Talk!.Script);
-        Assert.Equal("h", world.DialogueLocks!.Holder("ILWRATH_CONVERSATION"));
+        Assert.Null(world.DialogueLocks!.Holder("ILWRATH_CONVERSATION"));   // no lock in space (LockFreeTalkTests)
         Assert.True(world.EncounterChoice("h", EncounterAction.Hail));
         Assert.True(Said(m.Talk, "INIT_HELLO_SPACE"));
         Assert.Equal(1, world.Story!.Get("ILWRATH_VISITS"));
@@ -126,7 +126,6 @@ public class IlwrathSpathiMeetingTests
         Assert.Equal(MeetingStep.Battle, m.Step);
         Assert.Equal(new[] { "ilwrath", "ilwrath" }, m.Battle!.EnemyFleet.Ships.Select(s => s.Ship));
         Assert.False(m.Battle.EnemyFleet.Infinite);
-        Assert.Null(world.DialogueLocks.Holder("ILWRATH_CONVERSATION"));
     }
 
     [ContentFact]
@@ -264,10 +263,9 @@ public class IlwrathSpathiMeetingTests
     [ContentFact]
     public void AnotherPlayerTalkingToTheIlwrathKeepsTheHomeworldAnOrdinaryFlyBy()
     {
+        // By a talk that takes the lock (their gods' by the broadcaster, say): one with their ships in space takes none.
         var world = NewGame("g");
-        GroupByHost(world, "ILWRATH_SHIP");
-        Meet(world, "h");
-        Assert.Equal("h", world.DialogueLocks!.Holder("ILWRATH_CONVERSATION"));
+        Assert.True(world.DialogueLocks!.TryTake("ILWRATH_CONVERSATION", "h", out _));
         world.TakeNotices();
         world.PutInOrbit("g", Star(world, "ILWRATH_DEFINED"), 0);
         // No meeting and no orbit for the guest: they're told who's talking.

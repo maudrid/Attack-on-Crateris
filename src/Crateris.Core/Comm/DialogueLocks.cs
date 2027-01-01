@@ -17,7 +17,8 @@ namespace Crateris.Core.Comm;
 /// own (RACE_SHIP_FOR_COMM, data/races.json's conversation_races): so the
 /// Yehat rebels lock with the Yehat, the Slylandro homeworld with the
 /// Slylandro, the Talking Pet with the Umgah, the starbase commander as
-/// the humans. One change: the Ur-Quan drone locks with the Ur-Quan, as
+/// the humans. Some races' ships met in space are talked to without the
+/// lock (<see cref="TalkRules.IsLockFreeInSpace"/>). One change: the Ur-Quan drone locks with the Ur-Quan, as
 /// InitCommunication runs the drone's talk with the Ur-Quan's script and
 /// story. A lock is let go when its talk ends or its player leaves; a
 /// player is in one talk at a time, so taking a lock twice is still one.

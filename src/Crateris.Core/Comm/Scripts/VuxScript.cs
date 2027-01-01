@@ -153,6 +153,12 @@ public sealed class VuxScript : CommScript
                 case 13:
                     NPCPhrase("TRUTH");
                     break;
+                default:
+                    // Not UQM's: another player, talking to the VUX at the same time, has had the last
+                    // apology's answer since this reply was offered. The same answer, and the count stays.
+                    NPCPhrase("TRUTH");
+                    --numVisits;
+                    break;
             }
             SetGameState("VUX_STACK_1", numVisits);
         }

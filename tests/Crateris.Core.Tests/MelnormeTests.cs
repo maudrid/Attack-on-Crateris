@@ -533,7 +533,7 @@ public class MelnormeTests
     [ContentFact]
     public void AStrandedPlayerInASystemIsRescuedWhileAnotherTrades()
     {
-        // The system's touch (SystemGroups.CanMeet: MayMeetOrRescue) as hyperspace's.
+        // The system's touch (SystemGroups.CanMeet: MayMeetGroup) as hyperspace's.
         var world = NewGame("g");
         Business(world);
         MelnormeBy(world, "h", 9000, 300);

@@ -395,7 +395,7 @@ public class TalkingPetTests
         Assert.Equal((true, HyperEncounter.OneShot, 1, PetsWorld.UrquanX, PetsWorld.UrquanY), (e.Hypnosis, e.Flags, e.Ships.Count, e.LocX, e.LocY));
         Assert.Equal(((short)story.Fleet("URQUAN_SHIP").LocX, (ushort)story.Fleet("URQUAN_SHIP").ActualStrength), (e.OriginX, e.Radius));
         Assert.Same(e, world.Encounters!.List[0]);
-        Assert.Equal((MeetingStep.Talk, "g"), (u.Step, world.DialogueLocks.Holder("URQUAN_CONVERSATION")));
+        Assert.Equal((MeetingStep.Talk, (string?)null), (u.Step, world.DialogueLocks.Holder("URQUAN_CONVERSATION")));
         Assert.Equal(new[] { "INIT_URQUAN_WAKE_UP" }, Lines(u.Talk));
         Assert.Equal(new IntroModeSet(CommIntroMode.FadeInScreen, 5 * Talk.OneSecond), u.Talk.Events.OfType<IntroModeSet>().Single());
         // Not saved: a save during it has the guest hypnotised still and no such group.
@@ -428,7 +428,7 @@ public class TalkingPetTests
     }
 
     [ContentFact]
-    public void AnotherPlayersUrquanTalkNeitherHypnotisesNorClearsAndTheHypnotisedWaitForTheirLock()
+    public void AnotherPlayersUrquanTalkNeitherHypnotisesNorClearsNorKeepsTheHypnotisedWaiting()
     {
         var world = NewGame("g");
         var host = world.Host.Ship;
@@ -446,18 +446,14 @@ public class TalkingPetTests
         Assert.False(m!.Hypnosis);
         Assert.Equal(0, m.Talk!.OwnFields["PLAYER_HYPNOTIZED"]);
         Assert.Equal(MeetingStep.Encounter, m.Step);   // hostile from init: not the hypnosis's peace
-        // The host back in hyperspace while the guest holds the Ur-Quan's lock: once it has spun in (leaving its
-        // system, hyper_transition), no group yet, told who's talking.
-        world.TakeNotices();
+        // The host back in hyperspace while the guest talks to the Ur-Quan: once it has spun in (leaving its
+        // system, hyper_transition), it meets its own group, the guest's talk going on.
         world.PutInHyperspace("h");
         Frames(world, host.AppearFrames + 1);
-        Assert.Null(world.MeetingOf("h"));
-        Assert.Contains("g is talking to the Ur-Quan.", Told(world, "h"));
-        Assert.DoesNotContain(world.Encounters!.List, e => e.Hypnosis);
+        Assert.Same(m, world.MeetingOf("g"));
         // The guest's talk over (attacked: post_urquan_enc clears only the guest's own), the host's kept.
         Assert.True(world.EncounterChoice("g", EncounterAction.Attack));
         Assert.True(host.Hypnotized);
-        Frames(world, 1);
         var hm = Assert.IsType<Meeting>(world.MeetingOf("h"));
         Assert.True(hm.Hypnosis);
         Assert.Equal((host.Flight.UniverseX, host.Flight.UniverseY), (hm.Encounter!.LocX, hm.Encounter.LocY));
@@ -465,8 +461,7 @@ public class TalkingPetTests
         // Left before its end: the field stays, the group goes, and comes back beside the ship as it rejoins.
         world.Leave("h");
         Assert.True(host.Hypnotized);
-        Assert.DoesNotContain(world.Encounters.List, e => e.Hypnosis);
-        Assert.Null(world.DialogueLocks!.Holder("URQUAN_CONVERSATION"));
+        Assert.DoesNotContain(world.Encounters!.List, e => e.Hypnosis);
     }
 
     [ContentFact]
@@ -564,11 +559,11 @@ public class TalkingPetTests
     }
 
     [ContentFact]
-    public void TwoShipsOnTheJourneyAtOnceComeOutTogetherAndMeetTheUrquanInTurn()
+    public void TwoShipsOnTheJourneyAtOnceComeOutTogetherAndEachMeetTheUrquan()
     {
         // Review round 1: the guest hypnotised, then the host (the Pet's compulsion at once on a second visit), both
-        // away at once; both out at the Ur-Quan the same frame; the host (first in the game) meets their group
-        // holding the Ur-Quan's lock, the guest waiting there told who's talking, then meeting its own.
+        // away at once; both out at the Ur-Quan the same frame, each meeting a group of its own there (since
+        // 2027-01-01 no lock is taken for the Ur-Quan met in space, so neither waits for the other).
         var world = NewGame("g");
         world.Story!.Set("UMGAH_ZOMBIE_BLOBBIES", 1);
         var (host, guest) = (world.Host.Ship, world.Find("g")!.Ship);
@@ -589,17 +584,16 @@ public class TalkingPetTests
         Assert.Equal((PetsWorld.UrquanX, PetsWorld.UrquanY), (guest.Flight.UniverseX, guest.Flight.UniverseY));
         var hm = Assert.IsType<Meeting>(world.MeetingOf("h"));
         Assert.True(hm.Hypnosis);
-        Assert.Equal("h", world.DialogueLocks!.Holder("URQUAN_CONVERSATION"));
-        Assert.Null(world.MeetingOf("g"));
-        Assert.Contains("Host is talking to the Ur-Quan.", Told(world, "g"));
-        // The host's talk over: the guest's own group, beside it, under the lock now free.
-        Choose(world, "h", "bye_init_hypno");
-        MeetingTests.HearClosing(world, "h");
-        Frames(world, 1);
         var gm = Assert.IsType<Meeting>(world.MeetingOf("g"));
         Assert.True(gm.Hypnosis);
         Assert.NotSame(hm.Encounter, gm.Encounter);
-        Assert.Equal((PetsWorld.UrquanX, PetsWorld.UrquanY, "g"), (gm.Encounter!.LocX, gm.Encounter.LocY, world.DialogueLocks.Holder("URQUAN_CONVERSATION")));
+        Assert.Equal((PetsWorld.UrquanX, PetsWorld.UrquanY), (gm.Encounter!.LocX, gm.Encounter.LocY));
+        // The host's talk over frees the host alone; the guest's goes on.
+        Choose(world, "h", "bye_init_hypno");
+        MeetingTests.HearClosing(world, "h");
+        Frames(world, 1);
+        Assert.Equal((false, true), (host.Hypnotized, guest.Hypnotized));
+        Assert.Equal((MeetingStep.Talk, gm), (gm.Step, world.MeetingOf("g")));
     }
 
     [ContentFact]
