@@ -164,9 +164,11 @@ public class CommandTests : IDisposable
         var commands = new ChatCommands(game);
         var all = commands.Run("/set");
         Assert.True(all.StayOpen);
-        Assert.Equal(new[] { "light on|off: whether it's lit. Now: on.", "speed 1-20: how fast it goes. Now: 2.5.", "word WORD|none: what it's called. Now: set." }, all.Lines);
+        Assert.Equal(new[] { "light on, speed 2.5, word set.", "/set and a setting's name says what it is, and with a value after it changes it." }, all.Lines);
         Assert.Equal(all.Lines, commands.Run("/help set").Lines.Skip(2));
-        Assert.Equal(all.Lines[1], Assert.Single(commands.Run("/set speed").Lines));
+        Assert.Equal("light on|off: whether it's lit. Now: on.", Assert.Single(commands.Run("/set light").Lines));
+        Assert.Equal("speed 1-20: how fast it goes. Now: 2.5.", Assert.Single(commands.Run("/set speed").Lines));
+        Assert.Equal("word WORD|none: what it's called. Now: set.", Assert.Single(commands.Run("/set word").Lines));
         Assert.Empty(game.Done);
         Assert.Equal("2.5: how fast it goes", commands.Look("/set sp").Choices[0].About);
         Assert.Equal(new[] { "Only the host can use /set." }, ChatCommands.Guest.Run("/set light on").Lines);

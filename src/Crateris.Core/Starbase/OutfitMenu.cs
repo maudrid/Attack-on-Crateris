@@ -117,6 +117,9 @@ public sealed class OutfitMenu
         _act = act;
     }
 
+    /// <summary>The host changed the escorts' caps while this screen is open. (On a slot plated over by it, the cursor stays and a key to buy is refused.)</summary>
+    internal void Recap(EscortCaps caps) => _rules.EscortCaps = caps;
+
     /// <summary>CurState: a menu entry; in Modules, a row's empty mark (EMPTY_SLOT + 0 to 3) or, choosing a module, the module's number.</summary>
     public byte State { get; private set; }
 

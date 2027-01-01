@@ -311,6 +311,33 @@ public class StarbaseTests
     }
 
     [ContentFact]
+    public void AnOutfittingScreenThatsOpenFollowsTheHostsCaps()
+    {
+        var world = Allied(guest: true);
+        var guest = Docked(world, "guest");
+        guest.Ship.Hold.ResourceUnits = 100000;
+        // Modules, right to slot 2, which is empty, and its choice open on the crew pod.
+        Keys(world, "guest", MenuKey.Down, MenuKey.Select, MenuKey.Down, MenuKey.Select, MenuKey.Right, MenuKey.Right, MenuKey.Select);
+        world.TakeStarbaseDrawing("guest");
+        Assert.Empty(world.TakeStarbaseDrawing("guest"));
+        world.Change(s => s with { EscortCaps = s.EscortCaps with { CrewPods = 0 } });
+        var drawn = Assert.Single(world.TakeStarbaseDrawing("guest"));
+        Assert.Equal(0, drawn.Ship!.Caps!.CrewPods);
+        Assert.Equal(ScreenOpKind.OutfitOpened, drawn.Ops[0].Kind);
+        // The rules go by them at once: none may be bought, then one.
+        int refusals = world.StarbaseFor("guest")!.Refusals;
+        Keys(world, "guest", MenuKey.Select);
+        Assert.Equal((refusals + 1, 0), (world.StarbaseFor("guest")!.Refusals, guest.Ship.Modules.Count(ShipModules.CrewPod)));
+        world.Change(s => s with { EscortCaps = s.EscortCaps with { CrewPods = 1 } });
+        Keys(world, "guest", MenuKey.Select);
+        Assert.Equal((refusals + 1, 1), (world.StarbaseFor("guest")!.Refusals, guest.Ship.Modules.Count(ShipModules.CrewPod)));
+        // Nothing else of the settings draws it again, nor the same caps.
+        world.TakeStarbaseDrawing("guest");
+        world.Change(s => s with { SecondsPerGameDay = 30, EscortCaps = s.EscortCaps with { } });
+        Assert.Empty(world.TakeStarbaseDrawing("guest"));
+    }
+
+    [ContentFact]
     public void TheRulesRefuseWhatTheMenuWouldNeverOffer()
     {
         var world = Allied();

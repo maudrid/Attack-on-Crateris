@@ -460,6 +460,23 @@ public class HyperEncounterTests
     }
 
     [Fact]
+    public void TheCapChangesAsTheGameIsPlayedAndTheGroupsThereStay()
+    {
+        var world = Players(new GameSettings { MaxHyperspaceEncounters = 2 }, ("a", 5800, 6100), ("b", 6000, 6300));
+        world.EncounterRaces = new HashSet<string>();
+        for (int day = 0; day < 30; ++day)
+            RollDay(world);
+        Assert.Equal(2, world.Encounters!.List.Count);
+        world.Change(s => s with { MaxHyperspaceEncounters = 4 });
+        for (int day = 0; day < 30; ++day)
+            RollDay(world);
+        Assert.Equal(4, world.Encounters.List.Count);
+        world.Change(s => s with { MaxHyperspaceEncounters = 1 });
+        RollDay(world);
+        Assert.Equal(4, world.Encounters.List.Count);
+    }
+
+    [Fact]
     public void AGroupOfARaceNotAmongTheEncounterRacesIsMadeAsUqmsThenDropped()
     {
         var world = Players(null, ("a", 5800, 6100));
@@ -639,6 +656,12 @@ public class HyperEncounterTests
         loaded.Encounters.List[0].KeptFor.Clear();
         loaded.EndOfFrame();
         Assert.Equal((host.UniverseX, host.UniverseY), loaded.Encounters.List[0].KeptFor["h"]);
+
+        // More than the cap, once the host has lowered it (/set groups): all there as it's loaded.
+        Group(world, "URQUAN_SHIP", 5910, 6160, "h", ships: 1);
+        world.Change(s => s with { MaxHyperspaceEncounters = 1 });
+        loaded = HostSave.FromJson(HostSave.ToJson(world), systems, TestContent.Shapes);
+        Assert.Equal((2, 1), (loaded.Encounters!.List.Count, loaded.Encounters.Cap));
 
         // None: left out, and a save without them has none.
         world.Encounters!.List.Clear();

@@ -102,8 +102,8 @@ public sealed class HyperEncounters
         _melnorme = rules.RaceIndex("MELNORME_SHIP");
     }
 
-    /// <summary>The most encounters at once (UQM's MAX_ENCOUNTERS, 16).</summary>
-    public int Cap { get; }
+    /// <summary>The most encounters at once (UQM's MAX_ENCOUNTERS, 16). Lowered, the groups there stay, and none is added until there's room.</summary>
+    public int Cap { get; internal set; }
 
     /// <summary>graphics.hyperstars' frame count.</summary>
     public int Frames { get; }

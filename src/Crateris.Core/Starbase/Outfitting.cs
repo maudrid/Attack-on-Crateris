@@ -127,7 +127,7 @@ public sealed class Outfitting
     }
 
     /// <summary>The most crew pods, fuel tanks, thrusters and turning jets an escort may hold, its kit's counted.</summary>
-    public EscortCaps EscortCaps { get; }
+    public EscortCaps EscortCaps { get; internal set; }
 
     private readonly Func<uint>? _random;
 

@@ -40,6 +40,16 @@ public sealed record GameSettings
     public double SecondsPerEncounterRoll { get; init; } = 5;
 
     /// <summary>
+    /// How many game days a ship hypnotised by the Talking Pet takes to the
+    /// Ur-Quan (<see cref="HypnosisJourney"/>; docs/differences.md row 94).
+    /// Read as the journey goes, so a change goes for one under way too.
+    /// </summary>
+    public int JourneyDays { get; init; } = HypnosisJourney.Days;
+
+    /// <summary>The most <see cref="JourneyDays"/> may be: UQM's 15 (LOST_DAYS).</summary>
+    public const int MostJourneyDays = Story.PetsWorld.LostDays;
+
+    /// <summary>
     /// Frames between a client pressing a key and the host applying it, like
     /// UQM's netplay input delay (default 2 frames, about 83 ms).
     /// </summary>
@@ -146,7 +156,8 @@ public sealed record GameSettings
     /// save's): players from 1 to <see cref="MostPlayers"/>, a game day and
     /// the encounter rolls' beat above 0 and at most <see cref="MostSeconds"/>
     /// (not NaN nor infinite), the input delay from 0 to
-    /// <see cref="MostInputDelayFrames"/>.
+    /// <see cref="MostInputDelayFrames"/>, the Talking Pet's journey from 1
+    /// day to <see cref="MostJourneyDays"/>.
     /// </summary>
     public void CheckNumbers()
     {
@@ -158,6 +169,27 @@ public sealed record GameSettings
         if (InputDelayFrames is < 0 or > MostInputDelayFrames)
             throw new ArgumentOutOfRangeException(nameof(InputDelayFrames),
                 $"an input delay of {InputDelayFrames} frames isn't from 0 to {MostInputDelayFrames}");
+        if (JourneyDays is < 1 or > MostJourneyDays)
+            throw new ArgumentOutOfRangeException(nameof(JourneyDays), $"a journey of {JourneyDays} days isn't from 1 to {MostJourneyDays}");
+    }
+
+    /// <summary>
+    /// Refuses a kit no escort could be made with: a hold's numbers out of
+    /// range (<see cref="ShipHold.Check"/>), or modules its slots have no
+    /// room for. Then caps out of range (<see cref="World.EscortCaps.Check"/>).
+    /// </summary>
+    public void CheckEscorts()
+    {
+        ShipHold.Check(EscortLoadout);
+        try
+        {
+            _ = ShipModules.FromLoadout(ShipKind.Escort, EscortLoadout);
+        }
+        catch (ArgumentException e) when (e is not ArgumentOutOfRangeException)
+        {
+            throw new ArgumentOutOfRangeException(nameof(EscortLoadout), e.Message);
+        }
+        (EscortCaps ?? throw new ArgumentNullException(nameof(EscortCaps), "no escort caps")).Check();
     }
 
     /// <summary>The most <see cref="BattleMarkerReach"/> may be.</summary>

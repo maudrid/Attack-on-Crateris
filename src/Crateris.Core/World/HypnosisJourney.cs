@@ -23,7 +23,7 @@ namespace Crateris.Core.World;
 /// the Talking Pet's talk ends, its player's screen fades to black over
 /// UQM's two seconds (<see cref="FadeLeft"/>, world frames; the ship still
 /// where it was, stopped), then the ship is gone from everyone else's
-/// screens for <see cref="Days"/> game days on the shared clock, which runs on for
+/// screens for <see cref="GameSettings.JourneyDays"/> game days on the shared clock, which runs on for
 /// everyone, while its player reads the captain's log
 /// (<see cref="CaptainsLog"/>); then it's put at the Ur-Quan and charged
 /// the fuel for the way (<see cref="GameWorld"/>'s journey's end). Counted
@@ -35,7 +35,8 @@ namespace Crateris.Core.World;
 public sealed class HypnosisJourney
 {
     /// <summary>
-    /// The journey's length in game days: 5, not UQM's LOST_DAYS 15
+    /// The journey's length in game days as a game starts (a setting,
+    /// <see cref="GameSettings.JourneyDays"/>): 5, not UQM's LOST_DAYS 15
     /// (<see cref="PetsWorld.LostDays"/>; the owner's decision of 2026-11-29,
     /// docs/differences.md row 94): at the shared clock's 45 s a day, UQM's
     /// 15 would keep its player on the log for over 11 minutes.
@@ -95,6 +96,6 @@ public sealed class HypnosisJourney
     /// <summary>How many of the captain's log's entries are shown at the clock's now (none during the fade).</summary>
     public int Entries(GameClock clock) => CaptainsLog.Entries.Count(e => Reached(clock, e.Day));
 
-    /// <summary>Whether its <see cref="Days"/> days have passed on the clock.</summary>
-    public bool Over(GameClock clock) => Reached(clock, Days);
+    /// <summary>Whether its days (<see cref="GameSettings.JourneyDays"/>) have passed on the clock.</summary>
+    public bool Over(GameClock clock, int days) => Reached(clock, days);
 }

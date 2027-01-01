@@ -48,7 +48,7 @@ This is not legal advice. No lawyer has been consulted yet (see Open items).
 
 ## Co-op design decisions
 
-Every rule below has been decided, and has been built unless its row says otherwise. Some values are placeholders until playtesting sets them (see Open items). They are settings stored in the save, except the length of the Talking Pet's journey, which is a constant (`HypnosisJourney.Days`). So far the host can change only the clock's rate (`--seconds-per-day`, or `/set day` in the chat) and the number of players (`/set players`).
+Every rule below has been decided, and has been built unless its row says otherwise. Some values are placeholders until playtesting sets them (see Open items). They are settings stored in the save (`GameSettings`). The host can change them in the chat with `/set` while the game is played ([chat](how-to-try/chat.md)), and the clock's rate with `--seconds-per-day` too. Three settings can't be changed: the input delay, the most objects in a battle, and the name a new escort starts with.
 
 | Topic | Decision | Implication |
 | --- | --- | --- |
@@ -250,12 +250,11 @@ To do:
 - [ ] **The name:** search the USPTO and EUIPO trademark registers for Attack on Crateris, and register a domain. The name itself was checked for collisions on 2026-10-31
 - [ ] **The undocking scene** that a joining player sees: for now a message takes its place
 
-To set by playtesting (each is a placeholder now):
+To set by playtesting (each is a placeholder now, and the host can change it in the game with `/set`):
 
 - [ ] The clock's rate: 45 s per game day (the owner, 2026-11-29: 5 s, UQM's hyperspace rate, gave too little play before the deadlines, as this clock also runs where UQM's stops)
 - [ ] How often hyperspace encounters roll (every 5 s), and how long the Talking Pet's journey takes (5 days, not UQM's 15)
 - [ ] The escorts' starting kit, and their caps (`GameSettings.EscortCaps`: thrusters 8, turning jets 6, fuel tanks 4, crew pods 2)
-- [ ] A way for the host to change these in the game (`/set` in the chat already changes the clock's rate)
 
 ## Backlog
 

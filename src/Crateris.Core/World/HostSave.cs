@@ -1039,9 +1039,10 @@ public static class HostSave
     {
         if (world.Encounters is not { } encounters)
             throw new InvalidDataException("The save has hyperspace encounters, but no data was given to load them with.");
-        if (saved.Count > world.Settings.MaxHyperspaceEncounters)
+        // (There may be more than the game's own cap: the host can lower it, and the groups there stay.)
+        if (saved.Count > GameSettings.MostHyperspaceEncounters)
             throw new InvalidDataException(
-                $"The save has {saved.Count} hyperspace encounters, more than its {world.Settings.MaxHyperspaceEncounters}.");
+                $"The save has {saved.Count} hyperspace encounters, more than {GameSettings.MostHyperspaceEncounters}.");
         var races = world.Story!.Rules.Races;
         foreach (var e in saved)
         {

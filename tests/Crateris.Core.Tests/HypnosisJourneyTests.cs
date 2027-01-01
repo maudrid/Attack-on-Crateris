@@ -69,6 +69,20 @@ public class HypnosisJourneyTests
     private static Gift Units(string from, string to) => new(from, to, 1, new int[ShipHold.Categories], 0);
 
     [ContentFact]
+    public void AJourneysDaysAreTheHostsSetting()
+    {
+        var world = TwoInHyperspace();
+        SetOff(world, "g");
+        world.Clock.NextDay();
+        world.Clock.NextDay();
+        Frames(world, 1);
+        Assert.NotNull(world.Find("g")!.Ship.Journey);
+        world.Change(s => s with { JourneyDays = 2 });
+        Frames(world, 1);
+        Assert.Null(world.Find("g")!.Ship.Journey);
+    }
+
+    [ContentFact]
     public void OnItsJourneyAShipIsOutOfTheWorldForEveryoneElse()
     {
         var world = TwoInHyperspace();
@@ -365,7 +379,7 @@ public class HypnosisJourneyTests
         // The journey's entries by the clock, from its start's frames into the day.
         var clock = new GameClock(2155, 2, 28) { FramesIntoDay = 50 };
         var j = new HypnosisJourney(PetStar, 0, (new GameDate(2155, 2, 28), 50));
-        Assert.Equal((1, false), (j.Entries(clock), j.Over(clock)));
+        Assert.Equal((1, false), (j.Entries(clock), j.Over(clock, HypnosisJourney.Days)));
         clock.NextDay();
         clock.FramesIntoDay = 49;
         Assert.Equal(1, j.Entries(clock));
@@ -376,9 +390,11 @@ public class HypnosisJourneyTests
         for (int i = 0; i < 4; ++i)
             clock.NextDay();
         Assert.Equal((2155, 3, 5), (clock.Year, clock.Month, clock.Day));
-        Assert.Equal((5, true), (j.Entries(clock), j.Over(clock)));
+        Assert.Equal((5, true), (j.Entries(clock), j.Over(clock, HypnosisJourney.Days)));
         clock.FramesIntoDay = 49;
-        Assert.False(j.Over(clock));
+        Assert.False(j.Over(clock, HypnosisJourney.Days));
+        // How many is a setting, which the host may change while a ship is on its way.
+        Assert.Equal((true, false), (j.Over(clock, 4), j.Over(clock, 6)));
         Assert.Throws<ArgumentException>(() => new HypnosisJourney(PetStar, 0));
         Assert.Throws<ArgumentException>(() => new HypnosisJourney(PetStar, 5, (new GameDate(2155, 2, 28), 0)));
     }

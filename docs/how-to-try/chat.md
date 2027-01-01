@@ -34,8 +34,23 @@ A line that starts with `/` is a command, never a message (`docs/plans/online-lo
 | `/bans` | Lists who's banned |
 | `/unban NAME` | Lets them back in |
 | `/allow NAME SIGN` | Gives a player who joins from another computer than before their ship: the chat says when one asks. The sign is the one the player's own screen shows (`K7M2-QXBD-9FGH`; Tab completes it), as a stranger could be asking for the ship too |
-| `/set SETTING VALUE` | Changes a setting of your game while it's played: `advertise on` or `off`, `password WORD` or `none`, `players 3` (1 to 4, you among them; no one is put out), `day 60` (the seconds a day in the game takes, 5 to 3600; not in Super Melee). `/set` alone lists them as they are |
+| `/set SETTING VALUE` | Changes a setting of your game while it's played: `advertise on` or `off`, `password WORD` or `none`, `players 3` (1 to 4, you among them; no one is put out), and in a story game `day 60` (the seconds a day in the game takes, 5 to 3600) and the rules below. `/set` alone lists the settings with their values, and `/set day` says what one is |
 | `/help`, `/help ban` | Lists the commands, or says how one is written. The only one guests have |
+
+The rules of a story game that `/set` changes. The save keeps them, and a game saved before they could be changed has the starting values:
+
+| Setting | What it changes | Values | At the start |
+| --- | --- | --- | --- |
+| `encounters` | The seconds between two rolls for alien ships in hyperspace; fewer seconds bring more ships | 1 to 600 | 5 |
+| `groups` | The most groups of alien ships in hyperspace at once. When you lower it, the groups already there stay | 1 to 64 | 16 |
+| `journey` | The days a ship hypnotised by the Talking Pet is gone, including a ship already on its way | 1 to 15 | 5 |
+| `portal` | The seconds a portal stays open for the others to follow | 1 to 600 | 5 |
+| `arena` | The size of a battle's space each way, as a multiple of UQM's, from the next battle on | 1 to 3, such as `1.5` | 1.5 |
+| `reach` | How close a ship must be to a battle's marker to join the battle, in pixels | 1 to 64 | 8 |
+| `kit PART` | What the escort of a player who is new to the game starts with. Escorts already in the game don't change | `thrusters` 1 to 10, `jets` 1 to 7, `tanks` and `bays` 0 to 15, `guns` 0 to 4, `landers` 0 to 10, `crew` 1 to 50, `fuel` 1 to 760. Tanks, bays and guns share 16 slots, and the tanks must hold the fuel | 2, 2, 1, 1, 1, 1, 20, 10 |
+| `caps PART` | The most of each module an escort may buy. An escort that has more keeps them | `thrusters` 0 to 10, `jets` 0 to 7, `tanks` and `pods` 0 to 15 | 8, 6, 4, 2 |
+
+For example: `/set kit crew 30`, `/set caps pods 3`.
 
 With two guests in (`--name Bob --id guest-2` for the second):
 
@@ -44,7 +59,7 @@ With two guests in (`--name Bob --id guest-2` for the second):
 3. **Ban** one for `1m`: joining again is refused, saying until when; after a minute it isn't. One who has just left can be banned too.
 4. **By address.** From another network the player's internet address is kept out as well, for 7 days at most, so a new id alone doesn't get them in. An address on your own network never is.
 5. **As a guest**, `/kick` says only the host can.
-6. **Set something:** `/set `, and the settings show, each with what it is now; Tab, a space, and its values. `/set day 10` makes the days fly by; a save made then keeps it, and the number of players.
+6. **Set something:** `/set `, and the settings show, each with what it is now; Tab, a space, and its values. `/set day 10` makes the days fly by; a save made then keeps it, as it keeps the number of players and the rules above. `/set kit `, with a space, shows the parts of a new escort's kit; Tab, another space, and the number.
 
 The bans are in `bans.json`, beside the settings (`--settings FILE`: in that file's folder), and hold in Super Melee too, where the host has the same commands but `/allow` (no one's ships are kept there).
 

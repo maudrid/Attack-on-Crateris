@@ -39,6 +39,9 @@ public class DoorTests : IDisposable
         return host;
     }
 
+    // The world's rules (WorldSettingTests), which every story game has.
+    private static readonly string[] WorldSettings = { "encounters", "groups", "journey", "portal", "arena", "reach", "kit", "caps" };
+
     private static Protocol.Hello Bob(string token = "") => new("bob", "Bob", false, 0, token);
 
     // ------------------------------------------------------------ keys
@@ -330,10 +333,10 @@ public class DoorTests : IDisposable
     {
         var host = Story();
         host.Clock = () => _now;
-        Assert.Equal(new[] { "players", "day" }, host.Settings.Select(s => s.Name));
+        Assert.Equal(new[] { "players", "day" }.Concat(WorldSettings), host.Settings.Select(s => s.Name));
         host.HostScreen = new HostScreen(24642, null, Array.Empty<string>(), false, new LobbyUse(LobbyAddress.TryParse("lobby.example.org")), host.Connections.Door);
         host.HostScreen.Press(TextKey.Select);
-        Assert.Equal(new[] { "advertise", "password", "players", "day" }, host.Settings.Select(s => s.Name));
+        Assert.Equal(new[] { "advertise", "password", "players", "day" }.Concat(WorldSettings), host.Settings.Select(s => s.Name));
         // Who may join: what the host screen chooses, there too.
         Assert.Equal("Anyone can see and join your game, and those who do can learn your internet address.", Told(host, "/set advertise on"));
         Assert.Equal("Anyone can see your game. Only those who know the password can join.", Told(host, $"/set password {Word}"));
@@ -408,8 +411,8 @@ public class DoorTests : IDisposable
     {
         var host = Story();
         host.HostScreen = new HostScreen(24642, "InUse", Array.Empty<string>(), false, door: host.Connections.Door, again: true);
-        Assert.Equal(new[] { "day" }, host.Settings.Select(s => s.Name));
-        Assert.Equal("There's no such setting: it's one of day.", Told(host, $"/set password {Word}"));
+        Assert.Equal(new[] { "day" }.Concat(WorldSettings), host.Settings.Select(s => s.Name));
+        Assert.StartsWith("There's no such setting: it's one of day, encounters, ", Told(host, $"/set password {Word}"));
         Assert.Null(host.Connections.Door.Password);
     }
 

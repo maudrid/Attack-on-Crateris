@@ -26,6 +26,9 @@ namespace Crateris.Core.Session;
 public sealed record HostSetting(string Name, string About, string Values, Func<string> Now, IReadOnlyList<(string Text, string? About)> Offers,
     Func<string, string?> Problem, Func<string, IReadOnlyList<string>> Set, Func<string, bool>? Could = null)
 {
+    /// <summary>Whether it's several under one name (<see cref="Group"/>).</summary>
+    public bool HasParts { get; private init; }
+
     /// <summary>One that's on or off.</summary>
     public static HostSetting Switch(string name, string about, Func<bool> now, Func<bool, IReadOnlyList<string>> set) =>
         new(name, about, "on|off", () => now() ? "on" : "off", new[] { ("on", (string?)null), ("off", null) },
@@ -43,6 +46,49 @@ public sealed record HostSetting(string Name, string About, string Values, Func<
         return new(name, about, $"{least}-{most}", now, new[] { (start.ToString(CultureInfo.InvariantCulture), (string?)$"as it starts; {least} to {most}") },
             typed => Read(typed) is null ? $"It's written /set {name} and a whole number from {least} to {most}." : null, typed => set(Read(typed)!.Value),
             typed => Upto(typed) is not null);   // (too few may be a number's first digits)
+    }
+
+    /// <summary>A number that may have up to two digits after its point.</summary>
+    /// <param name="start">What a new game has.</param>
+    public static HostSetting Decimal(string name, string about, double least, double most, double start, Func<string> now, Func<double, IReadOnlyList<string>> set)
+    {
+        static string Said(double n) => n.ToString("0.##", CultureInfo.InvariantCulture);
+        double? Upto(string typed)
+        {
+            int point = typed.IndexOf('.'), digits = point < 0 ? 0 : typed.Length - 1 - point;
+            return point != 0 && digits <= 2 && double.TryParse(typed, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out double n) && n <= most ? n : null;
+        }
+        double? Read(string typed) => Upto(typed) is { } n && n >= least ? n : null;
+        return new(name, about, $"{Said(least)}-{Said(most)}", now, new[] { (Said(start), (string?)$"as it starts; {Said(least)} to {Said(most)}") },
+            typed => Read(typed) is null ? $"It's written /set {name} and a number from {Said(least)} to {Said(most)}, {Said(start)} say." : null, typed => set(Read(typed)!.Value),
+            typed => Upto(typed) is not null);
+    }
+
+    /// <summary>
+    /// Several under one name, each written after it: <c>/set kit crew 30</c>.
+    /// A part's own <see cref="Name"/> is the whole of it, <c>kit crew</c>.
+    /// </summary>
+    public static HostSetting Group(string name, string about, IReadOnlyList<HostSetting> parts)
+    {
+        string Short(HostSetting part) => part.Name[(name.Length + 1)..];
+        // The part that's typed, and what's typed after it (null: not even a space).
+        (HostSetting? Part, string? After) Read(string typed)
+        {
+            int space = typed.IndexOf(' ');
+            string first = space < 0 ? typed : typed[..space];
+            return (parts.FirstOrDefault(p => Short(p).Equals(first, StringComparison.OrdinalIgnoreCase)), space < 0 ? null : typed[space..].TrimStart());
+        }
+        return new(name, about, "PART NUMBER", () => string.Join(", ", parts.Select(p => $"{Short(p)} {p.Now()}")),
+            parts.Select(p => (Short(p), (string?)$"{p.Now()}: {p.About}"))
+                .Concat(parts.SelectMany(p => p.Offers.Select(o => ($"{Short(p)} {o.Text}", o.About)))).ToList(),
+            typed => Read(typed) is ({ } part, var rest) ? part.Problem(rest ?? "")
+                : $"It's written /set {name} PART NUMBER, the part one of {string.Join(", ", parts.Select(Short))}.",
+            typed =>
+            {
+                var (part, rest) = Read(typed);   // (Problem has found nothing wrong)
+                return part!.Set(rest!);
+            },
+            typed => Read(typed) is ({ } part, { } rest) && (rest.Length == 0 || part.Could?.Invoke(rest) == true)) { HasParts = true };
     }
 
     /// <summary>How many players may be in the game, the host with them: no more than a game is made for (docs/design.md).</summary>

@@ -110,14 +110,14 @@ public sealed partial class HostSession : IHosted
 
     public IReadOnlyList<HostSetting> Settings => (HostScreen?.Settings(AtScreen) ?? Array.Empty<HostSetting>()).Concat(new[]
     {
-        HostSetting.Players(() => World.Settings.MaxPlayers, () => Guests + 1, most => World.Change(maxPlayers: most)),
+        HostSetting.Players(() => World.Settings.MaxPlayers, () => Guests + 1, most => World.Change(s => s with { MaxPlayers = most })),
         HostSetting.Number("day", "how many seconds a day in the game takes", ShortestDay, LongestDay, (int)new GameSettings().SecondsPerGameDay,
             () => World.Settings.SecondsPerGameDay.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture), seconds =>
             {
-                World.Change(secondsPerDay: seconds);
+                World.Change(s => s with { SecondsPerGameDay = seconds });
                 return new[] { $"A day in the game takes {seconds} seconds now." };
             }),
-    }).Where(s => s.Name != "players" || HostScreen?.ServerProblem is null).ToList();   // (friends can't join then)
+    }).Concat(WorldSettings()).Where(s => s.Name != "players" || HostScreen?.ServerProblem is null).ToList();   // (friends can't join then)
 
     public LobbyGame? Listed => World.GameOver ? null
         : new LobbyGame(LobbyGame.NameOf(World.Host.Name), GameMode.Story, World.Clock.Year, Guests + 1, Math.Max(World.Settings.MaxPlayers, Guests + 1), _connections.Door.Password is not null, Version);
@@ -2047,7 +2047,7 @@ public sealed partial class HostSession : IHosted
             {
                 GameWorld.JourneyNews.Began => $"{player}'s captain is hypnotised by the Talking Pet: their screen fades to black",
                 GameWorld.JourneyNews.Gone => $"{player}'s ship sets off for the Ur-Quan: gone from every other screen for "
-                                              + $"{HypnosisJourney.Days} days, the clock running on",
+                                              + $"{World.Settings.JourneyDays} days, the clock running on",
                 GameWorld.JourneyNews.Undocked => $"{player}'s escort undocks from the flagship at the Ur-Quan, at "
                                                   + $"{f.UniverseX / 10.0:0.0} : {f.UniverseY / 10.0:0.0}",
                 _ => $"{player}'s ship comes out at the Ur-Quan at {f.UniverseX / 10.0:0.0} : {f.UniverseY / 10.0:0.0}, "

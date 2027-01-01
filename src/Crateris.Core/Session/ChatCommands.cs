@@ -113,7 +113,7 @@ public sealed class ChatCommands
                 w => new(_host!.Allow((string)w[0]!, (string?)w[1]), StayOpen: w[1] is null)),
             new("set", "changes a setting of your game, or lists them.", "/set advertise on, or /set for all of them", false,
                 new Word[] { new SettingWord(() => _host!.Settings), new ValueWord() },
-                w => (HostSetting?)w[0] is not { } setting ? new(_host!.Settings is { Count: > 0 } known ? known.Select(Shown).ToList() : new[] { NothingToSet }, StayOpen: true)
+                w => (HostSetting?)w[0] is not { } setting ? new(_host!.Settings is { Count: > 0 } known ? Listed(known) : new[] { NothingToSet }, StayOpen: true)
                     : (string?)w[1] is { } value ? new(setting.Set(value)) : new(new[] { Shown(setting) })),
             new("help", "lists the commands, or says how one is written.", "/help, or /help COMMAND for one of them", true, new Word[] { new CommandWord(this) },
                 w => new(Help((string?)w[0]), StayOpen: true)),
@@ -175,7 +175,7 @@ public sealed class ChatCommands
         var command = Find(name)!;
         var said = new List<string> { $"{command.Usage}: {command.About}", $"For example: {command.Example}." };
         if (command.Words is [SettingWord, ..])
-            said.AddRange(_host!.Settings.Select(Shown));
+            said.AddRange(Listed(_host!.Settings));
         return said;
     }
 
@@ -187,6 +187,13 @@ public sealed class ChatCommands
 
     // A setting, what it is now and how it's written.
     private static string Shown(HostSetting s) => $"{s.Name} {s.Values}: {s.About}. Now: {s.Now()}.";
+
+    // All of them as they are, in few enough lines for the chat (PlayerChat.MostShownOpen): those of one value together,
+    // then each that has parts. What one is, its choice says as it's typed, and /set and its name.
+    private static IReadOnlyList<string> Listed(IReadOnlyList<HostSetting> all) => all.Count == 0 ? Array.Empty<string>()
+        : new[] { string.Join(", ", all.Where(s => !s.HasParts).Select(s => $"{s.Name} {s.Now()}")) + "." }
+            .Concat(all.Where(s => s.HasParts).Select(s => $"{s.Name}: {s.Now()}."))
+            .Append($"{Mark}set and a setting's name says what it is, and with a value after it changes it.").ToList();
 
     private IReadOnlyList<string> BansPage(int page)
     {
@@ -406,7 +413,8 @@ public sealed class ChatCommands
         public override Word After(IReadOnlyList<object?> before) => new ValueWord((HostSetting?)before[^1]);
 
         public override IEnumerable<(string, string?)> Offers(string typed) =>
-            (Of?.Offers ?? Array.Empty<(string, string?)>()).Where(o => o.Item1.StartsWith(typed, StringComparison.OrdinalIgnoreCase));
+            (Of?.Offers ?? Array.Empty<(string, string?)>()).Where(o => o.Item1.StartsWith(typed, StringComparison.OrdinalIgnoreCase)
+                && o.Item1.IndexOf(' ', typed.Length) < 0);   // (a part's number once the part is typed)
 
         public override bool Could(string typed) => Of?.Could?.Invoke(typed) == true;
 

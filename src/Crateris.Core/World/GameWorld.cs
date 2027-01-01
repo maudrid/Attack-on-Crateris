@@ -177,13 +177,37 @@ public sealed partial class GameWorld
 
     public GameSettings Settings { get; private set; }
 
-    /// <summary>Changes the settings while the game is played (the host's <c>/set</c>): the save has them from then on. Only those read anew each time may be: the clock's day and the most players.</summary>
-    public void Change(int? maxPlayers = null, double? secondsPerDay = null)
+    /// <summary>
+    /// Changes the settings while the game is played (the host's
+    /// <c>/set</c>): the save has them from then on. Most are read anew each
+    /// time; the two that are kept elsewhere, the cap on hyperspace's groups
+    /// and the escorts' caps in an outfitting screen that's open, follow
+    /// here. Not the input delay, which each guest is given as they join.
+    /// Throws for settings out of range, changing nothing.
+    /// </summary>
+    public void Change(Func<GameSettings, GameSettings> change)
     {
-        var changed = Settings with { MaxPlayers = maxPlayers ?? Settings.MaxPlayers, SecondsPerGameDay = secondsPerDay ?? Settings.SecondsPerGameDay };
-        changed.CheckNumbers();
-        Settings = changed;
+        var (was, now) = (Settings, change(Settings));
+        if (now.InputDelayFrames != was.InputDelayFrames)
+            throw new ArgumentException("the input delay can't change while the game is played", nameof(change));
+        now.CheckNumbers();
+        now.CheckEscorts();
+        now.CheckBattle();
+        now.CheckEncounters();
+        now.CheckPortal();
+        Settings = now;
+        if (_encounters is { } encounters)
+            encounters.Cap = now.MaxHyperspaceEncounters;
+        if (now.EscortCaps != was.EscortCaps)
+            foreach (var player in Players)
+                if (!player.IsHost && player.Ship.Visit?.Menu is { Outfit: { } outfit } menu)
+                {
+                    outfit.Recap(now.EscortCaps);
+                    if (menu.Screen == Starbase.StarbaseScreen.Outfit)
+                        menu.RedrawNext();   // the slots plated over, and the caps its screen says
+                }
     }
+
     public GameClock Clock { get; }
     public long Frame { get; private set; }
 
@@ -415,20 +439,10 @@ public sealed partial class GameWorld
     {
         if ((systems is null) != (shapes is null))
             throw new ArgumentException("systems and the sprites' shapes go together");
-        // A guest's escort is made from it: its hold, and its slots with room for everything.
-        ShipHold.Check(settings.EscortLoadout);
-        try
-        {
-            _ = ShipModules.FromLoadout(ShipKind.Escort, settings.EscortLoadout);
-        }
-        catch (ArgumentException e) when (e is not ArgumentOutOfRangeException)
-        {
-            throw new ArgumentOutOfRangeException(nameof(settings), e.Message);
-        }
+        settings.CheckEscorts();
         settings.CheckBattle();
         settings.CheckEncounters();
         settings.CheckPortal();
-        (settings.EscortCaps ?? throw new ArgumentNullException(nameof(settings), "no escort caps")).Check();
         Settings = settings;
         Clock = clock;
         Frame = frame;
