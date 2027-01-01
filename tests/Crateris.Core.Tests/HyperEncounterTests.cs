@@ -460,6 +460,25 @@ public class HyperEncounterTests
     }
 
     [Fact]
+    public void HowOftenTheyRollChangesAsTheGameIsPlayed()
+    {
+        var world = Players(null, ("a", 5800, 6100));
+        world.EncounterRaces = new HashSet<string>();
+        int Rolls(int seconds)
+        {
+            int before = world.HyperspaceEncounterRollCount;
+            for (int i = 0; i < seconds * GameClock.FramesPerSecond; ++i)
+                world.Step();
+            return world.HyperspaceEncounterRollCount - before;
+        }
+        Assert.Equal(4, Rolls(20));
+        world.Change(s => s with { SecondsPerEncounterRoll = 2 });
+        Assert.Equal(10, Rolls(20));
+        world.Change(s => s with { SecondsPerEncounterRoll = 10 });
+        Assert.Equal(2, Rolls(20));
+    }
+
+    [Fact]
     public void TheCapChangesAsTheGameIsPlayedAndTheGroupsThereStay()
     {
         var world = Players(new GameSettings { MaxHyperspaceEncounters = 2 }, ("a", 5800, 6100), ("b", 6000, 6300));

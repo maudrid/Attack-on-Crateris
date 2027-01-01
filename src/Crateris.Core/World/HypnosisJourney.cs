@@ -93,8 +93,13 @@ public sealed class HypnosisJourney
         return c > 0 || c == 0 && clock.FramesIntoDay >= frames;
     }
 
-    /// <summary>How many of the captain's log's entries are shown at the clock's now (none during the fade).</summary>
-    public int Entries(GameClock clock) => CaptainsLog.Entries.Count(e => Reached(clock, e.Day));
+    /// <summary>
+    /// How many of the captain's log's entries are shown at the clock's now
+    /// (none during the fade), on a journey of <paramref name="days"/>: their
+    /// days, written for one of <see cref="Days"/>, are spread over it, so
+    /// all of them show before its end, several at once on a shorter one.
+    /// </summary>
+    public int Entries(GameClock clock, int days) => CaptainsLog.Entries.Count(e => Reached(clock, e.Day * days / Days));
 
     /// <summary>Whether its days (<see cref="GameSettings.JourneyDays"/>) have passed on the clock.</summary>
     public bool Over(GameClock clock, int days) => Reached(clock, days);

@@ -263,9 +263,10 @@ Codes first (items 1 to 4), then the list (5 and 6), then `/set` and the documen
 10. **The world's rules in `/set` (S to M).** Built (2027-01-01, the owner: "all the `/set` commands"): `encounters`, `groups`, `journey`, `portal`, `arena`, `reach`, and two with parts, `kit` (a new escort's) and `caps` (what an escort may buy), in a story game. `HostSession.Settings.cs` (the settings), `HostSetting.Decimal` and `HostSetting.Group` (a setting with parts, `/set kit crew 30`), `GameWorld.Change` (checks all of the settings, and passes the two that are kept elsewhere on: the cap on groups, and the caps of an outfitting screen that is open).
    - The Talking Pet's journey was a constant and is now a setting (`GameSettings.JourneyDays`). The save stays version 22: a save without it has the 5 days.
    - A save may hold more groups than its cap, as the host can lower the cap with the groups there. Before, such a save was refused.
-   - `/set` alone lists the settings' names and values in a few lines, because the chat shows only ten messages; `/set NAME` says what one is.
+   - A change applies to a journey under way, whose captain's log is spread over its length, but not to a battle or a portal that is already closing. A ship that a longer `reach` takes in doesn't join the battle by it: it has to fly out and come back.
+   - `/set` alone lists the settings' names and values in a few lines, because the chat shows only ten messages; `/set NAME`, or `/set kit PART`, says what one is.
    - Not offered: the input delay (agreed with each guest as they join), the most objects in a battle (a technical limit), and a new escort's name (its player can change it).
-   - Tests: `WorldSettingTests`, `CommandTests`, `DoorTests`, `StarbaseTests`, `HyperEncounterTests`, `HypnosisJourneyTests`.
+   - Tests: `WorldSettingTests`, `CommandTests`, `DoorTests`, `StarbaseTests`, `HyperEncounterTests`, `HypnosisJourneyTests`, `WorldBattleTests`, `QuasiSpaceTests`.
 
 ## The trial's results (item 1, 2026-12-30)
 

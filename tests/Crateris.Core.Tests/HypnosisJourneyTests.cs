@@ -379,22 +379,32 @@ public class HypnosisJourneyTests
         // The journey's entries by the clock, from its start's frames into the day.
         var clock = new GameClock(2155, 2, 28) { FramesIntoDay = 50 };
         var j = new HypnosisJourney(PetStar, 0, (new GameDate(2155, 2, 28), 50));
-        Assert.Equal((1, false), (j.Entries(clock), j.Over(clock, HypnosisJourney.Days)));
+        Assert.Equal((1, false), (j.Entries(clock, HypnosisJourney.Days), j.Over(clock, HypnosisJourney.Days)));
         clock.NextDay();
         clock.FramesIntoDay = 49;
-        Assert.Equal(1, j.Entries(clock));
+        Assert.Equal(1, j.Entries(clock, HypnosisJourney.Days));
         clock.FramesIntoDay = 50;
-        Assert.Equal(2, j.Entries(clock));
+        Assert.Equal(2, j.Entries(clock, HypnosisJourney.Days));
         // 5 days, not UQM's LOST_DAYS 15 (the owner's decision of 2026-11-29).
         Assert.Equal(5, HypnosisJourney.Days);
         for (int i = 0; i < 4; ++i)
             clock.NextDay();
         Assert.Equal((2155, 3, 5), (clock.Year, clock.Month, clock.Day));
-        Assert.Equal((5, true), (j.Entries(clock), j.Over(clock, HypnosisJourney.Days)));
+        Assert.Equal((5, true), (j.Entries(clock, HypnosisJourney.Days), j.Over(clock, HypnosisJourney.Days)));
         clock.FramesIntoDay = 49;
         Assert.False(j.Over(clock, HypnosisJourney.Days));
         // How many is a setting, which the host may change while a ship is on its way.
         Assert.Equal((true, false), (j.Over(clock, 4), j.Over(clock, 6)));
+        // On a journey of another length the entries are spread over it, and all show before its end.
+        int[] Shown(int days) => Enumerable.Range(0, days + 1).Select(d =>
+        {
+            var at = new GameDate(2155, 2, 28).Plus(d);
+            return j.Entries(new GameClock(at.Year, at.Month, at.Day) { FramesIntoDay = 50 }, days);
+        }).ToArray();
+        Assert.Equal(new[] { 1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 4, 5, 5, 5, 5 }, Shown(15));
+        Assert.Equal(new[] { 1, 2, 3, 4, 5, 5 }, Shown(5));
+        Assert.Equal(new[] { 2, 4, 5, 5 }, Shown(3));
+        Assert.Equal(new[] { 5, 5 }, Shown(1));
         Assert.Throws<ArgumentException>(() => new HypnosisJourney(PetStar, 0));
         Assert.Throws<ArgumentException>(() => new HypnosisJourney(PetStar, 5, (new GameDate(2155, 2, 28), 0)));
     }

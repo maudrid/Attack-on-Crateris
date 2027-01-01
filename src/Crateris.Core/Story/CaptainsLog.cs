@@ -11,8 +11,9 @@ namespace Crateris.Core.Story;
 /// <summary>
 /// The hypnotised captain's log (the owner's decision of 2026-11-29, stage
 /// 3c item 10): what the hypnotised player's screen shows while their ship
-/// is on its 5 days' journey to the Ur-Quan, an entry each game day,
-/// each added below the ones before, so they see time pass and don't think
+/// is on its journey to the Ur-Quan, an entry each game day on the usual
+/// 5 days' journey and spread over one of another length
+/// (<see cref="World.HypnosisJourney.Entries"/>), each added below the ones before, so they see time pass and don't think
 /// the game has stopped. The owner's words, kept here alone so they can be
 /// reworded: the date is scrambled (▒, which a screen whose font can't draw
 /// it shows as the closest it can), the last entry the Ur-Quan's call,
@@ -20,7 +21,7 @@ namespace Crateris.Core.Story;
 /// </summary>
 public static class CaptainsLog
 {
-    /// <summary>One entry: the journey's day it's added on (from the fade's end), its text, and whether it's shown faint.</summary>
+    /// <summary>One entry: the day it's added on in a journey of <see cref="World.HypnosisJourney.Days"/> (from the fade's end), its text, and whether it's shown faint.</summary>
     public sealed record Entry(int Day, string Text, bool Faint = false);
 
     /// <summary>The scrambled date's character (U+2592 MEDIUM SHADE).</summary>

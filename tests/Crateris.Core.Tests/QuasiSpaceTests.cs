@@ -471,12 +471,30 @@ public class QuasiSpaceGameTests
         FlyUntil(world, "h", s => s.InQuasiSpace && s.Entry is null);
         // Gone through: it stays open for the others the setting's seconds, and a friend close by follows.
         Assert.NotNull(portal.ClosingFrames);
+        // A change of the setting is for the portals after it (`/set portal`).
+        int? closing = portal.ClosingFrames;
+        world.Change(s => s with { PortalCloseSeconds = 600 });
+        Assert.Equal(closing, portal.ClosingFrames);
+        world.Change(s => s with { PortalCloseSeconds = 5 });
         FlyUntil(world, "g1", s => s.InQuasiSpace, frames: 100);
         Assert.Equal((StarMap.QuasiPortalX, StarMap.QuasiPortalY), (world.Find("g1")!.Ship.Flight.UniverseX, world.Find("g1")!.Ship.Flight.UniverseY));
         Frames(world, (int)(world.Settings.PortalCloseSeconds * GameClock.FramesPerSecond) + 2);
         Assert.Null(world.Host.Ship.Portal);
         // Nobody else's portal: the far guest never had one.
         Assert.Null(world.Find("g2")!.Ship.Portal);
+    }
+
+    [ContentFact]
+    public void APortalStaysOpenForTheSecondsTheHostHasSet()
+    {
+        var world = NewGame();
+        world.Story!.Set("PORTAL_SPAWNER_ON_SHIP", 1);
+        world.Change(s => s with { PortalCloseSeconds = 20 });
+        Put(world, "h", 3000, 3000);
+        int spawner = world.Story.Rules.Devices.All.Single(d => d.Name == "PORTAL_SPAWNER_DEVICE").Id;
+        Assert.Equal(DeviceOutcome.Portal, world.UseDevice("h", spawner));
+        FlyUntil(world, "h", s => s.Portal is { ClosingFrames: not null });
+        Assert.InRange(world.Host.Ship.Portal!.ClosingFrames!.Value, 20 * GameClock.FramesPerSecond - 2, 20 * GameClock.FramesPerSecond);
     }
 
     [ContentFact]

@@ -114,7 +114,7 @@ public sealed class ChatCommands
             new("set", "changes a setting of your game, or lists them.", "/set advertise on, or /set for all of them", false,
                 new Word[] { new SettingWord(() => _host!.Settings), new ValueWord() },
                 w => (HostSetting?)w[0] is not { } setting ? new(_host!.Settings is { Count: > 0 } known ? Listed(known) : new[] { NothingToSet }, StayOpen: true)
-                    : (string?)w[1] is { } value ? new(setting.Set(value)) : new(new[] { Shown(setting) })),
+                    : (string?)w[1] is { } value ? new(setting.Set(value)) : new(new[] { setting.Line })),
             new("help", "lists the commands, or says how one is written.", "/help, or /help COMMAND for one of them", true, new Word[] { new CommandWord(this) },
                 w => new(Help((string?)w[0]), StayOpen: true)),
         };
@@ -184,9 +184,6 @@ public sealed class ChatCommands
         $"There's no {(name.All(char.IsLetter) ? $"command {Mark}{Quoted(name)}" : "such command")}. {Mark}help lists them.";
 
     private const string NothingToSet = "There's nothing to set: friends can't join this game.";
-
-    // A setting, what it is now and how it's written.
-    private static string Shown(HostSetting s) => $"{s.Name} {s.Values}: {s.About}. Now: {s.Now()}.";
 
     // All of them as they are, in few enough lines for the chat (PlayerChat.MostShownOpen): those of one value together,
     // then each that has parts. What one is, its choice says as it's typed, and /set and its name.

@@ -39,9 +39,9 @@ public class WorldSettingTests
         Assert.Equal("Alien ships may come in hyperspace every 1 second now.", Told("/set encounters 1"));
         Assert.Equal("Up to 30 groups of alien ships may be in hyperspace now.", Told("/set groups 30"));
         Assert.Equal("A hypnotised ship is gone for 15 days now.", Told("/set journey 15"));
-        Assert.Equal("A portal stays open for 20 seconds after its ship now.", Told("/set portal 20"));
+        Assert.Equal("A portal stays open for 20 seconds after a ship goes through now.", Told("/set portal 20"));
         Assert.Equal("The next battle's space is 2.25 times UQM's each way.", Told("/set arena 2.25"));
-        Assert.Equal("A ship joins a battle from 12 pixels away now.", Told("/set reach 12"));
+        Assert.Equal("A ship reaches a battle or a wreck from 12 pixels away now.", Told("/set reach 12"));
         Assert.Equal("An escort may buy fusion thrusters up to 10 now. One that has more keeps them.", Told("/set caps thrusters 10"));
         foreach (string line in new[] { "jets 7", "tanks 0", "pods 3" })
             Told($"/set caps {line}");
@@ -73,7 +73,6 @@ public class WorldSettingTests
     [InlineData("arena .", "arena and a number from 1 to 3, 1.5 say.")]
     [InlineData("reach 65", "reach and a whole number from 1 to 64.")]
     [InlineData("caps jets 8", "caps jets and a whole number from 0 to 7.")]
-    [InlineData("caps jets", "caps jets and a whole number from 0 to 7.")]
     [InlineData("caps bays 3", "caps PART NUMBER, the part one of thrusters, jets, tanks, pods.")]
     [InlineData("kit 3", "kit PART NUMBER, the part one of thrusters, jets, tanks, bays, guns, landers, crew, fuel.")]
     [InlineData("kit thrusters 0", "kit thrusters and a whole number from 1 to 10.")]
@@ -115,6 +114,8 @@ public class WorldSettingTests
         }, all.Lines);
         Assert.True(new ChatCommands(_host).Run("/help set").Lines.Count <= PlayerChat.MostShownOpen);
         Assert.Equal("caps PART NUMBER: the most of each module an escort may buy. Now: thrusters 8, jets 6, tanks 4, pods 2.", Told("/set caps"));
+        Assert.Equal("kit crew 1-50: a new escort's crew, and its room for crew without crew pods. Now: 20.", Told("/set kit crew"));
+        Assert.Equal("caps jets 0-7: the most turning jets. Now: 6.", Told("/set caps JETS "));
         // None is cut short by the chat, nor what's wrong with one.
         foreach (var setting in _host.Settings)
             foreach (string line in new[] { Told($"/set {setting.Name}"), setting.Name == "players" ? "" : Told($"/set {setting.Name} x") })

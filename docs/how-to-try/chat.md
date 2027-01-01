@@ -43,10 +43,10 @@ The rules of a story game that `/set` changes. The save keeps them, and a game s
 | --- | --- | --- | --- |
 | `encounters` | The seconds between two rolls for alien ships in hyperspace; fewer seconds bring more ships | 1 to 600 | 5 |
 | `groups` | The most groups of alien ships in hyperspace at once. When you lower it, the groups already there stay | 1 to 64 | 16 |
-| `journey` | The days a ship hypnotised by the Talking Pet is gone, including a ship already on its way | 1 to 15 | 5 |
-| `portal` | The seconds a portal stays open for the others to follow | 1 to 600 | 5 |
+| `journey` | The days a ship hypnotised by the Talking Pet is gone, including a ship already on its way. The captain's log is spread over them | 1 to 15 | 5 |
+| `portal` | The seconds a portal stays open for the others to follow. One that is already closing keeps its time | 1 to 600 | 5 |
 | `arena` | The size of a battle's space each way, as a multiple of UQM's, from the next battle on | 1 to 3, such as `1.5` | 1.5 |
-| `reach` | How close a ship must be to a battle's marker to join the battle, in pixels | 1 to 64 | 8 |
+| `reach` | How close a ship must fly to a battle's marker to join the battle, or to a wreck to rescue its crew, in pixels. A ship that a longer reach takes in must fly out and come back | 1 to 64 | 8 |
 | `kit PART` | What the escort of a player who is new to the game starts with. Escorts already in the game don't change | `thrusters` 1 to 10, `jets` 1 to 7, `tanks` and `bays` 0 to 15, `guns` 0 to 4, `landers` 0 to 10, `crew` 1 to 50, `fuel` 1 to 760. Tanks, bays and guns share 16 slots, and the tanks must hold the fuel | 2, 2, 1, 1, 1, 1, 20, 10 |
 | `caps PART` | The most of each module an escort may buy. An escort that has more keeps them | `thrusters` 0 to 10, `jets` 0 to 7, `tanks` and `pods` 0 to 15 | 8, 6, 4, 2 |
 

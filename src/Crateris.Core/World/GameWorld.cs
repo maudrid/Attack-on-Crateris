@@ -180,9 +180,10 @@ public sealed partial class GameWorld
     /// <summary>
     /// Changes the settings while the game is played (the host's
     /// <c>/set</c>): the save has them from then on. Most are read anew each
-    /// time; the two that are kept elsewhere, the cap on hyperspace's groups
-    /// and the escorts' caps in an outfitting screen that's open, follow
-    /// here. Not the input delay, which each guest is given as they join.
+    /// time. Two are also kept elsewhere and are changed there too: the cap
+    /// on hyperspace's groups, and the escorts' caps in an open outfitting
+    /// screen. A battle and a portal that is closing keep what they began
+    /// with. The input delay can't change: each guest gets it on joining.
     /// Throws for settings out of range, changing nothing.
     /// </summary>
     public void Change(Func<GameSettings, GameSettings> change)
@@ -198,6 +199,8 @@ public sealed partial class GameWorld
         Settings = now;
         if (_encounters is { } encounters)
             encounters.Cap = now.MaxHyperspaceEncounters;
+        if (now.BattleMarkerReach > was.BattleMarkerReach)
+            ReachGrew();
         if (now.EscortCaps != was.EscortCaps)
             foreach (var player in Players)
                 if (!player.IsHost && player.Ship.Visit?.Menu is { Outfit: { } outfit } menu)

@@ -23,7 +23,7 @@ namespace Crateris.Core.Session;
 /// </summary>
 public sealed partial class HostSession
 {
-    /// <summary>The most seconds between two rolls for alien ships, and a portal may stay open, that the chat takes.</summary>
+    /// <summary>The longest time the chat accepts between two rolls for alien ships, and for a portal to stay open, in seconds.</summary>
     public const int LongestRoll = 600, LongestPortal = (int)GameSettings.MostPortalCloseSeconds;
 
     /// <summary>The most crew a new escort may be set to start with: a crew pod's.</summary>
@@ -37,7 +37,7 @@ public sealed partial class HostSession
         static string Counted(int n, string what) => $"{n} {what}{(n == 1 ? "" : "s")}";
         return new[]
         {
-            HostSetting.Number("encounters", "seconds between two rolls for alien ships in hyperspace; fewer, more ships", 1, LongestRoll, (int)Starts.SecondsPerEncounterRoll,
+            HostSetting.Number("encounters", "the seconds between two rolls for alien ships in hyperspace; fewer seconds bring more ships", 1, LongestRoll, (int)Starts.SecondsPerEncounterRoll,
                 () => Said(World.Settings.SecondsPerEncounterRoll), n => Done(s => s with { SecondsPerEncounterRoll = n }, $"Alien ships may come in hyperspace every {Counted(n, "second")} now.")),
             HostSetting.Number("groups", "the most groups of alien ships in hyperspace at once", 1, GameSettings.MostHyperspaceEncounters, Starts.MaxHyperspaceEncounters,
                 () => $"{World.Settings.MaxHyperspaceEncounters}", n => Done(s => s with { MaxHyperspaceEncounters = n }, $"Up to {Counted(n, "group")} of alien ships may be in hyperspace now."
@@ -45,21 +45,21 @@ public sealed partial class HostSession
             HostSetting.Number("journey", "how many days a ship the Talking Pet hypnotises is gone", 1, GameSettings.MostJourneyDays, Starts.JourneyDays,
                 () => $"{World.Settings.JourneyDays}", n => Done(s => s with { JourneyDays = n }, $"A hypnotised ship is gone for {Counted(n, "day")} now.")),
             HostSetting.Number("portal", "how many seconds a portal stays open for the others to follow", 1, LongestPortal, (int)Starts.PortalCloseSeconds,
-                () => Said(World.Settings.PortalCloseSeconds), n => Done(s => s with { PortalCloseSeconds = n }, $"A portal stays open for {Counted(n, "second")} after its ship now.")),
+                () => Said(World.Settings.PortalCloseSeconds), n => Done(s => s with { PortalCloseSeconds = n }, $"A portal stays open for {Counted(n, "second")} after a ship goes through now.")),
             HostSetting.Decimal("arena", "how many times UQM's size a battle's space is, each way", 1, Combat.ArenaSize.MaxScale, Starts.BattleArenaScale,
                 () => Said(World.Settings.BattleArenaScale), n => Done(s => s with { BattleArenaScale = n }, $"The next battle's space is {Said(n)} times UQM's each way.")),
-            HostSetting.Number("reach", "how near a battle or a wreck a ship must be to join it, in pixels", 1, GameSettings.MostBattleMarkerReach, Starts.BattleMarkerReach,
-                () => $"{World.Settings.BattleMarkerReach}", n => Done(s => s with { BattleMarkerReach = n }, $"A ship joins a battle from {Counted(n, "pixel")} away now.")),
+            HostSetting.Number("reach", "how close to a battle or a wreck a ship must fly to join or rescue, in pixels", 1, GameSettings.MostBattleMarkerReach, Starts.BattleMarkerReach,
+                () => $"{World.Settings.BattleMarkerReach}", n => Done(s => s with { BattleMarkerReach = n }, $"A ship reaches a battle or a wreck from {Counted(n, "pixel")} away now.")),
             HostSetting.Group("kit", "what the escort of a player who's new to the game starts with", new[]
             {
-                Kit("thrusters", "its fusion thrusters", 1, ShipModules.DriveSlotCount - 1, k => k.Thrusters, (k, n) => k with { Thrusters = n }),
-                Kit("jets", "its turning jets", 1, ShipModules.JetSlotCount - 1, k => k.Jets, (k, n) => k with { Jets = n }),
-                Kit("tanks", "its fuel tanks", 0, ShipModules.ModuleSlotCount - 1, k => k.FuelTanks, (k, n) => k with { FuelTanks = n }),
-                Kit("bays", "its storage bays", 0, ShipModules.ModuleSlotCount - 1, k => k.StorageBays, (k, n) => k with { StorageBays = n }),
-                Kit("guns", "its guns", 0, ShipModules.WeaponSlots.Count, k => k.Guns, (k, n) => k with { Guns = n }),
-                Kit("landers", "its landers", 0, ShipHold.MaxLanders, k => k.Landers, (k, n) => k with { Landers = n }),
-                Kit("crew", "its crew, and its room for crew without crew pods", 1, MostKitCrew, k => k.Crew, (k, n) => k with { Crew = n, CrewCapacity = n }),
-                Kit("fuel", "its fuel", 1, (int)(Fuel.TankCapacity(ShipModules.ModuleSlotCount - 1) / Fuel.Scale), k => (int)(k.Fuel / Fuel.Scale), (k, n) => k with { Fuel = (uint)n * Fuel.Scale }),
+                Kit("thrusters", "a new escort's fusion thrusters", 1, ShipModules.DriveSlotCount - 1, k => k.Thrusters, (k, n) => k with { Thrusters = n }),
+                Kit("jets", "a new escort's turning jets", 1, ShipModules.JetSlotCount - 1, k => k.Jets, (k, n) => k with { Jets = n }),
+                Kit("tanks", "a new escort's fuel tanks", 0, ShipModules.ModuleSlotCount - 1, k => k.FuelTanks, (k, n) => k with { FuelTanks = n }),
+                Kit("bays", "a new escort's storage bays", 0, ShipModules.ModuleSlotCount - 1, k => k.StorageBays, (k, n) => k with { StorageBays = n }),
+                Kit("guns", "a new escort's guns", 0, ShipModules.WeaponSlots.Count, k => k.Guns, (k, n) => k with { Guns = n }),
+                Kit("landers", "a new escort's landers", 0, ShipHold.MaxLanders, k => k.Landers, (k, n) => k with { Landers = n }),
+                Kit("crew", "a new escort's crew, and its room for crew without crew pods", 1, MostKitCrew, k => k.Crew, (k, n) => k with { Crew = n, CrewCapacity = n }),
+                Kit("fuel", "a new escort's fuel", 1, (int)(Fuel.TankCapacity(ShipModules.ModuleSlotCount - 1) / Fuel.Scale), k => (int)(k.Fuel / Fuel.Scale), (k, n) => k with { Fuel = (uint)n * Fuel.Scale }),
             }),
             HostSetting.Group("caps", "the most of each module an escort may buy", new[]
             {

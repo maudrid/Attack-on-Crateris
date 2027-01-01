@@ -286,8 +286,8 @@ public sealed partial class GameWorld
     /// </summary>
     public int? JourneyEntries(string id) =>
         Find(id)?.Ship is not { } ship ? null
-        : ship.Journey is { } j ? j.Entries(Clock)
-        : ship.Aboard ? Host.Ship.Journey?.Entries(Clock) ?? 0   // a new guest aboard: the host's log
+        : ship.Journey is { } j ? j.Entries(Clock, Settings.JourneyDays)
+        : ship.Aboard ? Host.Ship.Journey?.Entries(Clock, Settings.JourneyDays) ?? 0   // a new guest aboard: the host's log
         : null;
 
     // The journeys going on, each frame the world runs (not during a pause): each fade a frame on (done at once for

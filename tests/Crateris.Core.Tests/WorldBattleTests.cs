@@ -218,6 +218,63 @@ public class WorldBattleTests
     }
 
     [Fact]
+    public void ALongerReachTakesNoOneInWhoHasntFlownIn()
+    {
+        var world = NewWorld(3);
+        var wb = world.StartBattle("host", Ilwrath);
+        // Two guests wait 30 pixels from the marker, out of its reach.
+        foreach (var id in new[] { "g1", "g2" })
+            world.Find(id)!.Ship.Flight.LogX = wb.Place.X + 30 * 4;
+        Run(world, 2);
+        world.Change(s => s with { BattleMarkerReach = 64 });
+        Run(world, 3);
+        Assert.Single(wb.Fighters);
+        // Out and back in: from the new reach.
+        world.Find("g1")!.Ship.Flight.LogX = wb.Place.X + 70 * 4;
+        Run(world, 1);
+        world.Find("g1")!.Ship.Flight.LogX = wb.Place.X + 60 * 4;
+        Run(world, 1);
+        Assert.Equal(new[] { "host", "g1" }, wb.Fighters.Select(f => f.Player.Id));
+        // A shorter one leaves g2 outside it, and flying in from there joins.
+        world.Change(s => s with { BattleMarkerReach = 8 });
+        Run(world, 1);
+        world.Find("g2")!.Ship.Flight.LogX = wb.Place.X + 4 * 4;
+        Run(world, 1);
+        Assert.Equal(3, wb.Fighters.Count);
+    }
+
+    [Fact]
+    public void ALongerReachStopsNoOneByAWreckWhoHasntFlownThere()
+    {
+        var world = NewWorld(2);
+        var wb = world.StartBattle("g1", Ilwrath);
+        world.Host.Ship.Flight.LogX = wb.Place.X + 30 * 4;
+        for (int i = 0; i < 60 && !Warped(wb.Battle); ++i)
+            Run(world, 1);
+        Kill(wb.Battle, Fighter(wb, "g1").Starship);
+        RunOut(world, wb);
+        Assert.Single(world.Wrecks);
+        Run(world, 2);
+        world.Change(s => s with { BattleMarkerReach = 64 });
+        Run(world, 3);
+        Assert.Empty(world.TakePlaceOffers());
+        FlyIn(world, "host");
+        Assert.Single(world.TakePlaceOffers());
+    }
+
+    [Fact]
+    public void TheArenasSizeChangesFromTheNextBattleOn()
+    {
+        var world = NewWorld(2);
+        var first = world.StartBattle("host", Ilwrath);
+        var size = first.Battle.Size;
+        world.Change(s => s with { BattleArenaScale = 2.25 });
+        Run(world, 2);
+        Assert.Equal((ArenaSize.Scaled(1.5), size), (size, first.Battle.Size));
+        Assert.Equal(ArenaSize.Scaled(2.25), world.StartBattle("g1", Ilwrath).Battle.Size);
+    }
+
+    [Fact]
     public void ANewGuestStartsByTheMarkerOutsideIt()
     {
         // Row 14: a guest joining the game for the first time while the host

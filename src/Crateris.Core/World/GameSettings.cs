@@ -42,7 +42,7 @@ public sealed record GameSettings
     /// <summary>
     /// How many game days a ship hypnotised by the Talking Pet takes to the
     /// Ur-Quan (<see cref="HypnosisJourney"/>; docs/differences.md row 94).
-    /// Read as the journey goes, so a change goes for one under way too.
+    /// A change applies to a journey under way too.
     /// </summary>
     public int JourneyDays { get; init; } = HypnosisJourney.Days;
 

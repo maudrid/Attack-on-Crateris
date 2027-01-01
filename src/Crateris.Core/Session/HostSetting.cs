@@ -26,6 +26,9 @@ namespace Crateris.Core.Session;
 public sealed record HostSetting(string Name, string About, string Values, Func<string> Now, IReadOnlyList<(string Text, string? About)> Offers,
     Func<string, string?> Problem, Func<string, IReadOnlyList<string>> Set, Func<string, bool>? Could = null)
 {
+    /// <summary>What it is, how it's written and its value now, in a line.</summary>
+    public string Line => $"{Name} {Values}: {About}. Now: {Now()}.";
+
     /// <summary>Whether it's several under one name (<see cref="Group"/>).</summary>
     public bool HasParts { get; private init; }
 
@@ -67,6 +70,7 @@ public sealed record HostSetting(string Name, string About, string Values, Func<
     /// <summary>
     /// Several under one name, each written after it: <c>/set kit crew 30</c>.
     /// A part's own <see cref="Name"/> is the whole of it, <c>kit crew</c>.
+    /// Without a number, a part's line says what it is.
     /// </summary>
     public static HostSetting Group(string name, string about, IReadOnlyList<HostSetting> parts)
     {
@@ -81,7 +85,7 @@ public sealed record HostSetting(string Name, string About, string Values, Func<
         return new(name, about, "PART NUMBER", () => string.Join(", ", parts.Select(p => $"{Short(p)} {p.Now()}")),
             parts.Select(p => (Short(p), (string?)$"{p.Now()}: {p.About}"))
                 .Concat(parts.SelectMany(p => p.Offers.Select(o => ($"{Short(p)} {o.Text}", o.About)))).ToList(),
-            typed => Read(typed) is ({ } part, var rest) ? part.Problem(rest ?? "")
+            typed => Read(typed) is ({ } part, var rest) ? string.IsNullOrEmpty(rest) ? part.Line : part.Problem(rest)
                 : $"It's written /set {name} PART NUMBER, the part one of {string.Join(", ", parts.Select(Short))}.",
             typed =>
             {
